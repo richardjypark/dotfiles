@@ -8,10 +8,12 @@ request is eligible only when all of these hold:
 - Dependabot opened it from this repository against the default branch, and
   every commit is a verified Dependabot commit or a GitHub "Update branch"
   merge of the default branch;
-- it changes only the OpenRouter agent npm manifest and lockfile or the Go CI
-  tool module files;
-- each changed direct dependency is a patch or minor update (for 0.x versions,
-  a patch update), with no added, removed or downgraded dependency;
+- it changes only the OpenRouter agent npm manifest and lockfile, the Go CI
+  tool module files, or existing workflow files;
+- in a workflow file, only the commit SHA and version comment of a pinned
+  GitHub-owned action (actions/* or github/*) change;
+- each changed direct dependency or action is a patch or minor update (for
+  0.x versions, a patch update), with no added, removed or downgraded one;
 - the default branch requires the Linux, macOS, secret and dependency checks
   with base freshness, so GitHub merges only after all of them pass.
 """
@@ -36,6 +38,9 @@ NPM_MANIFEST = "dot_local/share/openrouter-agent/package.json"
 GO_MANIFEST = ".github/tools/go.mod"
 LOCKFILES = {"dot_local/share/openrouter-agent/package-lock.json", ".github/tools/go.sum"}
 ALLOWED = {NPM_MANIFEST, GO_MANIFEST} | LOCKFILES
+WORKFLOW = re.compile(r"\.github/workflows/[A-Za-z0-9._-]+\.ya?ml")
+TRUSTED_OWNERS = {"actions", "github"}
+USES = re.compile(r"(\s*(?:-\s+)?uses:\s+)([A-Za-z0-9-]+)/([A-Za-z0-9._/-]+)@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)")
 NPM_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides")
 VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)([-+][0-9A-Za-z.+-]*)?")
 OPERATOR = re.compile(r"[\^~=]?")
@@ -111,6 +116,31 @@ def go_changes(old_text, new_text):
     return changes
 
 
+def actions_changes(old_text, new_text):
+    """Return the action pin updates, or refuse any other workflow edit."""
+    old_lines, new_lines = old_text.splitlines(keepends=True), new_text.splitlines(keepends=True)
+    require(len(old_lines) == len(new_lines), "workflow: lines were added or removed")
+    changes = []
+    for before, after in zip(old_lines, new_lines):
+        if before == after:
+            continue
+        old_match, new_match = USES.fullmatch(before.rstrip("\n")), USES.fullmatch(after.rstrip("\n"))
+        require(old_match and new_match and before.endswith("\n") == after.endswith("\n"),
+                f"workflow: change outside an action pin: {after.strip()}")
+        action = f"{old_match[2]}/{old_match[3]}"
+        require(old_match.group(1, 2, 3) == new_match.group(1, 2, 3), f"{action}: the action or its line changed")
+        require(old_match[2] in TRUSTED_OWNERS, f"{action}: not a GitHub-owned action")
+        require(old_match[4] != new_match[4], f"{action}: the version changed without a new commit")
+        check_version(action, old_match[5], new_match[5])
+        changes.append((action, old_match[5], new_match[5]))
+    return list(dict.fromkeys(changes))
+
+
+def needs_app(files):
+    """GITHUB_TOKEN cannot merge workflow changes, so the merge App enables those."""
+    return any(WORKFLOW.fullmatch(path) for path in files)
+
+
 def check_pull_request(pr, repository, branch, head):
     require(pr["state"] == "open" and not pr["draft"], "the pull request is not open and ready")
     require(pr["user"]["login"] == BOT, "the pull request author is not Dependabot")
@@ -151,8 +181,11 @@ def changed_files(source, base, head):
     output = candidate.git(source, "diff", "--name-only", "--no-renames", base, head).decode()
     files = set(output.split())
     require(files, "the pull request changes no files")
-    require(files <= ALLOWED, "files outside the auto-merge scope: " + ", ".join(sorted(files - ALLOWED)))
-    require(files & {NPM_MANIFEST, GO_MANIFEST}, "no direct dependency changed; lockfile-only updates need review")
+    workflows = {path for path in files if WORKFLOW.fullmatch(path)}
+    outside = files - ALLOWED - workflows
+    require(not outside, "files outside the auto-merge scope: " + ", ".join(sorted(outside)))
+    require(not workflows or workflows == files, "workflow and package updates in one pull request need review")
+    require(workflows or files & {NPM_MANIFEST, GO_MANIFEST}, "no direct dependency changed; lockfile-only updates need review")
     return files
 
 
@@ -168,6 +201,12 @@ def evaluate(source, repository, branch, pr, commits, base, head):
             old = candidate.git(source, "show", f"{merge_base}:{path}").decode()
             new = candidate.git(source, "show", f"{head}:{path}").decode()
             changes += parse(old, new)
+    for path in sorted(files):
+        if WORKFLOW.fullmatch(path):
+            old = candidate.git(source, "show", f"{merge_base}:{path}").decode()
+            new = candidate.git(source, "show", f"{head}:{path}").decode()
+            changes += actions_changes(old, new)
+    changes = list(dict.fromkeys(changes))
     require(changes, "no direct dependency version changed")
     for name, old, new in changes:
         check_version(name, old, new)
@@ -183,6 +222,7 @@ def main():
     parser.add_argument("--head", required=True)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--summary")
+    parser.add_argument("--output")
     args = parser.parse_args()
     require(candidate.REPOSITORY.fullmatch(args.repository), "invalid repository")
     require(candidate.COMMIT.fullmatch(args.base) and candidate.COMMIT.fullmatch(args.head), "invalid commit")
@@ -193,13 +233,16 @@ def main():
     try:
         changes = evaluate(args.source, args.repository, branch, pr, commits, args.base, args.head)
         publisher.require_merge_rules(args.source, args.repository, branch)
+        merge_base = candidate.git(args.source, "merge-base", args.base, args.head).decode().strip()
+        app = needs_app(changed_files(args.source, merge_base, args.head))
         eligible, reason = True, ""
     except ValueError as error:
         eligible, reason = False, str(error)
 
     lines = ["## Dependabot auto-merge", ""]
     if eligible:
-        lines += ["Eligible. GitHub merges it after every required check passes.", "",
+        lines += ["Eligible. GitHub merges it after every required check passes."
+                  + (" The merge App turns on automatic merge; without it, merge by hand." if app else ""), "",
                   "| Dependency | From | To |", "| --- | --- | --- |"]
         lines += [f"| {name} | {old} | {new} |" for name, old, new in changes]
     else:
@@ -209,9 +252,13 @@ def main():
         with open(args.summary, "a", encoding="utf-8") as summary:
             summary.write("\n".join(lines) + "\n")
 
+    if args.output:
+        with open(args.output, "a", encoding="utf-8") as output:
+            output.write(f"app={'true' if eligible and app else 'false'}\n")
+
     if args.apply:
         command = ["gh", "pr", "merge", str(args.number), "--repo", args.repository]
-        if eligible:
+        if eligible and not app:
             publisher.run(args.source, *command, "--auto", "--merge", "--match-head-commit", args.head)
         elif pr.get("auto_merge"):
             publisher.run(args.source, *command, "--disable-auto")
