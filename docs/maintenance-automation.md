@@ -59,14 +59,40 @@ reads the proposal only as Git data. A proposal is eligible only when:
 - `dependabot[bot]` opened it from this repository against the default branch;
 - every commit is a verified Dependabot commit from GitHub, or a GitHub
   "Update branch" merge of the default branch;
-- it changes only the OpenRouter agent `package.json` and `package-lock.json`
-  or `.github/tools/go.mod` and `go.sum`, and at least one manifest;
+- it changes only the OpenRouter agent `package.json` and `package-lock.json`,
+  or `.github/tools/go.mod` and `go.sum` with at least one manifest, or only
+  existing workflow files;
 - each changed direct dependency is a patch or minor increase (a patch increase
   for 0.x), with no added or removed dependency and no other manifest edit;
+- in a workflow file, the only changed lines are
+  `uses: owner/repo@<sha> # vX.Y.Z` pins of GitHub-owned actions (`actions/*`
+  or `github/*`): the SHA changes and the version is a patch or minor increase;
 - the default branch ruleset requires the four checks with base freshness.
 
-Everything else, including GitHub Actions updates, majors, lockfile-only
-proposals and unsigned commits, stays a manual review. A proposal that becomes
+Everything else, including third-party actions, other workflow edits, new
+workflows, majors, lockfile-only proposals and unsigned commits, stays a
+manual review.
+
+`GITHUB_TOKEN` cannot merge a change to a workflow file. For an eligible
+GitHub Actions proposal, the `decide` job only reports it, and the `enable`
+job turns on automatic merge with a token from the merge App. That job checks
+out nothing and runs one `gh pr merge` command. When the App is not
+configured, the job is skipped and the proposal stays a manual merge. The 7-day
+Dependabot cooldown gives time to find a compromised release before it merges.
+
+To configure the merge App:
+
+1. Create a GitHub App that is separate from the publication App, and install
+   it on this repository only. Grant Contents, Pull requests and Workflows
+   read and write, and no other permission. Turn off its webhook. Record an
+   owner and a key replacement procedure.
+2. Create the `dependabot-auto-merge` environment with no reviewers, and limit
+   its deployment branches to the default branch. Store the App private key
+   there as the secret `DEPENDABOT_MERGE_APP_PRIVATE_KEY`.
+3. Set the repository variable `DEPENDABOT_MERGE_APP_CLIENT_ID`.
+
+Do not give workflow writes to the publication App: it publishes upstream
+release content. A proposal that becomes
 ineligible after a new push has automatic merge turned off again. The strict
 checks still block a proposal that falls behind the default branch; use
 "Update branch" or `@dependabot rebase`, and automatic merge continues.

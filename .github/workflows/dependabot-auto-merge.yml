@@ -1,7 +1,10 @@
 # pull_request_target uses this file and its script from the default branch.
 # The candidate is read as Git data; its scripts and dependencies are never
-# executed by this job. GitHub merges an eligible pull request only after every
+# executed by these jobs. GitHub merges an eligible pull request only after every
 # required check passes; scripts/dependabot-auto-merge.py lists the rules.
+# GITHUB_TOKEN cannot merge workflow changes, so an eligible GitHub Actions
+# update gets automatic merge from the enable job and its merge App. That job
+# checks out nothing and runs one gh command. Without the App, merge by hand.
 name: dependabot-auto-merge
 
 on:
@@ -23,6 +26,8 @@ jobs:
       github.event.pull_request.base.ref == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      app: ${{ steps.decide.outputs.app }}
     permissions:
       contents: write
       pull-requests: write
@@ -38,8 +43,34 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Read the candidate and decide
+        id: decide
         run: |
           git fetch --no-tags origin "$PR_HEAD"
           python3 scripts/dependabot-auto-merge.py --repository "$GITHUB_REPOSITORY" \
             --number "$PR_NUMBER" --base "$GITHUB_SHA" --head "$PR_HEAD" \
-            --apply --summary "$GITHUB_STEP_SUMMARY"
+            --apply --summary "$GITHUB_STEP_SUMMARY" --output "$GITHUB_OUTPUT"
+  enable:
+    needs: decide
+    if: needs.decide.outputs.app == 'true' && vars.DEPENDABOT_MERGE_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: dependabot-auto-merge
+    permissions: {}
+    steps:
+      - name: Mint a repository-scoped merge token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DEPENDABOT_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDABOT_MERGE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      - name: Turn on automatic merge
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --merge --match-head-commit "$PR_HEAD"
