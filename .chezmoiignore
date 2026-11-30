@@ -122,24 +122,14 @@ logs/*
 .chezmoiscripts/40-setup-tmux.sh
 {{ end }}
 
-# The Pi maintenance agent is retired. Its inert units still render on Omarchy
-# hosts that kept the old opt-in marker, so apply replaces the old active units.
-# Do not create the marker on new hosts.
-{{ $pi_agent_enabled := stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-maintenance-agent.enabled") }}
-{{ $omarchy_config := stat (joinPath .chezmoi.homeDir ".config" "omarchy" "current") }}
-{{ $omarchy_share := stat (joinPath .chezmoi.homeDir ".local" "share" "omarchy") }}
-{{ $pi_agent_supported := or (eq $profile "omarchy") (or $omarchy_config $omarchy_share) }}
-{{ if not (and $pi_agent_enabled $pi_agent_supported) }}
-.config/systemd/user/pi-maintenance-agent.service
-.config/systemd/user/pi-maintenance-agent.timer
-.local/share/pi-maintenance-agent
-{{ end }}
-
 # r2-next alert agent (r2-monorepo docs/operations/alert-agent.md): Omarchy
 # only, and only after the owner creates ~/.config/dotfiles/r2-alert-agent.enabled
 # once the SSH key, Telegram bot, and Claude token exist.
+{{ $omarchy_config := stat (joinPath .chezmoi.homeDir ".config" "omarchy" "current") }}
+{{ $omarchy_share := stat (joinPath .chezmoi.homeDir ".local" "share" "omarchy") }}
+{{ $omarchy_host := or (eq $profile "omarchy") (or $omarchy_config $omarchy_share) }}
 {{ $r2_alert_agent_enabled := stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "r2-alert-agent.enabled") }}
-{{ if not (and $r2_alert_agent_enabled $pi_agent_supported) }}
+{{ if not (and $r2_alert_agent_enabled $omarchy_host) }}
 .local/bin/r2-alert-agent
 .config/r2-alert-agent
 .config/systemd/user/r2-alert-agent.service
@@ -148,20 +138,13 @@ logs/*
 
 # Generated managed Pi dependencies are never chezmoi-managed.
 .local/share/pi-cli/node_modules
-.local/share/pi-maintenance-agent/node_modules
+# Clones can still hold generated files of the removed OpenRouter and Pi
+# maintenance agents. Never render them.
+.local/share/openrouter-agent
+.local/share/pi-maintenance-agent
 # Pi writes its own keys (for example theme) to settings.json, so
 # run_after_98-pi-local-overrides merges the managed keys instead.
 .pi/agent/settings.json
 {{ if stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi" "keybindings.local.json") }}
 .pi/agent/keybindings.json
-{{ end }}
-
-# OpenRouter Agent is an explicit paid-credit fallback, opt-in per machine.
-# Generated dependencies/builds and repository tests are never chezmoi-managed.
-.local/share/openrouter-agent/node_modules
-.local/share/openrouter-agent/dist
-.local/share/openrouter-agent/test
-{{ $openrouter_agent_enabled := stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "openrouter-agent.enabled") }}
-{{ if not $openrouter_agent_enabled }}
-.local/share/openrouter-agent
 {{ end }}

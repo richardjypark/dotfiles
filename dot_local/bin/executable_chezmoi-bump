@@ -37,9 +37,7 @@ BUMP_ALL_REQUIRED_TARGET_FILES=(
     ".chezmoiversion.toml"
     ".chezmoiexternal.toml.tmpl"
     "dot_local/share/pi-cli/package.json"
-    "dot_local/share/pi-maintenance-agent/package.json"
     "dot_local/share/pi-cli/package-lock.json"
-    "dot_local/share/pi-maintenance-agent/package-lock.json"
     "dot_pi/agent/settings.json"
 )
 
@@ -619,19 +617,17 @@ if eligible:
 
 get_current_pi_version() {
     local cli_file="$CHEZMOI_DIR/dot_local/share/pi-cli/package.json"
-    local agent_file="$CHEZMOI_DIR/dot_local/share/pi-maintenance-agent/package.json"
     local settings_file="$CHEZMOI_DIR/dot_pi/agent/settings.json"
-    local cli_version agent_version settings_version
+    local cli_version settings_version
 
     cli_version="$(sed -n 's/.*"@earendil-works\/pi-coding-agent":[[:space:]]*"\([^"]*\)".*/\1/p' "$cli_file" | head -1)"
-    agent_version="$(sed -n 's/.*"@earendil-works\/pi-coding-agent":[[:space:]]*"\([^"]*\)".*/\1/p' "$agent_file" | head -1)"
     settings_version="$(sed -n 's/.*"lastChangelogVersion":[[:space:]]*"\([^"]*\)".*/\1/p' "$settings_file" | head -1)"
 
-    if [ -z "$cli_version" ] || [ -z "$agent_version" ] || [ -z "$settings_version" ]; then
+    if [ -z "$cli_version" ] || [ -z "$settings_version" ]; then
         return 0
     fi
 
-    if [ "$cli_version" != "$agent_version" ] || [ "$cli_version" != "$settings_version" ]; then
+    if [ "$cli_version" != "$settings_version" ]; then
         echo "${YELLOW}Warning: Pi pin drift detected across managed source files; expected a single version.${RESET}" >&2
         return 0
     fi
@@ -2196,21 +2192,15 @@ run_check() {
 }
 
 pi_package_json_files() {
-    printf '%s\n' \
-        "$CHEZMOI_DIR/dot_local/share/pi-cli/package.json" \
-        "$CHEZMOI_DIR/dot_local/share/pi-maintenance-agent/package.json"
+    printf '%s\n' "$CHEZMOI_DIR/dot_local/share/pi-cli/package.json"
 }
 
 pi_project_dirs() {
-    printf '%s\n' \
-        "$CHEZMOI_DIR/dot_local/share/pi-cli" \
-        "$CHEZMOI_DIR/dot_local/share/pi-maintenance-agent"
+    printf '%s\n' "$CHEZMOI_DIR/dot_local/share/pi-cli"
 }
 
 pi_lockfile_files() {
-    printf '%s\n' \
-        "$CHEZMOI_DIR/dot_local/share/pi-cli/package-lock.json" \
-        "$CHEZMOI_DIR/dot_local/share/pi-maintenance-agent/package-lock.json"
+    printf '%s\n' "$CHEZMOI_DIR/dot_local/share/pi-cli/package-lock.json"
 }
 
 pi_settings_file() {
@@ -2418,7 +2408,7 @@ write_pi_manifest_json() {
     local latest="$2"
     local before_cutoff="$3"
     local path tmpfile lockfile_desc
-    local cli_pkg cli_lock agent_pkg agent_lock settings_file
+    local cli_pkg cli_lock settings_file
 
     if ! path="$(manifest_output_path_for_dep "pi")"; then
         return 0
@@ -2432,8 +2422,6 @@ write_pi_manifest_json() {
     tmpfile="${path}.tmp.$$"
     cli_pkg="$CHEZMOI_DIR/dot_local/share/pi-cli/package.json"
     cli_lock="$CHEZMOI_DIR/dot_local/share/pi-cli/package-lock.json"
-    agent_pkg="$CHEZMOI_DIR/dot_local/share/pi-maintenance-agent/package.json"
-    agent_lock="$CHEZMOI_DIR/dot_local/share/pi-maintenance-agent/package-lock.json"
     settings_file="$(pi_settings_file)"
     lockfile_desc="$(pi_lockfile_regen_description "$before_cutoff")"
 
@@ -2459,16 +2447,6 @@ write_pi_manifest_json() {
     },
     {
       "type": "literal",
-      "file": "$(json_escape "$agent_pkg")",
-      "section": "",
-      "key": "@earendil-works/pi-coding-agent",
-      "old": "$(json_escape "$current")",
-      "new": "$(json_escape "$latest")",
-      "description": "$(json_escape "$(display_repo_path "$agent_pkg") dependency")",
-      "required": true
-    },
-    {
-      "type": "literal",
       "file": "$(json_escape "$settings_file")",
       "section": "",
       "key": "lastChangelogVersion",
@@ -2485,16 +2463,6 @@ write_pi_manifest_json() {
       "old": "$(json_escape "$current")",
       "new": "$(json_escape "$latest")",
       "description": "$(json_escape "$(display_repo_path "$cli_lock") ${lockfile_desc}")",
-      "required": true
-    },
-    {
-      "type": "lockfile-regenerate",
-      "file": "$(json_escape "$agent_lock")",
-      "section": "",
-      "key": "",
-      "old": "$(json_escape "$current")",
-      "new": "$(json_escape "$latest")",
-      "description": "$(json_escape "$(display_repo_path "$agent_lock") ${lockfile_desc}")",
       "required": true
     }
 EOF

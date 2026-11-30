@@ -216,8 +216,6 @@ Shell preview behavior:
 | Optional tool | Server default | Opt-in marker | Runtime |
 | --- | --- | --- | --- |
 | Pi CLI | Skip | `~/.config/dotfiles/pi-cli.enabled` on a supported Omarchy host | Pinned Node through mise |
-| Pi maintenance agent | Skip | `~/.config/dotfiles/pi-maintenance-agent.enabled` on Omarchy | Pinned Node through mise |
-| OpenRouter Agent | Skip | `~/.config/dotfiles/openrouter-agent.enabled` | Pinned Node through mise |
 | Hermes TUI | Skip | `~/.config/dotfiles/hermes-agent.enabled` | Pinned Node for the local TUI build |
 | Private skills | Same as workstation | `~/.config/dotfiles/private-skills.repos`: one `<git-url> [<checkout-dir>]` per line | Git; clones to `~/.local/share/private-skills/<repo>` by default, links each `skills/<name>/` into `~/.agents/skills/`, pulls only on a forced update (`czuf`) |
 
@@ -425,82 +423,16 @@ Removing `~/.config/dotfiles/hermes-agent-gateway.enabled` and re-running `chezm
 the gateway user service on that machine. Removing the install marker stops future managed setup but
 leaves the local checkout and `~/.hermes/` data in place for manual review/removal.
 
-### Optional OpenRouter paid-credit reserve agent
-
-`openrouter-agent` is a separate, manually invoked TypeScript TUI for times when the normal Claude
-allowance is unavailable. It does **not** change Hermes' default `anthropic` route, add an
-automatic provider fallback, or spend OpenRouter credits in the background. Installation is
-disabled by default and is opt-in per machine:
-
-```bash
-install -d -m 700 ~/.config/dotfiles
-install -m 600 /dev/null ~/.config/dotfiles/openrouter-agent.enabled
-TRUST_ON_FIRST_USE_INSTALLERS=1 chezmoi apply
-```
-
-The setup uses the committed npm lockfile, enforces the repository's npm publish-age policy,
-disables dependency lifecycle scripts, builds under `~/.local/share/openrouter-agent/`, and creates
-`~/.local/bin/openrouter-agent`. The real credential is machine-local and must never be added to
-chezmoi. Either export `OPENROUTER_API_KEY` only for the process that launches the command, or create
-the private runtime file without putting the value in shell history:
-
-```bash
-install -d -m 700 ~/.hermes
-install -m 600 /dev/null ~/.hermes/.env
-$EDITOR ~/.hermes/.env
-# Add this inside the editor: OPENROUTER_API_KEY=<your dedicated key>
-chmod 600 ~/.hermes/.env
-
-openrouter-agent --doctor  # local validation only; no OpenRouter request
-openrouter-agent --demo    # offline UI demo; no key or network request
-openrouter-agent           # explicit paid-credit session
-```
-
-Both `~/.config/dotfiles/` and `~/.hermes/` must be current-user-owned real directories that are not
-writable by group or others. The marker and credential must be current-user-owned regular files,
-not symlinks; the credential must be exactly mode `0600`.
-
-Use a dedicated OpenRouter key with an expiry and conservative account spending limit. The managed
-defaults stop one agent turn when it reaches 24 steps or USD 0.25 in reported cost, do not
-automatically retry ambiguous paid failures, request `data_collection=deny`, require routed
-providers to support request parameters, and use `anthropic/claude-haiku-5.5` over Chat
-Completions. Endpoint fallback is permitted only among providers serving that same model. The
-agent does not send a reasoning effort setting. For one process, you can explicitly select the
-checked-in Luna profile (Responses API, no fallback) or Kimi K3 profile (Chat Completions, same-model
-fallback):
-
-```bash
-OPENROUTER_AGENT_MODEL=openai/gpt-5.6-luna openrouter-agent
-OPENROUTER_AGENT_MODEL=moonshotai/kimi-k3 openrouter-agent
-```
-
-Only models in the managed `modelProfiles` map are accepted, and transport cannot be overridden by
-the environment. `OPENROUTER_AGENT_MAX_STEPS`, `OPENROUTER_AGENT_MAX_OUTPUT_TOKENS`, and
-`OPENROUTER_AGENT_MAX_COST_USD` may lower their checked-in ceilings for a process but cannot raise
-them. The output-token ceiling applies to each Kimi Chat request; the cost limit prevents an
-additional tool-driven request after reported cumulative cost reaches the limit, but no client-side
-limit can guarantee the cost of an already-submitted request. Tool calls that write/edit files or
-run shell commands pause for a real yes/no approval. File tools stay inside the directory where the
-command was launched and refuse common credential paths. Interactive use also refuses `$HOME`
-itself as a workspace; start the command inside a specific project directory. Sessions are private
-files under `${XDG_STATE_HOME:-~/.local/state}/openrouter-agent/sessions/`, outside this repository.
-
-To disable the command, remove `~/.config/dotfiles/openrouter-agent.enabled` and run `chezmoi apply`.
-To prevent all future OpenRouter use, also remove only the `OPENROUTER_API_KEY` entry from the
-machine-local environment/file and revoke the dedicated key in OpenRouter. Do not delete
-`~/.hermes/.env` wholesale if it contains unrelated local credentials.
-
-## Pi Maintenance Agent
+## Pi CLI
 
 On macOS and Omarchy hosts, `chezmoi apply` installs the managed local `pi` CLI from a committed lockfile and ensures the `pi-autoresearch` package is present from a pinned git commit for that user profile.
-The scheduled `pi-maintenance-agent` is retired. It applied, committed, and pushed `master` directly, and only one automatic writer may exist. Do not opt in new hosts.
+The scheduled `pi-maintenance-agent` is retired and its source is removed. It applied, committed, and pushed `master` directly, and only one automatic writer may exist.
 
-- On every Linux host with user systemd, `chezmoi apply` stops and disables `pi-maintenance-agent.timer` and `pi-maintenance-agent.service`, even when the old marker and runtime files remain. Apply fails if a unit stays active or enabled, and it warns when user systemd is unavailable.
-- The rendered units are inert: the service runs `/usr/bin/false`, the timer has no calendar event, and neither unit accepts a manual start.
-- The retired source and units still render only on Omarchy hosts with `~/.config/dotfiles/pi-maintenance-agent.enabled`. Apply leaves the machine-local marker and `pi-maintenance-agent.env` in place; remove them manually when the host no longer needs them.
+- On every Linux host with user systemd, `chezmoi apply` still stops and disables `pi-maintenance-agent.timer` and `pi-maintenance-agent.service` if they exist. Apply fails if a unit stays active or enabled, and it warns when user systemd is unavailable.
+- Apply no longer manages the old units or `~/.local/share/pi-maintenance-agent`. Remove them, the `pi-maintenance-agent.enabled` marker, and `pi-maintenance-agent.env` by hand on hosts that had them.
 - Routine dependency proposals moved to `.github/workflows/safe-daily-updates.yml`. It runs daily and on manual dispatch from the default branch, reports six-tool patch candidates with `chezmoi-bump --automatic --all --patch-only --check`, and publishes one pull request through a scoped App only when publication is opted in.
 
-Managed npm installs for the Pi CLI use the committed lockfile, `npm ci`, and `--ignore-scripts`. Lockfile or state drift forces a fresh `npm ci` even when the pinned `pi` version is unchanged. `pi-autoresearch` comes from a pinned git commit. Manual runs delay the public npm registry path with `CHEZMOI_NPM_MIN_VERSION_AGE_DAYS=3` and check every versioned package in each committed lockfile; automatic mode fixes the delay at seven days and requires the public registry. `chezmoi-bump pi` regenerates both committed Pi lockfiles against the newest npm version that satisfies the delay.
+Managed npm installs for the Pi CLI use the committed lockfile, `npm ci`, and `--ignore-scripts`. Lockfile or state drift forces a fresh `npm ci` even when the pinned `pi` version is unchanged. `pi-autoresearch` comes from a pinned git commit. Manual runs delay the public npm registry path with `CHEZMOI_NPM_MIN_VERSION_AGE_DAYS=3` and check every versioned package in each committed lockfile; automatic mode fixes the delay at seven days and requires the public registry. `chezmoi-bump pi` regenerates the committed Pi lockfile against the newest npm version that satisfies the delay.
 
 After installation, the helper checks actual package versions against the lock.
 If a published npm shrinkwrap installs an older transitive dependency, the helper

@@ -149,8 +149,7 @@ run_managed_npm_suite() {
 
 verify_npm_lock() {
     local install="npm ci --ignore-scripts --no-fund --no-audit"
-    [[ " $* " == *" --include-dev "* ]] && install+=" --include=dev"
-    python3 "$REPO_ROOT/dot_local/private_lib/chezmoi/npm-lock-install.py" "$PWD" "$@" && return 0
+    python3 "$REPO_ROOT/dot_local/private_lib/chezmoi/npm-lock-install.py" "$PWD" && return 0
     printf '[HINT] node_modules does not match package-lock.json. Reinstall it, then run again:\n' >&2
     printf '  (cd %q && %s)\n' "$PWD" "$install" >&2
     printf '  In the Claude Code sandbox, add: --cache "$TMPDIR/npm-cache"\n' >&2
@@ -162,29 +161,6 @@ check_pi_cli() {
         cd "$REPO_ROOT/dot_local/share/pi-cli"
         verify_npm_lock || exit $?
         ./node_modules/.bin/pi --version
-    )
-}
-
-check_pi_maintenance_agent() {
-    (
-        set -e
-        cd "$REPO_ROOT/dot_local/share/pi-maintenance-agent"
-        verify_npm_lock || exit $?
-        ./node_modules/.bin/pi --version
-        npm test
-    )
-}
-
-check_openrouter_agent() {
-    (
-        set -e
-        new_test_temp_dir build_dir
-        trap 'remove_test_temp_dir "$build_dir"' EXIT
-        cd "$REPO_ROOT/dot_local/share/openrouter-agent"
-        verify_npm_lock --include-dev || exit $?
-        npm run typecheck &&
-            npm test &&
-            npm run build -- --outDir "$build_dir"
     )
 }
 
@@ -237,14 +213,6 @@ run_managed_npm_suite \
     "managed Pi CLI" \
     "$REPO_ROOT/dot_local/share/pi-cli" \
     check_pi_cli
-run_managed_npm_suite \
-    "managed Pi maintenance agent" \
-    "$REPO_ROOT/dot_local/share/pi-maintenance-agent" \
-    check_pi_maintenance_agent
-run_managed_npm_suite \
-    "OpenRouter agent" \
-    "$REPO_ROOT/dot_local/share/openrouter-agent" \
-    check_openrouter_agent
 
 report_suites
 

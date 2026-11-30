@@ -69,3 +69,4 @@ autoresearch.checks.sh
 .agents/skills/chezmoi-bootstrap-operator/agents
 .agents/skills/dotfiles-version-refresh/agents
 .agents/skills/brave-tor-policy-hardening/agents
+.config/nvim/lua/plugins/example.lua
