@@ -115,4 +115,4 @@ macos_x86_64_sha256 = "26c75a1519bde46306a0d4232dcba3223c76683c0162b70438fc27757
 macos_arm64_sha256 = "fa14debabd557a9bb88a35c2950be6f5a8adf12e1c8cc26a9e0ee62fe0bdef2b"
 
 [pinned.claude]
-npm_version = "2.1.332"
+npm_version = "2.1.333"
