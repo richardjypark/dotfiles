@@ -7,7 +7,7 @@ metadata:
   upstream:
     name: maintain-verification-skill
     url: https://github.com/cursor/plugins/blob/main/pstack/skills/maintain-verification-skill/SKILL.md
-    commit: 7845807642f9ef234a0ec5b4067fa3f11fd92a85
+    commit: eb55343ae3a4756eb49fee9367d1e870992414b4
 ---
 
 # Maintain a verification skill
