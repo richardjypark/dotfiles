@@ -106,6 +106,9 @@ logs/*
 {{ if not (and (eq .chezmoi.os "linux") (eq $profile "omarchy") (eq $role "workstation")) }}
 .config/systemd/user/dotfiles-update-check.service
 .config/systemd/user/dotfiles-update-check.timer
+.local/bin/quickshell-log-prune
+.config/systemd/user/quickshell-log-prune.service
+.config/systemd/user/quickshell-log-prune.timer
 {{ end }}
 {{ $force_raw := or (index . "force_zsh_login") (env "CHEZMOI_FORCE_ZSH_LOGIN") }}
 {{ $force_str := lower (printf "%v" $force_raw) }}

@@ -47,6 +47,9 @@ for the complete naming and execution rules.
 | `dot_local/bin/executable_dotfiles-update-check` | `~/.local/bin/dotfiles-update-check` | Read-only background update report |
 | `private_dot_config/systemd/user/dotfiles-update-check.{service,timer}` | `~/.config/systemd/user/` | Linux Omarchy workstation check units |
 | `.chezmoiscripts/run_onchange_after_92-setup-update-check.sh.tmpl` | Executed during apply; no managed file target | Enables the workstation check timer |
+| `dot_local/bin/executable_quickshell-log-prune` | `~/.local/bin/quickshell-log-prune` | Removes logs of stopped Quickshell instances from the runtime directory |
+| `private_dot_config/systemd/user/quickshell-log-prune.{service,timer}` | `~/.config/systemd/user/` | Linux Omarchy workstation hourly prune units |
+| `.chezmoiscripts/run_onchange_after_94-setup-quickshell-log-prune.sh.tmpl` | Executed during apply; no managed file target | Enables the workstation prune timer |
 | `dot_local/bin/executable_r2-alert-agent` | `~/.local/bin/r2-alert-agent` | Production alert poller: fixed repairs, delayed triage notes, model call log in `~/.local/state/r2-alert-agent/calls.jsonl`; opt-in marker `~/.config/dotfiles/r2-alert-agent.enabled`, Omarchy only |
 | `private_dot_config/r2-alert-agent/{config.json,system-prompt.txt}` | `~/.config/r2-alert-agent/` | Poller settings and model prompt; host values stay in the unmanaged `local.json`, secrets in the unmanaged `credentials.env` (0600) |
 | `private_dot_config/systemd/user/r2-alert-agent.{service,timer}` | `~/.config/systemd/user/` | 120 s oneshot poll units |
