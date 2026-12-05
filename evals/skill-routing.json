@@ -139,6 +139,151 @@
       "id": "comment-ratchet-cleanup",
       "request": "The comment ratchet failed after my edit to chezmoi-bump. Go through the comments in that script, delete the ones that just repeat the code, and move the real design reasons into an ADR.",
       "expected_skill": "delete-comment"
+    },
+    {
+      "id": "sketch-architecture-before-code",
+      "request": "Sketch the types, function signatures, and module boundaries for the new job scheduler before writing any implementation bodies.",
+      "expected_skill": "architect"
+    },
+    {
+      "id": "parallel-arena-candidates",
+      "request": "Throw this cache eviction refactor in the arena: spawn three parallel candidates, cross-judge them, pick a base, and graft the strongest parts.",
+      "expected_skill": "arena"
+    },
+    {
+      "id": "design-bespoke-migration-playbook",
+      "request": "This repository migration spans 40 packages and matches no narrow playbook; design an auditable multi-phase playbook with a hypothesis loop and decision log.",
+      "expected_skill": "figure-it-out"
+    },
+    {
+      "id": "subsystem-how-walkthrough",
+      "request": "How does the rate limiter subsystem work end to end, and which package should own the new burst quota check?",
+      "expected_skill": "how"
+    },
+    {
+      "id": "adversarial-interrogate-review",
+      "request": "Interrogate this pull request with adversarial multi-model reviewers to find blind spots and give me an Act On, Consider, Noted, and Dismissed verdict.",
+      "expected_skill": "interrogate"
+    },
+    {
+      "id": "poteto-mode-playbook-run",
+      "request": "Run /poteto-mode on this feature: read the principles index first, copy the matching playbook steps verbatim, and drive the work to verified completion.",
+      "expected_skill": "poteto-mode"
+    },
+    {
+      "id": "principle-boundary-guards",
+      "request": "Apply principle-boundary-discipline while wiring this HTTP adapter so validation sits at the system boundary and internal business logic trusts typed inputs.",
+      "expected_skill": "principle-boundary-discipline"
+    },
+    {
+      "id": "principle-build-repeatable-lever",
+      "request": "Apply principle-build-the-lever to this 80-file API rename by writing a repeatable codemod script instead of editing files by hand.",
+      "expected_skill": "principle-build-the-lever"
+    },
+    {
+      "id": "principle-encode-recurring-lesson",
+      "request": "I caught myself repeating the same review note about missing timeouts a second time; apply principle-encode-lessons-in-structure to enforce it with a lint check instead of prose.",
+      "expected_skill": "principle-encode-lessons-in-structure"
+    },
+    {
+      "id": "principle-exhaust-novel-design",
+      "request": "This novel timeline scrubbing interaction has no precedent in the app; apply principle-exhaust-the-design-space to compare competing directions before committing.",
+      "expected_skill": "principle-exhaust-the-design-space"
+    },
+    {
+      "id": "principle-experience-first-scope",
+      "request": "Apply principle-experience-first to this product scope tradeoff so we ship fewer polished flows focused on user delight rather than implementation convenience.",
+      "expected_skill": "principle-experience-first"
+    },
+    {
+      "id": "principle-trace-root-cause",
+      "request": "Apply principle-fix-root-causes instead of adding a retry band-aid around this stale cache symptom.",
+      "expected_skill": "principle-fix-root-causes"
+    },
+    {
+      "id": "principle-foundational-data-shape",
+      "request": "Apply principle-foundational-thinking before writing logic so we choose the core data structures and scaffold ordering up front.",
+      "expected_skill": "principle-foundational-thinking"
+    },
+    {
+      "id": "principle-guard-context-budget",
+      "request": "My context is filling up with 10 MB build logs and fan-out reads; apply principle-guard-the-context-window to route bulk reads to subagents and keep only summaries in the main thread.",
+      "expected_skill": "principle-guard-the-context-window"
+    },
+    {
+      "id": "principle-laziness-delete-bloat",
+      "request": "Apply principle-laziness-protocol to shrink this over-engineered diff by deleting single-caller abstractions and unneeded layers.",
+      "expected_skill": "principle-laziness-protocol"
+    },
+    {
+      "id": "principle-idempotent-convergence",
+      "request": "Apply principle-make-operations-idempotent to this crash-prone sync command so repeated retries converge to the same end state.",
+      "expected_skill": "principle-make-operations-idempotent"
+    },
+    {
+      "id": "principle-migrate-and-delete-legacy",
+      "request": "Apply principle-migrate-callers-then-delete-legacy-apis while introducing the new token client so every caller moves and the old API is deleted in one wave.",
+      "expected_skill": "principle-migrate-callers-then-delete-legacy-apis"
+    },
+    {
+      "id": "principle-minimize-code-reader-load",
+      "request": "Apply principle-minimize-reader-load to this hard-to-trace module by counting layers between question and answer and collapsing one-caller wrappers.",
+      "expected_skill": "principle-minimize-reader-load"
+    },
+    {
+      "id": "principle-proceed-without-blocking",
+      "request": "Apply principle-never-block-on-the-human on this reversible formatting pass: proceed and present the result instead of asking whether to run it.",
+      "expected_skill": "principle-never-block-on-the-human"
+    },
+    {
+      "id": "principle-outcome-target-architecture",
+      "request": "Apply principle-outcome-oriented-execution during this phased rewrite so we converge directly on the target architecture without preserving throwaway compatibility shims.",
+      "expected_skill": "principle-outcome-oriented-execution"
+    },
+    {
+      "id": "principle-prove-real-artifact",
+      "request": "Apply principle-prove-it-works before declaring this fix done by running the real binary and inspecting its actual output instead of trusting that it compiles.",
+      "expected_skill": "principle-prove-it-works"
+    },
+    {
+      "id": "principle-redesign-first-principles",
+      "request": "Apply principle-redesign-from-first-principles to fold multi-tenant quotas into the billing engine as if they had been a day-one assumption.",
+      "expected_skill": "principle-redesign-from-first-principles"
+    },
+    {
+      "id": "principle-separate-shared-state",
+      "request": "Apply principle-separate-before-serializing-shared-state to these concurrent workers so they write to separate directories instead of fighting over a lock on one shared file.",
+      "expected_skill": "principle-separate-before-serializing-shared-state"
+    },
+    {
+      "id": "principle-sequence-verifiable-slices",
+      "request": "Apply principle-sequence-verifiable-units to split this sweeping refactor into small slices that each end in a check before starting the next.",
+      "expected_skill": "principle-sequence-verifiable-units"
+    },
+    {
+      "id": "principle-subtract-dead-weight",
+      "request": "Apply principle-subtract-before-you-add before implementing the new parser by deleting dead code, redundant validators, and unused flags first.",
+      "expected_skill": "principle-subtract-before-you-add"
+    },
+    {
+      "id": "principle-type-system-invariants",
+      "request": "Apply principle-type-system-discipline to this statically typed state machine so illegal states are unrepresentable and primitives are branded.",
+      "expected_skill": "principle-type-system-discipline"
+    },
+    {
+      "id": "decision-trail-tsv-log",
+      "request": "Keep a TSV decision log with timestamps, decisions, reasons, evidence pointers, and results via /show-me-your-work so I can audit this overnight run tomorrow.",
+      "expected_skill": "show-me-your-work"
+    },
+    {
+      "id": "typescript-discriminated-unions",
+      "request": "Review this .ts file for TypeScript best practices: replace optional-field bags with discriminated unions, remove unsafe as casts, and add exhaustiveness checks.",
+      "expected_skill": "typescript-best-practices"
+    },
+    {
+      "id": "historical-why-rationale",
+      "request": "Why was this retry backoff threshold picked, and what historical PRs, tickets, docs, or incidents motivated it?",
+      "expected_skill": "why"
     }
   ]
 }

@@ -51,7 +51,7 @@ Command definitions live under:
 
 ## Agent Skills In This Repo
 
-Skills are shared from one repo-managed tree so Pi, Hermes Agent, Codex CLI, Claude Code, and other Agent Skills-compatible clients can follow the same conventions. Claude Code is the canonical planning path, but the skill folders themselves should follow a tool-agnostic structure:
+Skills are shared from one repo-managed tree so Pi, Hermes Agent, Codex CLI, Claude Code, Antigravity CLI (`agy`), and other Agent Skills-compatible clients can follow the same conventions. Claude Code is the canonical planning path, but the skill folders themselves should follow a tool-agnostic structure:
 
 ```text
 my-skill/
@@ -78,6 +78,7 @@ The canonical source tree lives in `private_dot_agents/private_skills/` and rend
 Installed client paths are routed to the shared tree:
 
 - Pi discovers `~/.agents/skills` directly.
+- Antigravity CLI (`agy`) discovers `~/.agents/skills` directly, with `~/.gemini` taking precedence on name collisions.
 - `~/.codex/skills` → symlink to `~/.agents/skills`.
 - `~/.claude/skills` → symlink to `~/.agents/skills`.
 - Hermes Agent opt-in installs keep `~/.agents/skills` in `skills.external_dirs`, preserving local `~/.hermes/skills` precedence.
@@ -121,6 +122,7 @@ Current upstream sources:
 
 - `mattpocock/skills`: `grill-me`, `grill-with-docs`, `domain-modeling`, `codebase-design`, `improve-codebase-architecture`, `tdd`, `diagnosing-bugs`, `prototype`, `handoff`, `teach`.
 - `cursor/plugins` `pstack`: `unslop`, `blast-radius`, `technical-writing`, `create-verification-skill`, `maintain-verification-skill`.
+- `poteto/plugins` `pstack`: `architect`, `arena`, `figure-it-out`, `how`, `interrogate`, `poteto-mode`, `show-me-your-work`, `typescript-best-practices`, `why`, and the 20 `principle-*` skills (`unslop` stays on `cursor/plugins`, `tdd` stays on `mattpocock/skills`, and Cursor-only `setup-pstack`, `automate-me`, and `reflect` are omitted).
 - `janestreet/agent_skills`: `socratic-tutor`.
 
 `janestreet/agent_skills` is tracked as a whole repository, with no local edits. `scripts/sync-upstream-skills.py` copies every top-level upstream folder that has a `SKILL.md`, adds the `license` and `metadata.upstream` fields (the `commit` is the last upstream commit that changed that folder), and writes `LICENSE.txt` from the upstream license. It reads upstream files as Git data and runs none of them. It stops, and writes nothing, when an upstream file is executable, a symlink, larger than 1 MiB, or has a name that chezmoi reads as an attribute (such as `dot_`, `.tmpl`, or a hidden file). It reports a skill that was removed upstream but does not delete it.

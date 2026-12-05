@@ -261,6 +261,12 @@ PKGLOCK_EOF
 exit 0
 EOF
     chmod +x "${bin_dir}/npm"
+
+    cat >"${bin_dir}/mise" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+    chmod +x "${bin_dir}/mise"
 }
 
 render_fixture() {
