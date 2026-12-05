@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+root="$runtime_dir/quickshell"
+min_age="${QUICKSHELL_LOG_PRUNE_MIN_AGE:-10}"
+
+case "$min_age" in
+    '' | *[!0-9]*)
+        printf 'QUICKSHELL_LOG_PRUNE_MIN_AGE must be a whole number of minutes\n' >&2
+        exit 2
+        ;;
+esac
+
+[ -d "$root/by-id" ] || exit 0
+if ! command -v qs >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
+    printf 'qs or jq is missing; nothing removed\n' >&2
+    exit 0
+fi
+
+if ! live_json="$(qs list --all --json)"; then
+    printf 'qs list failed; nothing removed\n' >&2
+    exit 1
+fi
+if ! jq -e 'type == "array" and all(.[]; .id | type == "string")' <<< "$live_json" >/dev/null 2>&1; then
+    printf 'qs list returned unexpected output; nothing removed\n' >&2
+    exit 1
+fi
+live_ids="$(jq -r '.[].id' <<< "$live_json")"
+
+removed=0
+while IFS= read -r -d '' dir; do
+    id="${dir##*/}"
+    if [ -n "$live_ids" ] && grep -Fxq -- "$id" <<< "$live_ids"; then
+        continue
+    fi
+    rm -rf -- "$dir"
+    removed=$((removed + 1))
+done < <(find "$root/by-id" -mindepth 1 -maxdepth 1 -type d -mmin "+$min_age" -print0)
+
+for links in "$root/by-pid" "$root/by-shell"; do
+    [ -d "$links" ] && find "$links" -xtype l -delete
+done
+
+printf 'Removed %d stopped Quickshell instance folder(s)\n' "$removed"
