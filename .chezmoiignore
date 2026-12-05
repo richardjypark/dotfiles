@@ -26,6 +26,7 @@ examples/
 packages/
 ansible/
 scripts/eval-skill-routing.py
+scripts/eval-context-ab.py
 scripts/check-public-files.py
 scripts/check-maintenance-candidate.py
 scripts/publish-maintenance-candidate.py
