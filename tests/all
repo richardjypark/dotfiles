@@ -229,6 +229,8 @@ run_suite "background update timer setup" bash "$REPO_ROOT/tests/test-update-che
 run_suite "private skills hook" bash "$REPO_ROOT/tests/test-private-skills.sh"
 run_suite "skill-routing unit tests" python3 "$REPO_ROOT/tests/test_eval_skill_routing.py"
 run_suite "skill-routing catalog dry run" python3 "$REPO_ROOT/scripts/eval-skill-routing.py" --dry-run
+run_suite "context A/B eval unit tests" python3 "$REPO_ROOT/tests/test_eval_context_ab.py"
+run_suite "context A/B eval dry run" python3 "$REPO_ROOT/scripts/eval-context-ab.py" --dry-run
 run_suite "Hermes delegation defaults" python3 "$REPO_ROOT/tests/test_hermes_delegation.py"
 run_suite "agent instruction policy" python3 "$REPO_ROOT/tests/test_agent_instructions.py"
 run_host_neutral_suite run_suite "upstream skill sync" python3 "$REPO_ROOT/tests/test_upstream_skill_sync.py"
