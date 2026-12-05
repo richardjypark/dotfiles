@@ -517,9 +517,13 @@ def prepare_scratch_home(
             safe_symlink(keychains, scratch_home / "Library" / "Keychains")
 
     if runner == "agy":
-        agy_cfg = host_home / ".gemini" / "antigravity-cli"
-        if path_accessible(agy_cfg):
-            safe_symlink(agy_cfg, scratch_home / ".gemini" / "antigravity-cli")
+        for rel in (
+            (".gemini", "antigravity-cli"),
+            (".local", "share", "antigravity-cli"),
+        ):
+            source = host_home.joinpath(*rel)
+            if path_accessible(source):
+                safe_symlink(source, scratch_home.joinpath(*rel))
     elif runner == "claude":
         claude_json = host_home / ".claude.json"
         if path_accessible(claude_json):
@@ -617,8 +621,10 @@ def build_runner_command(
             ]
             if model:
                 command.extend(["--model", model])
+            if effort:
+                command.extend(["--effort", effort])
             command.extend(extras)
-            command.append(prompt)
+            command.extend(["--tools", "", "--", prompt])
             return command
 
         if runner == "codex":
@@ -685,8 +691,10 @@ def build_runner_command(
             command.append("--disable-slash-commands")
         if model:
             command.extend(["--model", model])
+        if effort:
+            command.extend(["--effort", effort])
         command.extend(extras)
-        command.append(prompt)
+        command.extend(["--", prompt])
         return command
 
     if runner == "codex":
@@ -750,16 +758,75 @@ def _first_float(mapping: dict[str, Any], keys: tuple[str, ...]) -> float | None
     return None
 
 
-def _walk_dicts(value: Any) -> list[dict[str, Any]]:
+def _walk_dicts_excluding(
+    value: Any, excluded_keys: frozenset[str] = frozenset()
+) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     if isinstance(value, dict):
         found.append(value)
-        for child in value.values():
-            found.extend(_walk_dicts(child))
+        for key, child in value.items():
+            if key in excluded_keys:
+                continue
+            found.extend(_walk_dicts_excluding(child, excluded_keys))
     elif isinstance(value, list):
         for item in value:
-            found.extend(_walk_dicts(item))
+            found.extend(_walk_dicts_excluding(item, excluded_keys))
     return found
+
+
+def _extract_denied_actions(obj: dict[str, Any]) -> list[str]:
+    denied: list[str] = []
+    for key in ("denied_actions", "permission_denials"):
+        raw = obj.get(key)
+        if not isinstance(raw, list):
+            continue
+        for entry in raw:
+            if isinstance(entry, dict):
+                label = "denied"
+                for field in ("action", "tool_name", "tool", "display_name", "name"):
+                    value = entry.get(field)
+                    if isinstance(value, str) and value.strip():
+                        label = value
+                        break
+                denied.append(label)
+            elif isinstance(entry, str) and entry.strip():
+                denied.append(entry)
+    return denied
+
+
+def _extract_model_from_usage(model_usage: Any) -> str | None:
+    if not isinstance(model_usage, dict):
+        return None
+    entries = [
+        (name, stats)
+        for name, stats in model_usage.items()
+        if isinstance(name, str) and name.strip()
+    ]
+    if not entries:
+        return None
+    if len(entries) == 1:
+        return entries[0][0]
+    best_name: str | None = None
+    best_score: tuple[float, int] | None = None
+    for name, stats in entries:
+        if isinstance(stats, dict):
+            cost = _first_float(stats, ("costUSD",)) or 0.0
+            tokens = sum(
+                _first_int(stats, (field,)) or 0
+                for field in (
+                    "inputTokens",
+                    "outputTokens",
+                    "cacheReadInputTokens",
+                    "cacheCreationInputTokens",
+                )
+            )
+            score = (cost, tokens)
+        else:
+            score = (0.0, 0)
+        if best_score is None or score > best_score:
+            best_score = score
+            best_name = name
+    return best_name
 
 
 def parse_runner_output(
@@ -811,8 +878,23 @@ def parse_runner_output(
         if turn_events:
             turns = turn_events
     else:
+        primary_nodes: list[dict[str, Any]] = []
+        fallback_nodes: list[dict[str, Any]] = []
         for obj in objects:
-            for node in _walk_dicts(obj):
+            primary_nodes.extend(_walk_dicts_excluding(obj, frozenset({"modelUsage"})))
+            model_usage = obj.get("modelUsage")
+            if isinstance(model_usage, dict):
+                fallback_nodes.extend(_walk_dicts_excluding(model_usage, frozenset()))
+            if structured_output is None and isinstance(obj.get("structured_output"), dict):
+                structured_output = obj["structured_output"]
+            denied_actions.extend(_extract_denied_actions(obj))
+            for key in ("result", "response", "text", "message", "output"):
+                val = obj.get(key)
+                if isinstance(val, str) and val.strip():
+                    response_parts.append(val.strip())
+                    break
+        for node_group in (primary_nodes, fallback_nodes):
+            for node in node_group:
                 if input_tokens is None:
                     input_tokens = _first_int(
                         node, ("input_tokens", "inputTokens", "prompt_tokens", "promptTokenCount")
@@ -841,25 +923,17 @@ def parse_runner_output(
                     turns = _first_int(node, ("num_turns", "turns", "turn_count", "turnCount"))
                 if cost_usd is None:
                     cost_usd = _first_float(node, ("total_cost_usd", "cost_usd", "costUsd"))
-                if model_reported is None and isinstance(node.get("model"), str):
-                    model_reported = node["model"]
-            if structured_output is None and isinstance(obj.get("structured_output"), dict):
-                structured_output = obj["structured_output"]
-            raw_denied = obj.get("denied_actions")
-            if isinstance(raw_denied, list):
-                for entry in raw_denied:
-                    if isinstance(entry, dict):
-                        label = str(entry.get("action") or entry.get("display_name") or "denied")
-                        denied_actions.append(label)
-                    elif isinstance(entry, str):
-                        denied_actions.append(entry)
-            for key in ("result", "response", "text", "message", "output"):
-                val = obj.get(key)
-                if isinstance(val, str) and val.strip():
-                    response_parts.append(val.strip())
+                if model_reported is None:
+                    raw_model = node.get("model")
+                    if isinstance(raw_model, str) and raw_model.strip():
+                        model_reported = raw_model
+            if total_tokens is None and input_tokens is not None and output_tokens is not None:
+                total_tokens = input_tokens + output_tokens
+        if model_reported is None:
+            for obj in objects:
+                model_reported = _extract_model_from_usage(obj.get("modelUsage"))
+                if model_reported is not None:
                     break
-        if total_tokens is None and input_tokens is not None and output_tokens is not None:
-            total_tokens = input_tokens + output_tokens
 
     response_text = "\n".join(response_parts).strip()
     if not response_text:

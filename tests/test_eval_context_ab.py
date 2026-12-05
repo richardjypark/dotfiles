@@ -228,6 +228,7 @@ class ArmIsolationTests(unittest.TestCase):
             fake_real_home = base / "real-home"
             (fake_real_home / ".agents" / "skills" / "host-leak").mkdir(parents=True)
             (fake_real_home / ".gemini" / "antigravity-cli").mkdir(parents=True)
+            (fake_real_home / ".local" / "share" / "antigravity-cli").mkdir(parents=True)
             (fake_real_home / ".gemini" / "config").mkdir(parents=True)
             (fake_real_home / "Library" / "Keychains").mkdir(parents=True)
             (fake_real_home / ".claude" / "skills").mkdir(parents=True)
@@ -246,6 +247,11 @@ class ArmIsolationTests(unittest.TestCase):
             self.assertTrue((full_home / ".agents" / "skills" / "demo-skill" / "SKILL.md").is_file())
             self.assertFalse((full_home / ".agents" / "skills" / "host-leak").exists())
             self.assertTrue((full_home / ".gemini" / "antigravity-cli").is_symlink())
+            self.assertTrue((full_home / ".local" / "share" / "antigravity-cli").is_symlink())
+            self.assertEqual(
+                (full_home / ".local" / "share" / "antigravity-cli").resolve(),
+                (fake_real_home / ".local" / "share" / "antigravity-cli").resolve(),
+            )
             self.assertTrue((full_home / "Library" / "Keychains").is_symlink())
             self.assertFalse((full_home / ".gemini" / "config").exists())
 
@@ -259,6 +265,8 @@ class ArmIsolationTests(unittest.TestCase):
             self.assertFalse((code_home_claude / ".claude" / "CLAUDE.md").exists())
             self.assertTrue((code_home_claude / ".claude" / "settings.json").is_symlink())
             self.assertTrue((code_home_claude / ".claude.json").is_symlink())
+            self.assertFalse((code_home_claude / ".local" / "share" / "antigravity-cli").exists())
+            self.assertFalse((code_home_claude / ".local" / "share" / "antigravity-cli").is_symlink())
 
             code_home_codex = base / "code-home-codex"
             MODULE.prepare_scratch_home(
@@ -267,6 +275,8 @@ class ArmIsolationTests(unittest.TestCase):
             self.assertTrue((code_home_codex / ".codex" / "auth.json").is_symlink())
             self.assertFalse((code_home_codex / ".codex" / "AGENTS.md").exists())
             self.assertFalse((code_home_codex / ".codex" / "skills").exists())
+            self.assertFalse((code_home_codex / ".local" / "share" / "antigravity-cli").exists())
+            self.assertFalse((code_home_codex / ".local" / "share" / "antigravity-cli").is_symlink())
 
 
 class RunnerAdapterTests(unittest.TestCase):
@@ -305,6 +315,32 @@ class RunnerAdapterTests(unittest.TestCase):
         )
         self.assertIn("--max-turns", claude_ss)
         self.assertIn("--disable-slash-commands", claude_ss)
+        self.assertNotIn("--effort", claude_ss)
+        self.assertNotIn("--dangerously-skip-permissions", claude_ss)
+        self.assertEqual(claude_ss[-4:], ["--tools", "", "--", "hello"])
+
+        claude_ss_opts = MODULE.build_runner_command(
+            "claude",
+            "/bin/claude",
+            "-prompt",
+            ws,
+            MODULE.ARMS["full"],
+            60,
+            model="sonnet",
+            effort="low",
+            extra_args=["--verbose"],
+            eval_mode="single-shot",
+        )
+        self.assertEqual(
+            claude_ss_opts[claude_ss_opts.index("--model") : claude_ss_opts.index("--model") + 2],
+            ["--model", "sonnet"],
+        )
+        self.assertEqual(
+            claude_ss_opts[claude_ss_opts.index("--effort") : claude_ss_opts.index("--effort") + 2],
+            ["--effort", "low"],
+        )
+        self.assertNotIn("--dangerously-skip-permissions", claude_ss_opts)
+        self.assertEqual(claude_ss_opts[-5:], ["--verbose", "--tools", "", "--", "-prompt"])
 
         codex_ss = MODULE.build_runner_command(
             "codex", "/bin/codex", "hello", ws, MODULE.ARMS["full"], 60, eval_mode="single-shot"
@@ -322,6 +358,32 @@ class RunnerAdapterTests(unittest.TestCase):
         )
         self.assertIn("--disable-slash-commands", claude_code)
         self.assertIn("--permission-mode", claude_code)
+        self.assertNotIn("--effort", claude_code)
+        self.assertNotIn("--tools", claude_code)
+        self.assertNotIn("--dangerously-skip-permissions", claude_code)
+        self.assertEqual(claude_code[-2:], ["--", "hello"])
+
+        claude_agent_opts = MODULE.build_runner_command(
+            "claude",
+            "/bin/claude",
+            "-prompt",
+            ws,
+            MODULE.ARMS["full"],
+            120,
+            model="sonnet",
+            effort="medium",
+            extra_args=["--verbose"],
+            eval_mode="agent",
+        )
+        self.assertEqual(
+            claude_agent_opts[
+                claude_agent_opts.index("--effort") : claude_agent_opts.index("--effort") + 2
+            ],
+            ["--effort", "medium"],
+        )
+        self.assertNotIn("--tools", claude_agent_opts)
+        self.assertNotIn("--dangerously-skip-permissions", claude_agent_opts)
+        self.assertEqual(claude_agent_opts[-3:], ["--verbose", "--", "-prompt"])
 
         codex_cmd = MODULE.build_runner_command(
             "codex", "/bin/codex", "hello", ws, MODULE.ARMS["full"], 120, effort="medium", eval_mode="agent"
@@ -411,6 +473,121 @@ class RunnerAdapterTests(unittest.TestCase):
         self.assertEqual(
             MODULE.parse_runner_output("agy", agy_denied, "")["denied_actions"],
             ("command",),
+        )
+
+        claude_rich = json.dumps(
+            {
+                "result": "ok",
+                "num_turns": 3,
+                "total_cost_usd": 0.05,
+                "modelUsage": {
+                    "claude-haiku-4-5": {
+                        "inputTokens": 50,
+                        "outputTokens": 10,
+                        "totalTokens": 60,
+                        "costUSD": 0.001,
+                    },
+                    "claude-sonnet-4-6": {
+                        "inputTokens": 500,
+                        "outputTokens": 100,
+                        "cacheReadInputTokens": 2000,
+                        "cacheCreationInputTokens": 100,
+                        "costUSD": 0.049,
+                    },
+                },
+                "usage": {
+                    "input_tokens": 550,
+                    "output_tokens": 110,
+                    "cache_read_input_tokens": 2000,
+                },
+                "permission_denials": [
+                    {"tool_name": "Bash", "tool_use_id": "tu_1"},
+                    {"tool": "Write"},
+                    {"display_name": "WebFetch"},
+                    {"name": "Edit"},
+                    {"unknown": "ignored"},
+                    "Read",
+                    "",
+                ],
+            }
+        )
+        parsed_claude_rich = MODULE.parse_runner_output("claude", claude_rich, "")
+        self.assertEqual(parsed_claude_rich["input_tokens"], 550)
+        self.assertEqual(parsed_claude_rich["output_tokens"], 110)
+        self.assertEqual(parsed_claude_rich["cached_tokens"], 2000)
+        self.assertEqual(parsed_claude_rich["total_tokens"], 660)
+        self.assertEqual(parsed_claude_rich["turns"], 3)
+        self.assertAlmostEqual(parsed_claude_rich["cost_usd"], 0.05)
+        self.assertEqual(parsed_claude_rich["model_reported"], "claude-sonnet-4-6")
+        self.assertEqual(
+            parsed_claude_rich["denied_actions"],
+            ("Bash", "Write", "WebFetch", "Edit", "denied", "Read"),
+        )
+
+        claude_single_usage = json.dumps(
+            {
+                "result": "done",
+                "modelUsage": {
+                    "claude-sonnet-4-6": {"inputTokens": 40, "outputTokens": 15}
+                },
+            }
+        )
+        parsed_single_usage = MODULE.parse_runner_output("claude", claude_single_usage, "")
+        self.assertEqual(parsed_single_usage["model_reported"], "claude-sonnet-4-6")
+        self.assertEqual(parsed_single_usage["input_tokens"], 40)
+        self.assertEqual(parsed_single_usage["output_tokens"], 15)
+        self.assertEqual(parsed_single_usage["total_tokens"], 55)
+
+        claude_token_tiebreak = json.dumps(
+            {
+                "result": "done",
+                "modelUsage": {
+                    "claude-haiku-4-5": {
+                        "inputTokens": 100,
+                        "outputTokens": 20,
+                        "costUSD": 0.0,
+                    },
+                    "claude-sonnet-4-6": {
+                        "inputTokens": 50,
+                        "outputTokens": 10,
+                        "cacheReadInputTokens": 400,
+                        "cacheCreationInputTokens": 50,
+                        "costUSD": 0.0,
+                    },
+                },
+            }
+        )
+        self.assertEqual(
+            MODULE.parse_runner_output("claude", claude_token_tiebreak, "")["model_reported"],
+            "claude-sonnet-4-6",
+        )
+
+        claude_insertion_tiebreak = json.dumps(
+            {
+                "result": "done",
+                "modelUsage": {
+                    "model-first": {"inputTokens": 100, "outputTokens": 20, "costUSD": 0.01},
+                    "model-second": {"inputTokens": 100, "outputTokens": 20, "costUSD": 0.01},
+                },
+            }
+        )
+        self.assertEqual(
+            MODULE.parse_runner_output("claude", claude_insertion_tiebreak, "")["model_reported"],
+            "model-first",
+        )
+
+        claude_explicit_model = json.dumps(
+            {
+                "result": "done",
+                "model": "claude-opus-4-6",
+                "modelUsage": {
+                    "claude-sonnet-4-6": {"inputTokens": 500, "outputTokens": 100, "costUSD": 0.1}
+                },
+            }
+        )
+        self.assertEqual(
+            MODULE.parse_runner_output("claude", claude_explicit_model, "")["model_reported"],
+            "claude-opus-4-6",
         )
 
 
