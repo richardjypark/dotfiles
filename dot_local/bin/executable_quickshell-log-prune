@@ -39,7 +39,10 @@ while IFS= read -r -d '' dir; do
 done < <(find "$root/by-id" -mindepth 1 -maxdepth 1 -type d -mmin "+$min_age" -print0)
 
 for links in "$root/by-pid" "$root/by-shell"; do
-    [ -d "$links" ] && find "$links" -xtype l -delete
+    [ -d "$links" ] || continue
+    while IFS= read -r -d '' link; do
+        [ -e "$link" ] || rm -f -- "$link"
+    done < <(find "$links" -type l -print0)
 done
 
 printf 'Removed %d stopped Quickshell instance folder(s)\n' "$removed"

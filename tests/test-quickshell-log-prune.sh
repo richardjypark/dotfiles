@@ -19,19 +19,20 @@ EOF
 chmod +x "$fixture/bin/qs"
 
 make_instance() {
-    local id="$1" age="$2"
+    local id="$1" age_seconds="$2"
     mkdir -p "$qs_root/by-id/$id" "$qs_root/by-pid" "$qs_root/by-shell/shell"
     printf 'log\n' > "$qs_root/by-id/$id/log.qslog"
     ln -sfn "$qs_root/by-id/$id" "$qs_root/by-pid/$id"
     ln -sfn "$qs_root/by-id/$id" "$qs_root/by-shell/shell/$id"
-    touch -d "$age" "$qs_root/by-id/$id"
+    python3 -c 'import os, sys, time; t = time.time() - int(sys.argv[1]); os.utime(sys.argv[2], (t, t))' \
+        "$age_seconds" "$qs_root/by-id/$id"
 }
 
 reset_fixture() {
     rm -rf -- "$qs_root"
-    make_instance live '2 hours ago'
-    make_instance dead '2 hours ago'
-    make_instance fresh '1 minute ago'
+    make_instance live 7200
+    make_instance dead 7200
+    make_instance fresh 60
 }
 
 run_prune() {
