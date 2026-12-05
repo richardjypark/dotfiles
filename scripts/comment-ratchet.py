@@ -28,6 +28,7 @@ INCLUDE = (
     ".githooks/*",
     "bootstrap-vps.sh",
     "autoresearch.checks.sh",
+    "dot_gemini/antigravity-cli/executable_*",
     "dot_local/bin/*",
     "dot_local/private_lib/*",
     "dot_local/share/openrouter-agent/src/*",

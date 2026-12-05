@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+{{ includeTemplate "setup/helper-hashes.tmpl" . }}
+set -euo pipefail
+. "$HOME/.local/lib/chezmoi-helpers.sh"
+add_to_path "$HOME/.local/bin"
+
+CACHE_DIR="${CHEZMOI_DOWNLOAD_CACHE_DIR:-$HOME/.cache/chezmoi-downloads}"
+AGY_HOME="$HOME/.local/share/antigravity-cli"
+AGY_WRAPPER="$HOME/.local/bin/agy"
+AGY_CASK="antigravity-cli"
+export AGY_CLI_DISABLE_AUTO_UPDATE=true
+
+{{- with .pinned.antigravity_cli }}
+PINNED_AGY_VERSION="{{ .version }}"
+PINNED_AGY_BUILD="{{ .build }}"
+PINNED_AGY_LINUX_X86_64_SHA="{{ .linux_x86_64_sha256 }}"
+PINNED_AGY_LINUX_ARM64_SHA="{{ .linux_arm64_sha256 }}"
+{{- end }}
+
+AGY_STATE="antigravity-cli-setup-${PINNED_AGY_VERSION}"
+
+if [ "{{ includeTemplate "resolved-role" . }}" = "server" ]; then
+    vecho "Skipping Antigravity CLI setup on server role"
+    exit 0
+fi
+
+HOST_OS="$(detect_normalized_os || true)"
+
+agy_version_at() {
+    local binary="$1" output
+    [ -n "$binary" ] && [ -x "$binary" ] || return 1
+    output="$("$binary" --version 2>/dev/null || true)"
+    normalize_version_token "$(printf '%s\n' "$output" | awk 'NR==1{print $NF; exit}')"
+}
+
+current_agy_version() {
+    agy_version_at "$(command -v agy 2>/dev/null || true)"
+}
+
+agy_at_pin() {
+    local version
+    is_installed agy || return 1
+    version="$(current_agy_version || true)"
+    [ -n "$version" ] && version_ge "$version" "$PINNED_AGY_VERSION"
+}
+
+homebrew_agy_binary() {
+    local brew_prefix
+    is_installed brew || return 1
+    brew_prefix="$(brew --prefix 2>/dev/null)" || return 1
+    [ -x "$brew_prefix/bin/agy" ] || return 1
+    printf '%s\n' "$brew_prefix/bin/agy"
+}
+
+managed_agy_binary() {
+    case "$HOST_OS" in
+        macos) homebrew_agy_binary ;;
+        linux) printf '%s\n' "$AGY_WRAPPER" ;;
+        *) return 1 ;;
+    esac
+}
+
+if should_skip_state "$AGY_STATE"; then
+    if agy_at_pin; then
+        vecho "Antigravity CLI setup already completed (state tracked)"
+        exit 0
+    fi
+    vecho "Antigravity CLI state exists but agy is missing or older; re-running setup."
+fi
+
+if ! is_force_update && agy_at_pin; then
+    vecho "Antigravity CLI is already at or above pinned version: $(current_agy_version)"
+    mark_state "$AGY_STATE"
+    exit 0
+fi
+
+if [ "$HOST_OS" = "macos" ] && is_macos_maintenance_mode && is_installed brew \
+    && brew list --cask "$AGY_CASK" >/dev/null 2>&1; then
+    eecho "Deferring Antigravity CLI Homebrew upgrade to dedicated brew phase..."
+    exit 0
+fi
+
+install_via_homebrew() {
+    local action="install"
+    is_installed brew || return 1
+
+    if brew list --cask "$AGY_CASK" >/dev/null 2>&1; then
+        if ! brew outdated --cask "$AGY_CASK" 2>/dev/null \
+            | awk -v cask="$AGY_CASK" '$1 == cask { found = 1 } END { exit !found }'; then
+            eecho "Antigravity CLI already at latest Homebrew version"
+            return 0
+        fi
+        action="upgrade"
+    fi
+
+    eecho "Running brew $action for Antigravity CLI..."
+    HOMEBREW_NO_ASK=1 run_quiet brew "$action" --cask "$AGY_CASK"
+}
+
+write_agy_wrapper() {
+    local staged
+    mkdir -p "$(dirname "$AGY_WRAPPER")" || return 1
+    staged="$(mktemp "${AGY_WRAPPER}.tmp.XXXXXXXX")" || return 1
+    if ! cat >"$staged" <<'EOF'
+#!/bin/sh
+AGY_CLI_DISABLE_AUTO_UPDATE=true
+export AGY_CLI_DISABLE_AUTO_UPDATE
+exec "$HOME/.local/share/antigravity-cli/antigravity" "$@"
+EOF
+    then
+        rm -f "$staged"
+        return 1
+    fi
+    if ! chmod 755 "$staged" || ! mv -f "$staged" "$AGY_WRAPPER"; then
+        rm -f "$staged"
+        return 1
+    fi
+}
+
+install_via_release() (
+    local platform asset_dir asset_name expected_sha download_url cache_file temp_dir extracted_version
+    if ! require_trust_for_remote_download "storage.googleapis.com/antigravity-public"; then
+        return 1
+    fi
+
+    if ! platform="$(platform_key)"; then
+        return 1
+    fi
+
+    case "$platform" in
+        linux-x86_64)
+            asset_dir="linux-x64"
+            asset_name="cli_linux_x64.tar.gz"
+            expected_sha="$PINNED_AGY_LINUX_X86_64_SHA"
+            ;;
+        linux-arm64)
+            asset_dir="linux-arm"
+            asset_name="cli_linux_arm64.tar.gz"
+            expected_sha="$PINNED_AGY_LINUX_ARM64_SHA"
+            ;;
+        *)
+            eecho "Unsupported platform for the Antigravity CLI release: ${platform}"
+            return 1
+            ;;
+    esac
+
+    download_url="https://storage.googleapis.com/antigravity-public/antigravity-cli/${PINNED_AGY_VERSION}-${PINNED_AGY_BUILD}/${asset_dir}/${asset_name}"
+    cache_file="$CACHE_DIR/antigravity-cli-${PINNED_AGY_VERSION}-${platform}.tar.gz"
+    temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/antigravity-cli.XXXXXXXX")" || return 1
+    trap 'rm -rf "$temp_dir"' EXIT
+
+    eecho "Installing Antigravity CLI from pinned release (${PINNED_AGY_VERSION})..."
+    download_and_verify "$download_url" "$cache_file" "$expected_sha" || return 1
+    tar -xzf "$cache_file" -C "$temp_dir" antigravity || return 1
+    extracted_version="$(agy_version_at "$temp_dir/antigravity" || true)"
+    if [ "$extracted_version" != "$PINNED_AGY_VERSION" ]; then
+        eecho "Error: the release archive holds agy ${extracted_version:-unknown}, not pinned $PINNED_AGY_VERSION."
+        return 1
+    fi
+    install_checked_binary "$temp_dir/antigravity" "$AGY_HOME/antigravity" || return 1
+    write_agy_wrapper
+)
+
+case "$HOST_OS" in
+    macos)
+        if ! install_via_homebrew; then
+            eecho "Error: Could not install the Antigravity CLI with Homebrew (cask $AGY_CASK)."
+            exit 1
+        fi
+        ;;
+    linux)
+        if ! install_via_release; then
+            eecho "Error: Could not install the Antigravity CLI from the pinned release."
+            exit 1
+        fi
+        ;;
+    *)
+        exit 1
+        ;;
+esac
+
+hash -r 2>/dev/null || true
+MANAGED_AGY="$(managed_agy_binary || true)"
+INSTALLED_AGY_VERSION="$(agy_version_at "$MANAGED_AGY" || true)"
+if [ -z "$INSTALLED_AGY_VERSION" ]; then
+    eecho "Error: the managed agy (${MANAGED_AGY:-not found}) does not report a version. Leaving state unset so it can retry."
+    exit 1
+fi
+
+ACTIVE_AGY="$(command -v agy 2>/dev/null || true)"
+if [ -n "$ACTIVE_AGY" ] && [ "$ACTIVE_AGY" != "$MANAGED_AGY" ]; then
+    eecho "Warning: $ACTIVE_AGY comes before the managed $MANAGED_AGY on PATH. Remove it to use the managed agy."
+fi
+
+if version_ge "$INSTALLED_AGY_VERSION" "$PINNED_AGY_VERSION"; then
+    vecho "Antigravity CLI installed: $INSTALLED_AGY_VERSION at $MANAGED_AGY"
+    mark_state "$AGY_STATE"
+elif [ "$HOST_OS" = "macos" ]; then
+    eecho "Warning: the Homebrew cask gives agy $INSTALLED_AGY_VERSION, below pinned $PINNED_AGY_VERSION. czm upgrades it when the cask updates."
+else
+    eecho "Error: managed agy reports $INSTALLED_AGY_VERSION, below pinned $PINNED_AGY_VERSION. Leaving state unset so it can retry."
+    exit 1
+fi

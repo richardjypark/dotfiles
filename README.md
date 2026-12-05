@@ -326,6 +326,25 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
   support the Opus 5.5 default; pin the wrapper once the gate moves the pin to
   2.1.283 or newer.
 
+### Antigravity CLI (Google)
+
+Workstations get Google's Antigravity CLI, `agy`, from
+`run_onchange_after_36-setup-antigravity-cli.sh.tmpl`. Servers skip it.
+
+- macOS installs the Homebrew cask `antigravity-cli`. The cask turns off the
+  CLI's own updates, and `czm` upgrades it with the other casks.
+- Linux installs the pinned official release from
+  `storage.googleapis.com/antigravity-public` (checksum in `.chezmoidata.toml`
+  `[pinned.antigravity_cli]`) to `~/.local/share/antigravity-cli/`, behind a
+  `~/.local/bin/agy` wrapper that sets `AGY_CLI_DISABLE_AUTO_UPDATE=true`.
+  It needs `TRUST_ON_FIRST_USE_INSTALLERS=1`.
+- Setup does not run `agy install`, because chezmoi owns the shell startup files.
+- Sign in once: run `agy` in a terminal and choose Google sign-in (Google AI
+  Pro and Ultra work). The CLI keeps the sign-in in the system keyring.
+  Then `agy -p "<prompt>" --output-format text` runs one prompt without a TTY,
+  so another agent can call it. Do not copy its sign-in into other tools;
+  Google's terms forbid that.
+
 ### IBKR data platform local dependencies
 
 Opt in on a single workstation when developing an IBKR access-discovery worker:
