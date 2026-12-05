@@ -3,12 +3,12 @@ fzf = "0.75.0"
 neovim = "v0.12.7"
 jj = "v0.48.0"
 codex = "rust-v0.174.0"
-uv = "0.13.12"
+uv = "0.13.13"
 go = "go1.26.10"
 starship = "v1.27.0"
 bun = "bun-v1.4.5"
-tailscale = "1.106.3"
-claude_code_npm = "2.1.336"
+tailscale = "1.106.4"
+claude_code_npm = "2.1.337"
 
 [update_schedule]
 check_interval = "168h" # Weekly
