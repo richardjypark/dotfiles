@@ -12,6 +12,7 @@ Use this map to propagate version bumps safely.
   - `python.version`
   - `[pinned.go]`, with `.chezmoiversion.toml` `versions.go`
   - `[pinned.hermes_agent]` `version`, `ref`, `repo_url`, `branch`, and `extras`
+  - `[pinned.antigravity_cli]` `version`, `build`, `linux_x86_64_sha256`, and `linux_arm64_sha256` (Linux only; macOS follows the Homebrew cask `antigravity-cli`). Read `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json` and `linux_arm64.json`: each `url` holds `<version>-<build>`. Download both tarballs, confirm each SHA-512 equals the manifest `sha512`, then pin the SHA-256 of each file. The 1.5.24 pin was added on 2026-12-04, before the seven-day age, at the user's request, to match the Homebrew cask.
 - `.chezmoiexternal.toml.tmpl`
   - Oh My Zsh archive commit URL
   - `anatomy` skill archive commit URL (wheresryan22/anatomy release commit). Review the upstream diff for new network calls, scripts, and publish behavior before you bump it. The v1.1.0 pin was added on 2026-10-12, before the seven-day age, as an approved exception.
@@ -39,6 +40,8 @@ Use this map to propagate version bumps safely.
   - Keep global agent Node installation aligned with `private_dot_config/mise/modify_config.toml`.
 - `.chezmoiscripts/run_onchange_after_25-setup-uv.sh.tmpl`
   - Keep Python setup aligned with `.chezmoidata.toml`.
+- `.chezmoiscripts/run_onchange_after_36-setup-antigravity-cli.sh.tmpl`
+  - Keep the release URL layout (`<version>-<build>/linux-x64|linux-arm/…`) aligned with `[pinned.antigravity_cli]`.
 - `.chezmoiscripts/run_onchange_after_29-setup-ibkr-data-deps.sh.tmpl`
   - Keep managed Go setup aligned with `.chezmoidata.toml` `[pinned.go]`.
 - `.chezmoiscripts/run_after_39-setup-hermes-agent.sh.tmpl` and `dot_local/private_lib/chezmoi/hermes/`
