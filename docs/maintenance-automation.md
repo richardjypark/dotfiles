@@ -99,18 +99,38 @@ checks still block a proposal that falls behind the default branch; use
 
 The two Pi package directories get no version proposals; their limit is zero,
 so Pi direct versions stay with the coordinated updater. Dependabot still
-reports Pi alerts and tries security proposals. A proposal fails with
-`security_update_not_possible` when Pi controls the vulnerable package version.
-Pi 0.87 published an npm shrinkwrap. Pi 1.3 has no shrinkwrap, but its
-`package.json` sets exact versions, such as `undici` 8.10.2. In both cases,
-repair both Pi lockfiles by hand: set the version, resolved archive and
-integrity of the nested entry to the fixed release. With an exact version,
-`npm ci` installs the locked archive, and `npm ls` reports it as invalid. With
-a shrinkwrap, `npm-lock-install.py` installs that exact archive over the
-shrinkwrap version. The Linux managed npm suites check the installed versions.
-A Pi update can bring back the old version, so check the alerts after each Pi
-update. Dependabot alerts and security update proposals must also be enabled in GitHub
-repository settings.
+reports Pi alerts and tries security proposals. When Pi controls the vulnerable
+package version, a proposal fails with `security_update_not_possible`, or it
+bumps `@earendil-works/pi-coding-agent` in one Pi directory only. Close such a
+Pi bump: the other directory and `dot_pi/agent/settings.json` keep the old
+version, so the Pi pin drift check fails.
+
+Pi releases after 1.0.0 publish no shrinkwrap, but their `package.json` sets
+exact versions, such as `undici`, `minimatch` and `cross-spawn`. Fix an alert
+in one of them in this order:
+
+1. If a Pi release pins the fixed version, run `chezmoi-bump pi`. It changes
+   both `package.json` files, both lockfiles and `dot_pi/agent/settings.json`
+   in one change.
+2. If no Pi release has the fix yet, add an `overrides` entry with the exact
+   fixed version to both Pi `package.json` files. Use the newest patch release
+   that passes the age rule: a new advisory can already cover an older fixed
+   release. Then regenerate both lockfiles with
+   `npm install --package-lock-only --ignore-scripts --omit=dev --before <cutoff>`,
+   where the cutoff is three days ago. `npm ls` marks the package as
+   overridden. `chezmoi-bump pi` keeps the override, so remove it in the first
+   Pi update that pins the fixed version or a newer one.
+
+Both paths must pass the three-day npm age rule of `dependency-policy`. Do not
+change only the version, resolved archive and integrity of a nested lockfile
+entry. With an exact pin, `npm ci` (npm 11.19, Node 24.22) then stops with
+"Missing: <package>@<pinned version> from lock file", and hosts run `npm ci`
+before `npm-lock-install.py`. If a Pi release publishes a shrinkwrap again,
+`npm-lock-install.py --repair` installs the locked archive over the shrinkwrap
+version. The Linux managed npm suites check the installed versions. A Pi
+update can bring back an old version, so check the alerts after each Pi
+update. Dependabot alerts and security update proposals must also be enabled
+in GitHub repository settings.
 
 When a Dependabot pull request is behind the base branch, comment
 `@dependabot rebase`. Do not use the update-branch button. After another
