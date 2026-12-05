@@ -303,6 +303,7 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 | `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Other tools, such as `claude = "latest"` |
 | `~/.pi/agent/settings.json` | `dot_pi/agent/settings.json`, merged by `run_after_98-pi-local-overrides` | Keys such as `theme` (the `packages` list stays managed) |
 | `~/.claude/settings.json` | `private_dot_claude/modify_private_settings.json` | All keys; the tracked defaults are used only for a new file |
+| `~/.gemini/antigravity-cli/settings.json` | `dot_gemini/antigravity-cli/modify_private_settings.json` | All keys other than the managed `statusLine` (`command`, `type`, `stack_with_default`) |
 
 - A file that already has the tracked values is not written again, and
   `chezmoi status` stays clean. A new file gets the tracked text with its comments.
@@ -340,6 +341,11 @@ Workstations get Google's Antigravity CLI, `agy`, from
   `~/.local/bin/agy` wrapper that sets `AGY_CLI_DISABLE_AUTO_UPDATE=true`.
   It needs `TRUST_ON_FIRST_USE_INSTALLERS=1`.
 - Setup does not run `agy install`, because chezmoi owns the shell startup files.
+- `dot_gemini/antigravity-cli/modify_private_settings.json` keeps `statusLine`
+  pointing at `~/.gemini/antigravity-cli/statusline.sh` with
+  `stack_with_default: true` while preserving all other CLI settings. The
+  script prints only right-aligned context and quota remaining below the
+  built-in status bar.
 - Sign in once: run `agy` in a terminal and choose Google sign-in (Google AI
   Pro and Ultra work). The CLI keeps the sign-in in the system keyring.
   Then `agy -p "<prompt>" --output-format text` runs one prompt without a TTY,

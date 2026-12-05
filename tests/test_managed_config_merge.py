@@ -14,6 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 CLAUDE = "private_dot_claude/modify_private_settings.json"
+ANTIGRAVITY = "dot_gemini/antigravity-cli/modify_private_settings.json"
 
 
 def claude_managed_rules():
@@ -278,6 +279,119 @@ claude = "latest"
             self.assertEqual(subprocess.run(command + ["status"], env=env, check=True,
                                             capture_output=True, text=True).stdout, "")
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+
+    def test_antigravity_merges_stacked_status_line_and_keeps_other_settings(self):
+        live = json.dumps({
+            "model": "gemini-4-neon",
+            "useG1Credits": True,
+            "permissions": {"allow": ["Read"]},
+            "statusLine": {
+                "type": "command",
+                "command": "bash ~/.gemini/antigravity-cli/statusline.sh",
+                "padding": 1,
+                "enabled": True,
+                "stack_with_default": False,
+            },
+        })
+        settings, status = self.apply_to(
+            ANTIGRAVITY, ".gemini/antigravity-cli/settings.json", live, parse=json.loads
+        )
+        self.assertEqual(settings["model"], "gemini-4-neon")
+        self.assertIs(settings["useG1Credits"], True)
+        self.assertEqual(settings["permissions"], {"allow": ["Read"]})
+        self.assertEqual(
+            settings["statusLine"],
+            {
+                "type": "command",
+                "command": "~/.gemini/antigravity-cli/statusline.sh",
+                "padding": 1,
+                "enabled": True,
+                "stack_with_default": True,
+            },
+        )
+        self.assertEqual(status, "")
+
+        repaired, status = self.apply_to(
+            ANTIGRAVITY,
+            ".gemini/antigravity-cli/settings.json",
+            json.dumps({"model": "gemini-4-neon", "statusLine": True}),
+            parse=json.loads,
+        )
+        self.assertEqual(repaired["model"], "gemini-4-neon")
+        self.assertEqual(
+            repaired["statusLine"],
+            {
+                "type": "command",
+                "command": "~/.gemini/antigravity-cli/statusline.sh",
+                "stack_with_default": True,
+            },
+        )
+        self.assertEqual(status, "")
+
+    def test_antigravity_keeps_matching_settings_byte_for_byte_and_creates_private_file(self):
+        live = (
+            '{\n "theme": "dark",\n "statusLine": {\n'
+            '  "stack_with_default": true,\n'
+            '  "type": "command",\n'
+            '  "command": "~/.gemini/antigravity-cli/statusline.sh",\n'
+            '  "enabled": false\n'
+            ' }\n}\n'
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source" / ANTIGRAVITY
+            source.parent.mkdir(parents=True)
+            source.write_bytes((ROOT / ANTIGRAVITY).read_bytes())
+            target = root / "home/.gemini/antigravity-cli/settings.json"
+            target.parent.mkdir(parents=True)
+            target.write_text(live)
+            (root / "home/.gemini").chmod(0o755)
+            target.parent.chmod(0o755)
+            target.chmod(0o600)
+            (root / "config.toml").write_text("umask = 0o022\n[data]\n")
+            command = ["chezmoi", "--source", str(root / "source"), "--destination", str(root / "home"),
+                       "--config", str(root / "config.toml"), "--persistent-state", str(root / "state")]
+            env = {**os.environ, "HOME": str(root / "home")}
+            self.assertEqual(subprocess.run(command + ["status"], env=env, check=True,
+                                            capture_output=True, text=True).stdout, "")
+            subprocess.run(command + ["apply", "--no-tty"], env=env, check=True, capture_output=True)
+            self.assertEqual(target.read_text(), live)
+            target.unlink()
+            subprocess.run(command + ["apply", "--no-tty"], env=env, check=True, capture_output=True)
+            created = json.loads(target.read_text())
+            self.assertEqual(
+                created,
+                {
+                    "statusLine": {
+                        "type": "command",
+                        "command": "~/.gemini/antigravity-cli/statusline.sh",
+                        "stack_with_default": True,
+                    }
+                },
+            )
+            self.assertEqual(subprocess.run(command + ["status"], env=env, check=True,
+                                            capture_output=True, text=True).stdout, "")
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+            self.assertEqual((root / "home/.gemini").stat().st_mode & 0o777, 0o755)
+
+    def test_antigravity_fails_closed_on_invalid_or_non_object_json(self):
+        for broken in ("{invalid", "[]", "null"):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "source" / ANTIGRAVITY
+                source.parent.mkdir(parents=True)
+                source.write_bytes((ROOT / ANTIGRAVITY).read_bytes())
+                target = root / "home/.gemini/antigravity-cli/settings.json"
+                target.parent.mkdir(parents=True)
+                target.write_text(broken)
+                (root / "config.toml").write_text("[data]\n")
+                command = ["chezmoi", "--source", str(root / "source"), "--destination", str(root / "home"),
+                           "--config", str(root / "config.toml"), "--persistent-state", str(root / "state")]
+                env = {**os.environ, "HOME": str(root / "home")}
+                result = subprocess.run(command + ["apply", "--no-tty"], env=env,
+                                        capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(target.read_text(), broken)
 
 
 if __name__ == "__main__":

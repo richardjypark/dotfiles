@@ -14,9 +14,10 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 TEMP_HELPER = ROOT / "tests/lib/temp.sh"
 SOURCE_REL = "dot_gemini/antigravity-cli/executable_statusline.sh"
+SETTINGS_REL = "dot_gemini/antigravity-cli/modify_private_settings.json"
 SCRIPT = ROOT / SOURCE_REL
+SETTINGS_TEMPLATE = ROOT / SETTINGS_REL
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-BRANCH_GLYPH = "\ue0a0"
 
 
 def strip_ansi(text: str) -> str:
@@ -68,18 +69,19 @@ class AntigravityStatuslineTest(unittest.TestCase):
             timeout=30,
         )
 
-    def test_chezmoi_renders_executable_target_and_preserves_gemini_dir_mode(self) -> None:
+    def test_chezmoi_renders_targets_and_preserves_gemini_dir_mode(self) -> None:
         temp_dir = self.make_temp_dir()
         source = temp_dir / "source"
-        source_file = source / SOURCE_REL
-        source_file.parent.mkdir(parents=True)
-        source_file.write_bytes(SCRIPT.read_bytes())
+        for rel, src in ((SOURCE_REL, SCRIPT), (SETTINGS_REL, SETTINGS_TEMPLATE)):
+            dest = source / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(src.read_bytes())
         home = temp_dir / "home"
         gemini_dir = home / ".gemini"
         gemini_dir.mkdir(parents=True)
         gemini_dir.chmod(0o755)
         config = temp_dir / "config.toml"
-        config.write_text("[data]\n", encoding="utf-8")
+        config.write_text("umask = 0o022\n[data]\n", encoding="utf-8")
         command = [
             "chezmoi",
             "--source",
@@ -94,13 +96,26 @@ class AntigravityStatuslineTest(unittest.TestCase):
         env = {**os.environ, "HOME": str(home)}
         subprocess.run(command + ["apply", "--no-tty"], env=env, check=True, capture_output=True, text=True)
         target = home / ".gemini/antigravity-cli/statusline.sh"
+        settings_target = home / ".gemini/antigravity-cli/settings.json"
         self.assertTrue(target.is_file())
         self.assertEqual(target.stat().st_mode & 0o111, 0o111)
+        self.assertTrue(settings_target.is_file())
+        self.assertEqual(settings_target.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(
+            json.loads(settings_target.read_text(encoding="utf-8")),
+            {
+                "statusLine": {
+                    "type": "command",
+                    "command": "~/.gemini/antigravity-cli/statusline.sh",
+                    "stack_with_default": True,
+                }
+            },
+        )
         self.assertEqual(gemini_dir.stat().st_mode & 0o777, 0o755)
         status = subprocess.run(command + ["status"], env=env, check=True, capture_output=True, text=True).stdout
         self.assertEqual(status, "")
 
-    def test_full_payload_formats_layout_colors_and_strips_duplicate_effort(self) -> None:
+    def test_full_payload_formats_only_context_and_quota_with_colors(self) -> None:
         payload = {
             "model": {
                 "id": "Gemini 4 Neon (XHigh)",
@@ -126,31 +141,59 @@ class AntigravityStatuslineTest(unittest.TestCase):
                 result = self.run_statusline(payload, shell=shell)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 plain = strip_ansi(result.stdout)
-                self.assertEqual(
-                    plain,
-                    f"testhost chezmoi {BRANCH_GLYPH} master* Gemini 4 Neon·xhigh"
-                    " │ context 36% left │ 5-hour limit 80% left",
-                )
-                self.assertIn(f"\033[33m{BRANCH_GLYPH} master*", result.stdout)
+                self.assertEqual(plain, "context 36% left │ 5-hour limit 80% left")
                 self.assertIn("\033[33m36% left", result.stdout)
                 self.assertIn("\033[32m80% left", result.stdout)
 
-    def test_low_quotas_show_reset_time_and_seven_day_warning(self) -> None:
+    def test_right_aligns_with_terminal_width_and_falls_back_on_narrow_or_bad_widths(self) -> None:
+        base = {
+            "model": {"display_name": "Gemini 4 Neon"},
+            "context_window": {"remaining_percentage": 36.8},
+            "quota": {"gemini-5h": {"remaining_fraction": 0.809, "reset_in_seconds": 7200}},
+        }
+        expected_text = "context 36% left │ 5-hour limit 80% left"
+        for env in (None, {"LC_ALL": "C"}):
+            with self.subTest(env=env):
+                result = self.run_statusline({**base, "terminal_width": 100}, extra_env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                plain = strip_ansi(result.stdout)
+                self.assertEqual(plain, (" " * (100 - 2 - len(expected_text))) + expected_text)
+                self.assertEqual(len(plain), 98)
+
+        for width in (40, 42, 0, -10, 999999, "wide", None):
+            with self.subTest(width=width):
+                result = self.run_statusline({**base, "terminal_width": width})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(strip_ansi(result.stdout), expected_text)
+
+    def test_single_metric_has_no_leading_separator(self) -> None:
+        ctx_only = self.run_statusline({"context_window": {"remaining_percentage": 72.4}})
+        self.assertEqual(ctx_only.returncode, 0, ctx_only.stderr)
+        self.assertEqual(strip_ansi(ctx_only.stdout), "context 72% left")
+
+        quota_only = self.run_statusline(
+            {"quota": {"gemini-5h": {"remaining_fraction": 0.809, "reset_in_seconds": 7200}}}
+        )
+        self.assertEqual(quota_only.returncode, 0, quota_only.stderr)
+        self.assertEqual(strip_ansi(quota_only.stdout), "5-hour limit 80% left")
+
+    def test_low_quotas_show_reset_time_and_seven_day_warning_with_alignment(self) -> None:
         payload = {
             "model": {"display_name": "Opus 5.5", "effort": "xhigh"},
-            "workspace": {"project_dir": "/nonexistent/app", "current_dir": "/nonexistent/app"},
             "context_window": {"used_percentage": 85.2},
             "quota": {
                 "claude-5h": {"remaining_fraction": 0.15, "reset_in_seconds": 3600},
                 "claude-weekly": {"remaining_fraction": 0.18, "reset_in_seconds": 200000},
             },
+            "terminal_width": 120,
         }
         result = self.run_statusline(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
         plain = strip_ansi(result.stdout)
+        self.assertEqual(len(plain), 118)
         self.assertRegex(
-            plain,
-            r"^testhost app Opus 5\.5·xhigh │ context 14% left │ 5-hour limit 15% left resets \d\d:\d\d │ 7-day limit 18% left$",
+            plain.lstrip(" "),
+            r"^context 14% left │ 5-hour limit 15% left resets \d\d:\d\d │ 7-day limit 18% left$",
         )
         self.assertIn("\033[31m14% left", result.stdout)
         self.assertIn("\033[31m15% left", result.stdout)
@@ -159,7 +202,6 @@ class AntigravityStatuslineTest(unittest.TestCase):
     def test_weekly_only_quota_stays_weekly_even_near_reset(self) -> None:
         payload = {
             "model": {"display_name": "Gemini 4 Argon (Medium)", "effort": "medium"},
-            "workspace": {"project_dir": "/nonexistent/proj", "current_dir": "/nonexistent/proj"},
             "context_window": {"remaining_percentage": 85.76},
             "quota": {
                 "gemini-weekly": {"remaining_fraction": 0.9378, "reset_in_seconds": 3600},
@@ -167,16 +209,24 @@ class AntigravityStatuslineTest(unittest.TestCase):
         }
         result = self.run_statusline(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
-        plain = strip_ansi(result.stdout)
-        self.assertEqual(
-            plain,
-            "testhost proj Gemini 4 Argon·medium │ context 85% left │ weekly limit 93% left",
+        self.assertEqual(strip_ansi(result.stdout), "context 85% left │ weekly limit 93% left")
+
+        low_weekly = self.run_statusline(
+            {
+                "quota": {
+                    "gemini-weekly": {"remaining_fraction": 0.12, "reset_in_seconds": 100000},
+                },
+            }
+        )
+        self.assertEqual(low_weekly.returncode, 0, low_weekly.stderr)
+        self.assertRegex(
+            strip_ansi(low_weekly.stdout),
+            r"^weekly limit 12% left resets \S+ \d\d:\d\d$",
         )
 
     def test_model_family_selects_matching_quota_and_skips_disabled_buckets(self) -> None:
         payload = {
-            "model": {"display_name": "Claude Opus 5.5", "effort": "high"},
-            "workspace": {"project_dir": "/nonexistent/repo", "current_dir": "/nonexistent/repo"},
+            "model": {"id": "opaque-model-id", "display_name": "Claude Opus 5.5", "effort": "high"},
             "quota": {
                 "gemini-5h": {"remaining_fraction": 0.99, "reset_in_seconds": 7200},
                 "claude-5h": {"remaining_fraction": 0.45, "reset_in_seconds": 7200},
@@ -184,71 +234,29 @@ class AntigravityStatuslineTest(unittest.TestCase):
         }
         result = self.run_statusline(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("5-hour limit 45% left", strip_ansi(result.stdout))
+        self.assertEqual(strip_ansi(result.stdout), "5-hour limit 45% left")
 
         payload["quota"]["claude-5h"]["disabled"] = True
         payload["quota"]["claude-weekly"] = {"remaining_fraction": 0.70, "reset_in_seconds": 300000}
         result = self.run_statusline(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("weekly limit 70% left", strip_ansi(result.stdout))
-        self.assertNotIn("5-hour limit", strip_ansi(result.stdout))
+        self.assertEqual(strip_ansi(result.stdout), "weekly limit 70% left")
 
     def test_unrecognized_quota_bucket_uses_bucket_name(self) -> None:
         payload = {
             "model": {"display_name": "Custom Model"},
-            "workspace": {"project_dir": "/nonexistent/repo", "current_dir": "/nonexistent/repo"},
             "quota": {"custom-pool": {"remaining_fraction": 0.65}},
         }
         result = self.run_statusline(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            strip_ansi(result.stdout),
-            "testhost repo Custom Model │ custom-pool 65% left",
-        )
+        self.assertEqual(strip_ansi(result.stdout), "custom-pool 65% left")
 
-    def test_git_repo_subdir_clean_and_dirty_states(self) -> None:
-        temp_dir = self.make_temp_dir()
-        repo = temp_dir / "demo"
-        subdir = repo / "nested/pkg"
-        subdir.mkdir(parents=True)
-        git_env = {
-            **os.environ,
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_AUTHOR_NAME": "test",
-            "GIT_COMMITTER_NAME": "test",
-            "GIT_AUTHOR_EMAIL": "test@users.noreply.github.com",
-            "GIT_COMMITTER_EMAIL": "test@users.noreply.github.com",
-        }
-        subprocess.run(["git", "init", "-q", "-b", "master", str(repo)], env=git_env, check=True)
-        tracked = repo / "file.txt"
-        tracked.write_text("clean\n", encoding="utf-8")
-        subprocess.run(["git", "-C", str(repo), "add", "file.txt"], env=git_env, check=True)
-        subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], env=git_env, check=True)
-
-        payload = {
-            "workspace": {"project_dir": str(repo), "current_dir": str(subdir)},
-            "model": {"display_name": "Gemini 4 Neon", "effort": "high"},
-        }
-        clean = self.run_statusline(payload, extra_env={"VIRTUAL_ENV": "/opt/venvs/app-env"})
-        self.assertEqual(clean.returncode, 0, clean.stderr)
-        self.assertEqual(
-            strip_ansi(clean.stdout),
-            f"testhost demo/nested/pkg {BRANCH_GLYPH} master venv:app-env Gemini 4 Neon·high",
-        )
-        self.assertIn(f"\033[32m{BRANCH_GLYPH} master\033[0m", clean.stdout)
-
-        tracked.write_text("dirty\n", encoding="utf-8")
-        dirty = self.run_statusline(payload)
-        self.assertEqual(dirty.returncode, 0, dirty.stderr)
-        self.assertIn(f"\033[33m{BRANCH_GLYPH} master*\033[0m", dirty.stdout)
-
-    def test_empty_or_invalid_json_exits_zero(self) -> None:
-        for raw in ("", "{invalid"):
+    def test_empty_invalid_or_metricless_json_prints_nothing_and_exits_zero(self) -> None:
+        for raw in ("", "{invalid", json.dumps({"model": {"display_name": "Gemini 4 Neon"}})):
             with self.subTest(raw=raw):
                 result = self.run_statusline(raw)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(strip_ansi(result.stdout), "testhost")
+                self.assertEqual(result.stdout, "")
 
     def test_non_scalar_json_fields_do_not_execute_commands(self) -> None:
         payload = {
@@ -257,15 +265,11 @@ class AntigravityStatuslineTest(unittest.TestCase):
                 "display_name": [1, "echo", "INJECTED"],
                 "effort": [1, "echo", "INJECTED"],
             },
-            "workspace": {
-                "project_dir": [1, "echo", "INJECTED"],
-                "current_dir": [1, "echo", "INJECTED"],
+            "context_window": {
+                "remaining_percentage": [1, "echo", "INJECTED"],
+                "used_percentage": [1, "echo", "INJECTED"],
             },
-            "cwd": [1, "echo", "INJECTED"],
-            "vcs": {
-                "branch": [1, "echo", "INJECTED"],
-                "dirty": [1, "echo", "INJECTED"],
-            },
+            "terminal_width": [1, "echo", "INJECTED"],
             "quota": {
                 "gemini-5h": {"remaining_fraction": 0.8, "reset_in_seconds": [1, "echo", "INJECTED"]},
             },
@@ -279,7 +283,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("INJECTED", result.stdout)
                 self.assertNotIn("INJECTED", result.stderr)
-                self.assertEqual(strip_ansi(result.stdout), "testhost │ 5-hour limit 80% left")
+                self.assertEqual(strip_ansi(result.stdout), "5-hour limit 80% left")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,33 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /*
+  Create ~/.gemini/antigravity-cli/settings.json with the stacked statusLine
+  when it is missing. Antigravity CLI owns all other keys (model, effort,
+  theme, permissions) and extra statusLine fields such as padding or enabled,
+  so keep them untouched and return the file unchanged when statusLine already
+  points at ~/.gemini/antigravity-cli/statusline.sh with stack_with_default
+  enabled.
+  Invalid JSON or a non-object JSON document fails closed: apply stops, names
+  the file, and does not change it. A file that apply changes is written again
+  with sorted keys.
+*/ -}}
+{{- $managedCommand := "~/.gemini/antigravity-cli/statusline.sh" -}}
+{{- $fresh := not (.chezmoi.stdin | trim) -}}
+{{- $settings := fromJson (ternary "{}" .chezmoi.stdin $fresh) -}}
+{{- if not (kindIs "map" $settings) -}}
+{{-   fail "settings.json must be a JSON object" -}}
+{{- end -}}
+{{- $before := toJson $settings -}}
+{{- $statusLine := get $settings "statusLine" -}}
+{{- if not (kindIs "map" $statusLine) -}}
+{{-   $statusLine = dict -}}
+{{-   $_ := set $settings "statusLine" $statusLine -}}
+{{- end -}}
+{{- $_ := set $statusLine "type" "command" -}}
+{{- $_ := set $statusLine "command" $managedCommand -}}
+{{- $_ := set $statusLine "stack_with_default" true -}}
+{{- $_ := set $settings "statusLine" $statusLine -}}
+{{- if and (not $fresh) (eq $before (toJson $settings)) -}}
+{{-   .chezmoi.stdin -}}
+{{- else -}}
+{{-   toPrettyJson $settings -}}
+{{- end -}}
