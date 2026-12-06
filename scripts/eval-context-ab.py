@@ -4,7 +4,9 @@
 Each arm builds a clean single-commit snapshot from `git archive <rev>` (cached
 and copy-on-write cloned per run) with targeted prose or skill surfaces removed
 and an isolated scratch HOME. Pluggable adapters invoke `agy`, `claude`, or
-`codex`, and fast deterministic checks grade every run without LLM judges.
+`codex` (defaulting to a parallel dual-runner panel of `agy` on
+`gemini-4-hydrogen-low` and `claude` on `sonnet` with `effort=low`), and fast
+deterministic checks grade every run without LLM judges.
 
 Two evaluation modes are supported:
   - single-shot (default): one parallel no-tool JSON response per (case, arm)
@@ -14,15 +16,19 @@ Two evaluation modes are supported:
 
 Examples:
   python3 scripts/eval-context-ab.py --dry-run
-  python3 scripts/eval-context-ab.py --runner agy --model gemini-4-neon-low --arms full,code-only
-  python3 scripts/eval-context-ab.py --eval-mode agent --runner agy --effort low --arms full,code-only
+  python3 scripts/eval-context-ab.py --arms full,code-only
+  python3 scripts/eval-context-ab.py --runner agy --model gemini-4-hydrogen-low --arms full,code-only
+  python3 scripts/eval-context-ab.py --runner claude --model sonnet --effort low --arms full,code-only
+  python3 scripts/eval-context-ab.py --eval-mode agent --runner agy,claude --arms full,code-only
 """
 
 from __future__ import annotations
 
 import argparse
 import atexit
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import contextlib
 from dataclasses import asdict, dataclass
 import hashlib
 import importlib.util
@@ -40,7 +46,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Literal, TextIO
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -199,9 +205,132 @@ ARMS: dict[str, ArmSpec] = {
         description="Removes repo skills and disables skill discovery; keeps root guides and docs",
     ),
 }
+RunnerName = Literal["agy", "claude", "codex"]
+EvalMode = Literal["single-shot", "agent"]
+RunnerRole = Literal["primary", "secondary"]
+OutcomeKind = Literal["pass", "task_fail", "runner_error"]
+PairwiseDirection = Literal["baseline_better", "arm_better", "tie", "no_data"]
+
 DEFAULT_ARMS = ("full", "no-prose", "code-only")
-RUNNERS = ("agy", "claude", "codex")
-EVAL_MODES = ("single-shot", "agent")
+RUNNERS: tuple[RunnerName, ...] = ("agy", "claude", "codex")
+RUNNER_NAME_MAP: dict[str, RunnerName] = {
+    "agy": "agy",
+    "claude": "claude",
+    "codex": "codex",
+}
+EVAL_MODES: tuple[EvalMode, ...] = ("single-shot", "agent")
+DEFAULT_RUNNER_PANEL: tuple[RunnerName, ...] = ("agy", "claude")
+DEFAULT_SINGLE_SHOT_TIMEOUT = 60
+DEFAULT_AGENT_TIMEOUT = 240
+DEFAULT_SINGLE_SHOT_JOBS = 12
+DEFAULT_AGENT_JOBS = 4
+
+
+@dataclass(frozen=True, slots=True)
+class RunnerDefaults:
+    model: str | None = None
+    effort: str | None = None
+
+
+DEFAULT_RUNNER_PROFILES: dict[RunnerName, RunnerDefaults] = {
+    "agy": RunnerDefaults("gemini-4-hydrogen-low", None),
+    "claude": RunnerDefaults("sonnet", "low"),
+    "codex": RunnerDefaults(None, None),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class RunnerSpec:
+    runner: RunnerName
+    role: RunnerRole
+    model: str | None = None
+    effort: str | None = None
+    extra_args: tuple[str, ...] = ()
+
+    @property
+    def display_label(self) -> str:
+        parts: list[str] = []
+        if self.model:
+            parts.append(self.model)
+        if self.effort:
+            parts.append(f"effort={self.effort}")
+        if not parts:
+            return self.runner
+        return f"{self.runner} ({', '.join(parts)})"
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionPlan:
+    rev: str
+    eval_mode: EvalMode
+    runners: tuple[RunnerSpec, ...]
+    arms: tuple[ArmSpec, ...]
+    cases: tuple[dict[str, Any], ...]
+    trials: int
+    seed: int
+    timeout: int
+    jobs_per_runner: int
+    out_dir: Path | None
+    keep_workspaces: bool
+    dry_run: bool
+
+
+@dataclass(frozen=True, slots=True)
+class RunnerLaneSkipped:
+    spec: RunnerSpec
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class RunnerLaneCompleted:
+    spec: RunnerSpec
+    records: tuple[dict[str, Any], ...]
+    summary: dict[str, Any]
+    wall_seconds: float
+    invocation_errors: int
+    artifact_dir: Path | None
+
+    @property
+    def all_invocations_failed(self) -> bool:
+        return bool(self.records) and self.invocation_errors == len(self.records)
+
+
+RunnerLaneOutcome = RunnerLaneSkipped | RunnerLaneCompleted
+
+
+@dataclass(frozen=True, slots=True)
+class FailoverNotice:
+    failed_primary: RunnerName
+    healthy_fallback: RunnerName
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class RedundancyBucket:
+    slots: int
+    primary_pass: int
+    primary_runner_err: int
+    primary_task_fail: int
+    fallback_recovered: int
+    resilient_pass: int
+    any_pass: int
+    both_pass: int
+    secondary_only_task_win: int
+    both_runner_err: int
+
+
+@dataclass(frozen=True, slots=True)
+class ConsensusSummary:
+    baseline_arm: str
+    active_runners: tuple[RunnerName, ...]
+    skipped_runners: tuple[RunnerLaneSkipped, ...]
+    errored_runners: tuple[RunnerName, ...]
+    failover: FailoverNotice | None
+    redundancy_by_arm: dict[str, RedundancyBucket]
+    redundancy_totals: RedundancyBucket
+    arm_consensus: dict[str, dict[str, Any]]
+    pairwise_consensus: dict[str, dict[str, Any]]
+    disagreements: tuple[dict[str, Any], ...]
 
 
 def sha256_file(path: Path) -> str:
@@ -583,7 +712,7 @@ def build_runner_command(
     timeout: int,
     model: str | None = None,
     effort: str | None = None,
-    extra_args: list[str] | None = None,
+    extra_args: Sequence[str] | None = None,
     skills_dir: Path | None = None,
     eval_mode: str = "agent",
 ) -> list[str]:
@@ -1099,6 +1228,10 @@ def apply_single_shot_patch(workspace: Path, payload: dict[str, Any]) -> list[st
     return errors
 
 
+def find_runner_binary(runner: str) -> str | None:
+    return shutil.which(runner)
+
+
 def invoke_runner(
     runner: str,
     prompt: str,
@@ -1109,10 +1242,10 @@ def invoke_runner(
     timeout: int,
     model: str | None = None,
     effort: str | None = None,
-    extra_args: list[str] | None = None,
+    extra_args: Sequence[str] | None = None,
     eval_mode: str = "agent",
 ) -> RunnerResult:
-    binary = shutil.which(runner)
+    binary = find_runner_binary(runner)
     if binary is None:
         raise HarnessError(f"{runner} executable is not available on PATH")
 
@@ -1963,9 +2096,122 @@ def select_cases(
     return [by_id[case_id] for case_id in wanted]
 
 
+def resolve_runner_specs(
+    raw_runners: str | None,
+    model: str | None = None,
+    effort: str | None = None,
+    extra_args: Sequence[str] = (),
+) -> tuple[RunnerSpec, ...]:
+    if raw_runners is None:
+        selected = list(DEFAULT_RUNNER_PANEL)
+    else:
+        selected = parse_csv_list(raw_runners)
+        unknown = [name for name in selected if name not in RUNNER_NAME_MAP]
+        if unknown:
+            raise HarnessError(
+                f"unknown runner(s): {', '.join(unknown)} (valid: {', '.join(RUNNERS)})"
+            )
+
+    extras = tuple(extra_args)
+    if len(selected) > 1 and (model is not None or effort is not None or bool(extras)):
+        raise HarnessError(
+            "--model, --effort, and --runner-arg can only be used with a single --runner"
+        )
+
+    specs: list[RunnerSpec] = []
+    for index, raw_name in enumerate(selected):
+        runner_name = RUNNER_NAME_MAP[raw_name]
+        defaults = DEFAULT_RUNNER_PROFILES[runner_name]
+        role: RunnerRole = "primary" if index == 0 else "secondary"
+        resolved_model = (
+            (model.strip() or None) if model is not None else defaults.model
+        )
+        resolved_effort = (
+            (effort.strip() or None) if effort is not None else defaults.effort
+        )
+        specs.append(
+            RunnerSpec(
+                runner=runner_name,
+                role=role,
+                model=resolved_model,
+                effort=resolved_effort,
+                extra_args=extras,
+            )
+        )
+    return tuple(specs)
+
+
+def build_execution_plan(
+    args: argparse.Namespace,
+    repo_root: Path = REPO_ROOT,
+    fixture_path: Path = FIXTURE_PATH,
+) -> ExecutionPlan:
+    if args.eval_mode not in EVAL_MODES:
+        raise HarnessError(f"unsupported eval mode: {args.eval_mode!r}")
+    eval_mode: EvalMode = "single-shot" if args.eval_mode == "single-shot" else "agent"
+    all_cases = load_cases(fixture_path)
+    cases = select_cases(all_cases, args.cases)
+    arms = select_arms(args.arms)
+    runners = resolve_runner_specs(
+        args.runner,
+        model=args.model,
+        effort=args.effort,
+        extra_args=args.runner_arg,
+    )
+    rev = resolve_rev(repo_root, args.rev)
+    default_timeout = (
+        DEFAULT_SINGLE_SHOT_TIMEOUT
+        if eval_mode == "single-shot"
+        else DEFAULT_AGENT_TIMEOUT
+    )
+    timeout = args.timeout if args.timeout is not None else default_timeout
+    runs_per_runner = len(cases) * len(arms) * args.trials
+    default_jobs_cap = (
+        DEFAULT_SINGLE_SHOT_JOBS
+        if eval_mode == "single-shot"
+        else DEFAULT_AGENT_JOBS
+    )
+    jobs_per_runner = (
+        args.jobs
+        if args.jobs is not None
+        else max(1, min(runs_per_runner, default_jobs_cap))
+    )
+    return ExecutionPlan(
+        rev=rev,
+        eval_mode=eval_mode,
+        runners=runners,
+        arms=tuple(arms),
+        cases=tuple(cases),
+        trials=args.trials,
+        seed=args.seed,
+        timeout=timeout,
+        jobs_per_runner=jobs_per_runner,
+        out_dir=args.out_dir,
+        keep_workspaces=args.keep_workspaces,
+        dry_run=args.dry_run,
+    )
+
+
+def classify_record_outcome(record: dict[str, Any]) -> OutcomeKind:
+    if record.get("passed") is True:
+        return "pass"
+    explicit = record.get("failure_kind")
+    if explicit == "runner_error":
+        return "runner_error"
+    if explicit == "task_fail":
+        return "task_fail"
+    if (
+        record.get("runner_error")
+        or record.get("timed_out")
+        or record.get("runner_returncode") not in (None, 0)
+    ):
+        return "runner_error"
+    return "task_fail"
+
+
 def build_schedule(
-    cases: list[dict[str, Any]],
-    arms: list[ArmSpec],
+    cases: Sequence[dict[str, Any]],
+    arms: Sequence[ArmSpec],
     trials: int,
     seed: int = 0,
 ) -> list[tuple[int, dict[str, Any], ArmSpec]]:
@@ -1985,10 +2231,19 @@ def build_schedule(
 
 
 def summarize_records(
-    records: list[dict[str, Any]],
-    arms: list[ArmSpec],
-    cases: list[dict[str, Any]],
+    records: Sequence[dict[str, Any]],
+    arms: Sequence[ArmSpec],
+    cases: Sequence[dict[str, Any]],
 ) -> dict[str, Any]:
+    distinct_runners = sorted(
+        {str(r["runner"]) for r in records if r.get("runner") is not None}
+    )
+    if len(distinct_runners) > 1:
+        raise HarnessError(
+            "summarize_records requires single-runner records; "
+            f"got multiple runners: {', '.join(distinct_runners)}"
+        )
+
     arm_names = [arm.name for arm in arms]
     per_arm: dict[str, dict[str, Any]] = {}
     for arm_name in arm_names:
@@ -2070,18 +2325,266 @@ def summarize_records(
     }
 
 
-def format_markdown_summary(summary: dict[str, Any], meta: dict[str, Any]) -> str:
-    mode = meta.get("eval_mode", "agent")
+def _pairwise_direction(counts: dict[str, int] | None) -> PairwiseDirection:
+    if not counts:
+        return "no_data"
+    total = (
+        counts.get("other_wins", 0)
+        + counts.get("baseline_wins", 0)
+        + counts.get("ties_pass", 0)
+        + counts.get("ties_fail", 0)
+    )
+    if total == 0:
+        return "no_data"
+    if counts["baseline_wins"] > counts["other_wins"]:
+        return "baseline_better"
+    if counts["other_wins"] > counts["baseline_wins"]:
+        return "arm_better"
+    return "tie"
+
+
+def summarize_consensus(
+    outcomes: Sequence[RunnerLaneOutcome],
+    arms: Sequence[ArmSpec],
+    cases: Sequence[dict[str, Any]],
+) -> ConsensusSummary:
+    arm_names = [arm.name for arm in arms]
+    baseline_arm = arm_names[0] if arm_names else ""
+    arm_index = {name: idx for idx, name in enumerate(arm_names)}
+    case_index = {case["id"]: idx for idx, case in enumerate(cases)}
+
+    skipped: list[RunnerLaneSkipped] = []
+    errored: list[RunnerName] = []
+    healthy: list[RunnerLaneCompleted] = []
+    completed: list[RunnerLaneCompleted] = []
+    for outcome in outcomes:
+        if isinstance(outcome, RunnerLaneSkipped):
+            skipped.append(outcome)
+        else:
+            completed.append(outcome)
+            if outcome.all_invocations_failed:
+                errored.append(outcome.spec.runner)
+            else:
+                healthy.append(outcome)
+
+    failover: FailoverNotice | None = None
+    if outcomes:
+        primary = outcomes[0]
+        primary_failed = False
+        fail_reason = ""
+        if isinstance(primary, RunnerLaneSkipped):
+            primary_failed = True
+            fail_reason = primary.reason
+        elif primary.all_invocations_failed:
+            primary_failed = True
+            fail_reason = f"all {len(primary.records)} invocation(s) failed with runner errors"
+        if primary_failed:
+            healthy_secondaries = [lane for lane in healthy if lane is not primary]
+            if healthy_secondaries:
+                failover = FailoverNotice(
+                    failed_primary=primary.spec.runner,
+                    healthy_fallback=healthy_secondaries[0].spec.runner,
+                    reason=fail_reason,
+                )
+
+    lane_slot_outcomes: dict[RunnerName, dict[tuple[int, str, str], OutcomeKind]] = {}
+    all_slots: set[tuple[int, str, str]] = set()
+    for lane in completed:
+        slot_map: dict[tuple[int, str, str], OutcomeKind] = {}
+        for rec in lane.records:
+            slot = (int(rec["trial"]), str(rec["case_id"]), str(rec["arm"]))
+            slot_map[slot] = classify_record_outcome(rec)
+            all_slots.add(slot)
+        lane_slot_outcomes[lane.spec.runner] = slot_map
+
+    sorted_slots = sorted(
+        all_slots,
+        key=lambda item: (
+            arm_index.get(item[2], len(arm_names)),
+            item[0],
+            case_index.get(item[1], len(cases)),
+            item[1],
+        ),
+    )
+
+    redundancy_by_arm: dict[str, RedundancyBucket] = {}
+    arm_consensus: dict[str, dict[str, Any]] = {}
+    disagreements: list[dict[str, Any]] = []
+
+    for arm_name in arm_names:
+        arm_slots = [slot for slot in sorted_slots if slot[2] == arm_name]
+        slots = 0
+        primary_pass = 0
+        primary_runner_err = 0
+        primary_task_fail = 0
+        fallback_recovered = 0
+        any_pass = 0
+        both_pass = 0
+        secondary_only_task_win = 0
+        both_runner_err = 0
+
+        compared_cells = 0
+        unanimous_pass = 0
+        unanimous_fail = 0
+        disagree = 0
+
+        for slot in arm_slots:
+            slots += 1
+            if outcomes:
+                primary_runner = outcomes[0].spec.runner
+                primary_outcome: OutcomeKind | Literal["missing"] = (
+                    lane_slot_outcomes.get(primary_runner, {}).get(slot, "missing")
+                )
+                secondary_outcomes: list[OutcomeKind | Literal["missing"]] = [
+                    lane_slot_outcomes.get(other.spec.runner, {}).get(slot, "missing")
+                    for other in outcomes[1:]
+                ]
+            else:
+                primary_outcome = "missing"
+                secondary_outcomes = []
+
+            if primary_outcome == "pass":
+                primary_pass += 1
+            elif primary_outcome == "task_fail":
+                primary_task_fail += 1
+            else:
+                primary_runner_err += 1
+
+            secondary_passed = "pass" in secondary_outcomes
+            if primary_outcome in ("runner_error", "missing") and secondary_passed:
+                fallback_recovered += 1
+            if primary_outcome == "task_fail" and secondary_passed:
+                secondary_only_task_win += 1
+            if "pass" in [primary_outcome, *secondary_outcomes]:
+                any_pass += 1
+            if primary_outcome == "pass" and secondary_passed:
+                both_pass += 1
+            if outcomes and all(
+                item in ("runner_error", "missing")
+                for item in (primary_outcome, *secondary_outcomes)
+            ):
+                both_runner_err += 1
+
+            valid_outcomes: dict[RunnerName, OutcomeKind] = {}
+            for lane in healthy:
+                outcome_kind = lane_slot_outcomes.get(lane.spec.runner, {}).get(slot)
+                if outcome_kind in ("pass", "task_fail"):
+                    valid_outcomes[lane.spec.runner] = outcome_kind
+            if len(valid_outcomes) >= 2:
+                compared_cells += 1
+                unique_outcomes = set(valid_outcomes.values())
+                if unique_outcomes == {"pass"}:
+                    unanimous_pass += 1
+                elif unique_outcomes == {"task_fail"}:
+                    unanimous_fail += 1
+                else:
+                    disagree += 1
+                    disagreements.append(
+                        {
+                            "trial": slot[0],
+                            "case_id": slot[1],
+                            "arm": slot[2],
+                            "outcomes": dict(valid_outcomes),
+                            "passed_by_runner": {
+                                runner_name: (kind == "pass")
+                                for runner_name, kind in valid_outcomes.items()
+                            },
+                        }
+                    )
+
+        redundancy_by_arm[arm_name] = RedundancyBucket(
+            slots=slots,
+            primary_pass=primary_pass,
+            primary_runner_err=primary_runner_err,
+            primary_task_fail=primary_task_fail,
+            fallback_recovered=fallback_recovered,
+            resilient_pass=primary_pass + fallback_recovered,
+            any_pass=any_pass,
+            both_pass=both_pass,
+            secondary_only_task_win=secondary_only_task_win,
+            both_runner_err=both_runner_err,
+        )
+
+        per_runner_passed = {
+            lane.spec.runner: (
+                f"{lane.summary['arms'][arm_name]['passed']}/"
+                f"{lane.summary['arms'][arm_name]['total']}"
+            )
+            for lane in healthy
+            if arm_name in lane.summary["arms"]
+        }
+        agreement_rate = (
+            (unanimous_pass + unanimous_fail) / compared_cells
+            if compared_cells
+            else None
+        )
+        arm_consensus[arm_name] = {
+            "compared_cells": compared_cells,
+            "unanimous_pass": unanimous_pass,
+            "unanimous_fail": unanimous_fail,
+            "disagree": disagree,
+            "agreement_rate": agreement_rate,
+            "per_runner_passed": per_runner_passed,
+        }
+
+    buckets = list(redundancy_by_arm.values())
+    redundancy_totals = RedundancyBucket(
+        slots=sum(b.slots for b in buckets),
+        primary_pass=sum(b.primary_pass for b in buckets),
+        primary_runner_err=sum(b.primary_runner_err for b in buckets),
+        primary_task_fail=sum(b.primary_task_fail for b in buckets),
+        fallback_recovered=sum(b.fallback_recovered for b in buckets),
+        resilient_pass=sum(b.resilient_pass for b in buckets),
+        any_pass=sum(b.any_pass for b in buckets),
+        both_pass=sum(b.both_pass for b in buckets),
+        secondary_only_task_win=sum(b.secondary_only_task_win for b in buckets),
+        both_runner_err=sum(b.both_runner_err for b in buckets),
+    )
+
+    pairwise_consensus: dict[str, dict[str, Any]] = {}
+    for other_arm in arm_names[1:]:
+        label = f"{other_arm}_vs_{baseline_arm}"
+        by_runner: dict[RunnerName, PairwiseDirection] = {
+            lane.spec.runner: _pairwise_direction(lane.summary["pairwise"].get(label))
+            for lane in healthy
+        }
+        meaningful = [direction for direction in by_runner.values() if direction != "no_data"]
+        runners_agree: bool | None = (
+            (len(set(meaningful)) == 1) if len(meaningful) >= 2 else None
+        )
+        pairwise_consensus[label] = {
+            "by_runner": by_runner,
+            "runners_agree": runners_agree,
+        }
+
+    disagreements.sort(
+        key=lambda item: (
+            item["trial"],
+            case_index.get(item["case_id"], len(cases)),
+            arm_index.get(item["arm"], len(arm_names)),
+            item["case_id"],
+        )
+    )
+
+    return ConsensusSummary(
+        baseline_arm=baseline_arm,
+        active_runners=tuple(lane.spec.runner for lane in healthy),
+        skipped_runners=tuple(skipped),
+        errored_runners=tuple(errored),
+        failover=failover,
+        redundancy_by_arm=redundancy_by_arm,
+        redundancy_totals=redundancy_totals,
+        arm_consensus=arm_consensus,
+        pairwise_consensus=pairwise_consensus,
+        disagreements=tuple(disagreements),
+    )
+
+
+def _format_single_runner_body(
+    summary: dict[str, Any], heading_prefix: str = "##"
+) -> list[str]:
     lines = [
-        "# Context A/B Eval Summary",
-        "",
-        f"- Runner: `{meta['runner']}`",
-        f"- Mode: `{mode}`",
-        f"- Revision: `{meta['rev'][:12]}`",
-        f"- Trials: `{meta['trials']}`",
-        f"- Cases: `{meta['case_count']}`",
-        "",
-        "## Arm Results",
+        f"{heading_prefix} Arm Results",
         "",
         "| Arm | Pass | Pass Rate | Median Wall (s) | Median Tokens | Median Turns |",
         "| --- | --- | --- | --- | --- | --- |",
@@ -2107,7 +2610,7 @@ def format_markdown_summary(summary: dict[str, Any], meta: dict[str, Any]) -> st
         lines.extend(
             [
                 "",
-                f"## Paired Comparisons vs `{summary['baseline_arm']}`",
+                f"{heading_prefix} Paired Comparisons vs `{summary['baseline_arm']}`",
                 "",
                 "| Comparison | Arm Wins | Baseline Wins | Both Pass | Both Fail |",
                 "| --- | --- | --- | --- | --- |",
@@ -2122,10 +2625,189 @@ def format_markdown_summary(summary: dict[str, Any], meta: dict[str, Any]) -> st
     arm_names = list(summary["arms"].keys())
     header = "| Case | " + " | ".join(f"`{name}`" for name in arm_names) + " |"
     sep = "| --- | " + " | ".join("---" for _ in arm_names) + " |"
-    lines.extend(["", "## Per-Case Matrix", "", header, sep])
+    lines.extend(["", f"{heading_prefix} Per-Case Matrix", "", header, sep])
     for case_id, row in summary["case_matrix"].items():
         cells = " | ".join(row[name] for name in arm_names)
         lines.append(f"| `{case_id}` | {cells} |")
+
+    return lines
+
+
+def format_markdown_summary(summary: dict[str, Any], meta: dict[str, Any]) -> str:
+    mode = meta.get("eval_mode", "agent")
+    runner_parts: list[str] = []
+    if meta.get("model"):
+        runner_parts.append(str(meta["model"]))
+    if meta.get("effort"):
+        runner_parts.append(f"effort={meta['effort']}")
+    runner_label = (
+        f"{meta['runner']} ({', '.join(runner_parts)})"
+        if runner_parts
+        else str(meta["runner"])
+    )
+    lines = [
+        "# Context A/B Eval Summary",
+        "",
+        f"- Runner: `{runner_label}`",
+        f"- Mode: `{mode}`",
+        f"- Revision: `{meta['rev'][:12]}`",
+        f"- Trials: `{meta['trials']}`",
+        f"- Cases: `{meta['case_count']}`",
+        "",
+    ]
+    lines.extend(_format_single_runner_body(summary, heading_prefix="##"))
+    return "\n".join(lines) + "\n"
+
+
+def format_multi_runner_markdown(
+    outcomes: Sequence[RunnerLaneOutcome],
+    consensus: ConsensusSummary,
+    plan: ExecutionPlan,
+    batch_wall_seconds: float,
+) -> str:
+    runner_labels = ", ".join(f"`{spec.display_label}`" for spec in plan.runners)
+    lines = [
+        "# Context A/B Eval Summary (Multi-Runner)",
+        "",
+        f"- Runners: {runner_labels}",
+        f"- Mode: `{plan.eval_mode}`",
+        f"- Revision: `{plan.rev[:12]}`",
+        f"- Trials: `{plan.trials}`",
+        f"- Cases: `{len(plan.cases)}`",
+        f"- Batch Wall: `{batch_wall_seconds:.2f}s`",
+    ]
+
+    if consensus.failover is not None:
+        fo = consensus.failover
+        lines.extend(
+            [
+                "",
+                f"> **FAILOVER:** Primary runner `{fo.failed_primary}` failed "
+                f"({fo.reason}); falling back to healthy runner `{fo.healthy_fallback}`.",
+            ]
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Runner Health",
+            "",
+            "| Runner | Role | Model | Effort | Status | Runs | Runner Errors | Wall (s) |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for outcome in outcomes:
+        spec = outcome.spec
+        model_label = spec.model or "default"
+        effort_label = spec.effort or "default"
+        if isinstance(outcome, RunnerLaneSkipped):
+            lines.append(
+                f"| `{spec.runner}` | `{spec.role}` | `{model_label}` | `{effort_label}` | "
+                f"skipped ({outcome.reason}) | 0 | n/a | n/a |"
+            )
+        else:
+            status = "errored" if outcome.all_invocations_failed else "healthy"
+            lines.append(
+                f"| `{spec.runner}` | `{spec.role}` | `{model_label}` | `{effort_label}` | "
+                f"{status} | {len(outcome.records)} | {outcome.invocation_errors} | "
+                f"{outcome.wall_seconds:.1f} |"
+            )
+
+    lines.extend(
+        [
+            "",
+            "## Redundant / Fallback Coverage",
+            "",
+            "| Arm | Primary Pass | Primary Err | Primary Task Fail | "
+            "Fallback Recovered | Resilient Pass | Secondary-Only Task Win | "
+            "Any Pass | Both Pass | Both Err |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+    for arm in plan.arms:
+        b = consensus.redundancy_by_arm[arm.name]
+        lines.append(
+            f"| `{arm.name}` | {b.primary_pass}/{b.slots} | {b.primary_runner_err} | "
+            f"{b.primary_task_fail} | {b.fallback_recovered} | "
+            f"{b.resilient_pass}/{b.slots} | {b.secondary_only_task_win} | "
+            f"{b.any_pass}/{b.slots} | {b.both_pass}/{b.slots} | {b.both_runner_err} |"
+        )
+    t = consensus.redundancy_totals
+    lines.append(
+        f"| **total** | {t.primary_pass}/{t.slots} | {t.primary_runner_err} | "
+        f"{t.primary_task_fail} | {t.fallback_recovered} | "
+        f"{t.resilient_pass}/{t.slots} | {t.secondary_only_task_win} | "
+        f"{t.any_pass}/{t.slots} | {t.both_pass}/{t.slots} | {t.both_runner_err} |"
+    )
+
+    active = consensus.active_runners
+    runner_cols = "".join(f" `{name}` |" for name in active)
+    runner_seps = "".join(" --- |" for _ in active)
+    lines.extend(
+        [
+            "",
+            "## Cross-Runner Arm Consensus",
+            "",
+            f"| Arm |{runner_cols} Compared | Unanimous Pass | Unanimous Fail | Disagree | Agreement |",
+            f"| --- |{runner_seps} --- | --- | --- | --- | --- |",
+        ]
+    )
+    for arm in plan.arms:
+        ac = consensus.arm_consensus[arm.name]
+        runner_cells = "".join(
+            f" {ac['per_runner_passed'].get(name, 'n/a')} |" for name in active
+        )
+        agree_str = (
+            f"{ac['agreement_rate'] * 100:.1f}%"
+            if ac["agreement_rate"] is not None
+            else "n/a"
+        )
+        lines.append(
+            f"| `{arm.name}` |{runner_cells} {ac['compared_cells']} | "
+            f"{ac['unanimous_pass']} | {ac['unanimous_fail']} | {ac['disagree']} | {agree_str} |"
+        )
+
+    lines.extend(["", "## Pairwise Direction Consensus", ""])
+    if consensus.pairwise_consensus:
+        lines.append(f"| Comparison |{runner_cols} Runners Agree |")
+        lines.append(f"| --- |{runner_seps} --- |")
+        for label, info in consensus.pairwise_consensus.items():
+            dir_cells = "".join(
+                f" `{info['by_runner'].get(name, 'no_data')}` |" for name in active
+            )
+            agree_val = info["runners_agree"]
+            agree_label = "n/a" if agree_val is None else ("yes" if agree_val else "no")
+            lines.append(f"| `{label}` |{dir_cells} {agree_label} |")
+    else:
+        lines.append("No paired comparisons (single arm).")
+
+    if consensus.disagreements:
+        lines.extend(
+            [
+                "",
+                "## Cell Disagreements",
+                "",
+                f"| Trial | Case | Arm |{runner_cols}",
+                f"| --- | --- | --- |{runner_seps}",
+            ]
+        )
+        for item in consensus.disagreements:
+            outcome_cells = "".join(
+                f" `{item['outcomes'].get(name, 'n/a')}` |" for name in active
+            )
+            lines.append(
+                f"| {item['trial']} | `{item['case_id']}` | `{item['arm']}` |{outcome_cells}"
+            )
+
+    for outcome in outcomes:
+        spec = outcome.spec
+        lines.extend(["", f"## Runner: `{spec.display_label}`", ""])
+        if isinstance(outcome, RunnerLaneSkipped):
+            lines.append(f"Skipped: {outcome.reason}")
+        else:
+            lines.append(f"Report: `runners/{spec.runner}/summary.md`")
+            lines.append("")
+            lines.extend(_format_single_runner_body(outcome.summary, heading_prefix="###"))
 
     return "\n".join(lines) + "\n"
 
@@ -2158,9 +2840,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--runner",
-        choices=RUNNERS,
-        default="agy",
-        help="agent CLI runner to invoke (default: agy)",
+        default=None,
+        help=(
+            f"agent CLI runner or comma-separated runners from {', '.join(RUNNERS)} "
+            f"(default: {','.join(DEFAULT_RUNNER_PANEL)})"
+        ),
     )
     parser.add_argument(
         "--arms",
@@ -2181,22 +2865,36 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--jobs",
         type=positive_int,
         default=None,
-        help="max concurrent isolated runs (default: up to 12 in single-shot, 4 in agent mode)",
+        help=(
+            "max concurrent isolated runs per runner "
+            f"(default: up to {DEFAULT_SINGLE_SHOT_JOBS} in single-shot, "
+            f"{DEFAULT_AGENT_JOBS} in agent mode)"
+        ),
     )
     parser.add_argument(
         "--timeout",
         type=positive_int,
         default=None,
         metavar="SECONDS",
-        help="timeout per run in seconds (default: 60 in single-shot, 240 in agent mode)",
+        help=(
+            "timeout per run in seconds "
+            f"(default: {DEFAULT_SINGLE_SHOT_TIMEOUT} in single-shot, "
+            f"{DEFAULT_AGENT_TIMEOUT} in agent mode)"
+        ),
     )
-    parser.add_argument("--model", help="optional model override for the runner")
-    parser.add_argument("--effort", help="optional reasoning effort override")
+    parser.add_argument(
+        "--model",
+        help="optional model override (single-runner mode only; empty string clears default)",
+    )
+    parser.add_argument(
+        "--effort",
+        help="optional reasoning effort override (single-runner mode only; empty string clears default)",
+    )
     parser.add_argument(
         "--runner-arg",
         action="append",
         default=[],
-        help="repeatable extra CLI flag forwarded to the runner",
+        help="repeatable extra CLI flag forwarded to the runner (single-runner mode only)",
     )
     parser.add_argument(
         "--rev",
@@ -2233,10 +2931,11 @@ def execute_single_run(
     timeout: int,
     model: str | None,
     effort: str | None,
-    extra_args: list[str],
+    extra_args: Sequence[str],
     artifact_dir: Path | None,
     keep_workspace: bool,
     eval_mode: str = "agent",
+    runner_role: RunnerRole = "primary",
 ) -> dict[str, Any]:
     run_label = f"t{trial}-{case['id']}-{arm.name}"
     if keep_workspace and artifact_dir is not None:
@@ -2259,22 +2958,49 @@ def execute_single_run(
             else case["prompt"]
         )
 
-        result = invoke_runner(
-            runner=runner,
-            prompt=prompt_text,
-            workspace=workspace,
-            arm=arm,
-            scratch_home=scratch_home,
-            trial_dir=trial_dir,
-            timeout=timeout,
-            model=model,
-            effort=effort,
-            extra_args=extra_args,
-            eval_mode=eval_mode,
+        runner_error: str | None = None
+        try:
+            result = invoke_runner(
+                runner=runner,
+                prompt=prompt_text,
+                workspace=workspace,
+                arm=arm,
+                scratch_home=scratch_home,
+                trial_dir=trial_dir,
+                timeout=timeout,
+                model=model,
+                effort=effort,
+                extra_args=list(extra_args),
+                eval_mode=eval_mode,
+            )
+        except (HarnessError, OSError, subprocess.SubprocessError) as exc:
+            runner_error = str(exc)
+            result = RunnerResult(
+                returncode=-1,
+                timed_out=False,
+                wall_seconds=0.0,
+                stdout="",
+                stderr=runner_error,
+                response_text=runner_error,
+                input_tokens=None,
+                output_tokens=None,
+                cached_tokens=None,
+                total_tokens=None,
+                turns=None,
+                cost_usd=None,
+                model_reported=None,
+            )
+
+        aborted_by_denial = bool(result.denied_actions) and not result.response_text.strip()
+        runner_infra_ok = (
+            result.returncode == 0
+            and not result.timed_out
+            and not aborted_by_denial
+            and runner_error is None
         )
 
         patch_errors: list[str] = []
-        if eval_mode == "single-shot" and result.returncode == 0 and not result.timed_out:
+        if eval_mode == "single-shot" and runner_infra_ok:
             try:
                 payload = extract_single_shot_payload(result)
                 patch_errors = apply_single_shot_patch(workspace, payload)
@@ -2283,14 +3009,10 @@ def execute_single_run(
 
         grader = GRADERS[case["grader"]]
         checks = grader(workspace, ws_meta["baseline_hashes"])
-        aborted_by_denial = bool(result.denied_actions) and not result.response_text.strip()
-        runner_ok = (
-            result.returncode == 0
-            and not result.timed_out
-            and not aborted_by_denial
-            and not patch_errors
+        all_passed = runner_infra_ok and not patch_errors and all(check.passed for check in checks)
+        failure_kind: OutcomeKind = (
+            "pass" if all_passed else ("runner_error" if not runner_infra_ok else "task_fail")
         )
-        all_passed = runner_ok and all(check.passed for check in checks)
         diff_proc = run_cmd(
             ["git", "-C", str(workspace), "-c", "core.quotepath=false", "status", "--porcelain"],
             timeout=15,
@@ -2314,10 +3036,14 @@ def execute_single_run(
             "arm": arm.name,
             "eval_mode": eval_mode,
             "runner": runner,
+            "runner_role": runner_role,
             "model_requested": model,
+            "effort_requested": effort,
             "model_reported": result.model_reported,
             "rev": rev,
             "passed": all_passed,
+            "failure_kind": failure_kind,
+            "runner_error": runner_error,
             "runner_returncode": result.returncode,
             "timed_out": result.timed_out,
             "denied_actions": list(result.denied_actions),
@@ -2341,41 +3067,274 @@ def execute_single_run(
             cleanup_ctx.cleanup()
 
 
-def run_dry_check(
-    repo_root: Path,
-    rev: str,
-    arms: list[ArmSpec],
-    cases: list[dict[str, Any]],
-    runner: str,
-    trials: int,
-    eval_mode: str,
-) -> int:
-    entries = list_tree_entries(repo_root, rev)
+def _atomic_write_jsonl(path: Path, records: Sequence[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            dir=str(path.parent),
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            for rec in records:
+                handle.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            handle.flush()
+        os.replace(tmp_path, path)
+    except BaseException:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _print_run_progress(
+    runner: str, completed_idx: int, total: int, rec: dict[str, Any]
+) -> None:
+    failed_checks = [c["name"] for c in rec["checks"] if not c["passed"]]
+    warn_note = ""
+    if rec.get("runner_error"):
+        failed_checks.insert(0, f"runner_error({rec['runner_error']})")
+    elif rec["timed_out"]:
+        failed_checks.insert(0, "runner_timeout")
+    elif rec["runner_returncode"] != 0:
+        failed_checks.insert(0, f"runner_rc_{rec['runner_returncode']}")
+    if rec.get("patch_errors"):
+        failed_checks.insert(0, f"patch_errors({'; '.join(rec['patch_errors'])})")
+    if rec.get("denied_actions"):
+        denied_label = f"denied_actions({','.join(rec['denied_actions'])})"
+        if rec["passed"]:
+            warn_note = f" warn={denied_label}"
+        else:
+            failed_checks.insert(0, denied_label)
+    status = "PASS" if rec["passed"] else "FAIL"
+    fail_note = f" failed={','.join(failed_checks)}" if failed_checks else ""
+    tok_note = f" tokens={rec['total_tokens']}" if rec["total_tokens"] is not None else ""
+    print(
+        f"[{runner} {completed_idx}/{total}] {status} trial={rec['trial']} case={rec['case_id']} "
+        f"arm={rec['arm']} wall={rec['wall_seconds']:.1f}s rc={rec['runner_returncode']}"
+        f"{tok_note}{warn_note}{fail_note}",
+        flush=True,
+    )
+
+
+def execute_runner_lane(
+    spec: RunnerSpec,
+    plan: ExecutionPlan,
+    schedule: Sequence[tuple[int, dict[str, Any], ArmSpec]],
+    out_dir: Path | None,
+    output_lock: threading.Lock,
+    merged_handle: TextIO | None = None,
+    repo_root: Path = REPO_ROOT,
+) -> RunnerLaneOutcome:
+    if find_runner_binary(spec.runner) is None:
+        reason = f"{spec.runner} executable is not available on PATH"
+        with output_lock:
+            print(f"WARN [{spec.runner}] skipped: {reason}", file=sys.stderr, flush=True)
+        return RunnerLaneSkipped(spec=spec, reason=reason)
+
+    runner_dir = (out_dir / "runners" / spec.runner) if out_dir is not None else None
+    lane_records_path = (runner_dir / "results.jsonl") if runner_dir is not None else None
+    if runner_dir is not None:
+        runner_dir.mkdir(parents=True, exist_ok=True)
+
+    lane_started = time.perf_counter()
+
+    def run_item(item: tuple[int, dict[str, Any], ArmSpec]) -> dict[str, Any]:
+        trial, case, arm = item
+        return execute_single_run(
+            repo_root=repo_root,
+            rev=plan.rev,
+            runner=spec.runner,
+            trial=trial,
+            case=case,
+            arm=arm,
+            timeout=plan.timeout,
+            model=spec.model,
+            effort=spec.effort,
+            extra_args=spec.extra_args,
+            artifact_dir=runner_dir,
+            keep_workspace=plan.keep_workspaces,
+            eval_mode=plan.eval_mode,
+            runner_role=spec.role,
+        )
+
+    def stream_record(
+        completed_idx: int, rec: dict[str, Any], lane_handle: TextIO | None
+    ) -> None:
+        line = json.dumps(rec, ensure_ascii=False) + "\n"
+        if lane_handle is not None:
+            lane_handle.write(line)
+            lane_handle.flush()
+        with output_lock:
+            if merged_handle is not None:
+                merged_handle.write(line)
+                merged_handle.flush()
+            _print_run_progress(spec.runner, completed_idx, len(schedule), rec)
+
+    records: list[dict[str, Any]] = []
+    with contextlib.ExitStack() as stack:
+        lane_handle = (
+            stack.enter_context(lane_records_path.open("w", encoding="utf-8"))
+            if lane_records_path is not None
+            else None
+        )
+        if plan.jobs_per_runner == 1 or len(schedule) <= 1:
+            for idx, item in enumerate(schedule, 1):
+                rec = run_item(item)
+                records.append(rec)
+                stream_record(idx, rec, lane_handle)
+        else:
+            ordered: list[dict[str, Any] | None] = [None] * len(schedule)
+            completed_count = 0
+            with ThreadPoolExecutor(
+                max_workers=min(plan.jobs_per_runner, len(schedule))
+            ) as pool:
+                futures = {
+                    pool.submit(run_item, item): slot
+                    for slot, item in enumerate(schedule)
+                }
+                for future in as_completed(futures):
+                    slot = futures[future]
+                    rec = future.result()
+                    ordered[slot] = rec
+                    completed_count += 1
+                    stream_record(completed_count, rec, lane_handle)
+            records = [rec for rec in ordered if rec is not None]
+
+    lane_wall = time.perf_counter() - lane_started
+    summary = summarize_records(records, list(plan.arms), list(plan.cases))
+
+    if runner_dir is not None and lane_records_path is not None:
+        _atomic_write_jsonl(lane_records_path, records)
+        lane_meta = {
+            "runner": spec.runner,
+            "model": spec.model,
+            "effort": spec.effort,
+            "eval_mode": plan.eval_mode,
+            "rev": plan.rev,
+            "trials": plan.trials,
+            "case_count": len(plan.cases),
+        }
+        (runner_dir / "summary.md").write_text(
+            format_markdown_summary(summary, lane_meta),
+            encoding="utf-8",
+        )
+
+    invocation_errors = sum(
+        1 for rec in records if classify_record_outcome(rec) == "runner_error"
+    )
+    return RunnerLaneCompleted(
+        spec=spec,
+        records=tuple(records),
+        summary=summary,
+        wall_seconds=lane_wall,
+        invocation_errors=invocation_errors,
+        artifact_dir=runner_dir,
+    )
+
+
+def run_batch(
+    plan: ExecutionPlan,
+    schedule: Sequence[tuple[int, dict[str, Any], ArmSpec]],
+    out_dir: Path | None,
+    repo_root: Path = REPO_ROOT,
+) -> tuple[RunnerLaneOutcome, ...]:
+    for arm in plan.arms:
+        _ensure_arm_workspace_template(repo_root, plan.rev, arm)
+
+    if out_dir is not None:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    merged_path = (out_dir / "results.jsonl") if out_dir is not None else None
+    output_lock = threading.Lock()
+
+    with contextlib.ExitStack() as stack:
+        merged_handle = (
+            stack.enter_context(merged_path.open("w", encoding="utf-8"))
+            if merged_path is not None
+            else None
+        )
+        if len(plan.runners) == 1:
+            outcomes: list[RunnerLaneOutcome] = [
+                execute_runner_lane(
+                    plan.runners[0],
+                    plan,
+                    schedule,
+                    out_dir,
+                    output_lock,
+                    merged_handle=merged_handle,
+                    repo_root=repo_root,
+                )
+            ]
+        else:
+            ordered_outcomes: list[RunnerLaneOutcome | None] = [None] * len(plan.runners)
+            with ThreadPoolExecutor(max_workers=len(plan.runners)) as outer_pool:
+                futures = {
+                    outer_pool.submit(
+                        execute_runner_lane,
+                        spec,
+                        plan,
+                        schedule,
+                        out_dir,
+                        output_lock,
+                        merged_handle=merged_handle,
+                        repo_root=repo_root,
+                    ): idx
+                    for idx, spec in enumerate(plan.runners)
+                }
+                for future in as_completed(futures):
+                    ordered_outcomes[futures[future]] = future.result()
+            outcomes = [item for item in ordered_outcomes if item is not None]
+
+    if merged_path is not None:
+        all_records: list[dict[str, Any]] = []
+        for outcome in outcomes:
+            if isinstance(outcome, RunnerLaneCompleted):
+                all_records.extend(outcome.records)
+        if all_records:
+            _atomic_write_jsonl(merged_path, all_records)
+
+    return tuple(outcomes)
+
+
+def run_dry_check(repo_root: Path, plan: ExecutionPlan) -> int:
+    entries = list_tree_entries(repo_root, plan.rev)
     all_paths = {rel for rel, _ in entries}
-    for case in cases:
+    for case in plan.cases:
         for rel in case.get("context_files", []):
             if rel not in all_paths:
-                raise HarnessError(f"case {case['id']}: missing context_file {rel!r} at {rev[:12]}")
+                raise HarnessError(
+                    f"case {case['id']}: missing context_file {rel!r} at {plan.rev[:12]}"
+                )
         for rel in case.get("doc_files", []):
             if rel not in all_paths:
-                raise HarnessError(f"case {case['id']}: missing doc_file {rel!r} at {rev[:12]}")
+                raise HarnessError(
+                    f"case {case['id']}: missing doc_file {rel!r} at {plan.rev[:12]}"
+                )
         for skill in case.get("matching_skills", []):
             expected = f"private_dot_agents/private_skills/{skill}/SKILL.md"
             if expected not in all_paths:
-                raise HarnessError(f"case {case['id']}: missing skill {skill!r} at {rev[:12]}")
+                raise HarnessError(
+                    f"case {case['id']}: missing skill {skill!r} at {plan.rev[:12]}"
+                )
 
     arm_stats: list[str] = []
-    for arm in arms:
+    for arm in plan.arms:
         info = inspect_arm_tree(entries, arm)
         arm_stats.append(
             f"{arm.name}(md_files={info['markdown_files']},"
             f"md_bytes={info['markdown_bytes']},"
             f"skills={info['skills_exposed']})"
         )
-    total_runs = len(cases) * len(arms) * trials
+    runs_per_runner = len(plan.cases) * len(plan.arms) * plan.trials
+    total_runs = runs_per_runner * len(plan.runners)
+    runners_desc = ",".join(spec.display_label for spec in plan.runners)
     print(
-        f"DRY-RUN mode={eval_mode} rev={rev[:12]} runner={runner} cases={len(cases)} "
-        f"arms={len(arms)} trials={trials} runs={total_runs} "
+        f"DRY-RUN mode={plan.eval_mode} rev={plan.rev[:12]} runners={runners_desc} "
+        f"cases={len(plan.cases)} arms={len(plan.arms)} trials={plan.trials} "
+        f"runs_per_runner={runs_per_runner} total_runs={total_runs} "
         f"profiles={' '.join(arm_stats)}"
     )
     return 0
@@ -2384,120 +3343,58 @@ def run_dry_check(
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
-        all_cases = load_cases(FIXTURE_PATH)
-        cases = select_cases(all_cases, args.cases)
-        arms = select_arms(args.arms)
-        rev = resolve_rev(REPO_ROOT, args.rev)
+        plan = build_execution_plan(args, repo_root=REPO_ROOT, fixture_path=FIXTURE_PATH)
 
-        if args.dry_run:
-            return run_dry_check(REPO_ROOT, rev, arms, cases, args.runner, args.trials, args.eval_mode)
+        if plan.dry_run:
+            return run_dry_check(REPO_ROOT, plan)
 
-        schedule = build_schedule(cases, arms, args.trials, args.seed)
-        timeout = args.timeout if args.timeout is not None else (60 if args.eval_mode == "single-shot" else 240)
-        default_jobs = min(len(schedule), 12 if args.eval_mode == "single-shot" else 4)
-        jobs = args.jobs if args.jobs is not None else max(1, default_jobs)
-
-        out_dir = args.out_dir
+        schedule = build_schedule(plan.cases, plan.arms, plan.trials, plan.seed)
+        out_dir = plan.out_dir
         if out_dir is None:
             out_dir = Path(tempfile.mkdtemp(prefix="context-ab-results-"))
         else:
             out_dir.mkdir(parents=True, exist_ok=True)
 
-        records_path = out_dir / "results.jsonl"
-        records: list[dict[str, Any]] = []
-        batch_started = time.perf_counter()
-
+        runners_desc = ",".join(spec.display_label for spec in plan.runners)
         print(
-            f"RUN mode={args.eval_mode} runner={args.runner} rev={rev[:12]} "
-            f"arms={','.join(a.name for a in arms)} cases={len(cases)} trials={args.trials} "
-            f"jobs={jobs} total_runs={len(schedule)} out_dir={out_dir}",
+            f"RUN mode={plan.eval_mode} runners={runners_desc} rev={plan.rev[:12]} "
+            f"arms={','.join(a.name for a in plan.arms)} cases={len(plan.cases)} "
+            f"trials={plan.trials} jobs_per_runner={plan.jobs_per_runner} "
+            f"runs_per_runner={len(schedule)} total_runs={len(schedule) * len(plan.runners)} "
+            f"out_dir={out_dir}",
             flush=True,
         )
 
-        for arm in arms:
-            _ensure_arm_workspace_template(REPO_ROOT, rev, arm)
-
-        def run_item(item: tuple[int, dict[str, Any], ArmSpec]) -> dict[str, Any]:
-            trial, case, arm = item
-            return execute_single_run(
-                repo_root=REPO_ROOT,
-                rev=rev,
-                runner=args.runner,
-                trial=trial,
-                case=case,
-                arm=arm,
-                timeout=timeout,
-                model=args.model,
-                effort=args.effort,
-                extra_args=args.runner_arg,
-                artifact_dir=out_dir,
-                keep_workspace=args.keep_workspaces,
-                eval_mode=args.eval_mode,
-            )
-
-        def report_record(idx: int, rec: dict[str, Any]) -> None:
-            failed_checks = [c["name"] for c in rec["checks"] if not c["passed"]]
-            warn_note = ""
-            if rec["timed_out"]:
-                failed_checks.insert(0, "runner_timeout")
-            elif rec["runner_returncode"] != 0:
-                failed_checks.insert(0, f"runner_rc_{rec['runner_returncode']}")
-            if rec.get("patch_errors"):
-                failed_checks.insert(0, f"patch_errors({'; '.join(rec['patch_errors'])})")
-            if rec.get("denied_actions"):
-                denied_label = f"denied_actions({','.join(rec['denied_actions'])})"
-                if rec["passed"]:
-                    warn_note = f" warn={denied_label}"
-                else:
-                    failed_checks.insert(0, denied_label)
-            status = "PASS" if rec["passed"] else "FAIL"
-            fail_note = f" failed={','.join(failed_checks)}" if failed_checks else ""
-            tok_note = f" tokens={rec['total_tokens']}" if rec["total_tokens"] is not None else ""
-            print(
-                f"[{idx}/{len(schedule)}] {status} trial={rec['trial']} case={rec['case_id']} "
-                f"arm={rec['arm']} wall={rec['wall_seconds']:.1f}s rc={rec['runner_returncode']}"
-                f"{tok_note}{warn_note}{fail_note}",
-                flush=True,
-            )
-
-        with records_path.open("w", encoding="utf-8") as handle:
-            if jobs == 1:
-                for idx, item in enumerate(schedule, 1):
-                    rec = run_item(item)
-                    records.append(rec)
-                    handle.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                    handle.flush()
-                    report_record(idx, rec)
-            else:
-                ordered: list[dict[str, Any] | None] = [None] * len(schedule)
-                completed_count = 0
-                with ThreadPoolExecutor(max_workers=jobs) as pool:
-                    futures = {
-                        pool.submit(run_item, item): slot
-                        for slot, item in enumerate(schedule)
-                    }
-                    for future in as_completed(futures):
-                        slot = futures[future]
-                        rec = future.result()
-                        ordered[slot] = rec
-                        completed_count += 1
-                        report_record(completed_count, rec)
-                for rec in ordered:
-                    if rec is not None:
-                        records.append(rec)
-                        handle.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                handle.flush()
-
+        batch_started = time.perf_counter()
+        outcomes = run_batch(plan, schedule, out_dir, repo_root=REPO_ROOT)
         batch_elapsed = time.perf_counter() - batch_started
-        summary = summarize_records(records, arms, cases)
-        meta = {
-            "runner": args.runner,
-            "eval_mode": args.eval_mode,
-            "rev": rev,
-            "trials": args.trials,
-            "case_count": len(cases),
-        }
-        markdown = format_markdown_summary(summary, meta)
+
+        if all(isinstance(outcome, RunnerLaneSkipped) for outcome in outcomes):
+            reasons = "; ".join(
+                f"{outcome.spec.runner}: {outcome.reason}"
+                for outcome in outcomes
+                if isinstance(outcome, RunnerLaneSkipped)
+            )
+            raise HarnessError(f"all runners were skipped ({reasons})")
+
+        if len(plan.runners) == 1 and isinstance(outcomes[0], RunnerLaneCompleted):
+            completed = outcomes[0]
+            meta = {
+                "runner": completed.spec.runner,
+                "model": completed.spec.model,
+                "effort": completed.spec.effort,
+                "eval_mode": plan.eval_mode,
+                "rev": plan.rev,
+                "trials": plan.trials,
+                "case_count": len(plan.cases),
+            }
+            markdown = format_markdown_summary(completed.summary, meta)
+        else:
+            consensus = summarize_consensus(outcomes, plan.arms, plan.cases)
+            markdown = format_multi_runner_markdown(
+                outcomes, consensus, plan, batch_elapsed
+            )
+
         (out_dir / "summary.md").write_text(markdown, encoding="utf-8")
         print(f"\nBATCH_WALL_SECONDS={batch_elapsed:.2f}\n\n{markdown}")
         return 0
