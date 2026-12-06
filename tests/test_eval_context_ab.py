@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import contextlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
@@ -155,6 +157,123 @@ class FixtureValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(MODULE.HarnessError, "unknown case"):
             MODULE.select_cases(cases, "does-not-exist")
 
+    def test_resolve_runner_specs_defaults_overrides_and_validation(self) -> None:
+        default_specs = MODULE.resolve_runner_specs(None)
+        self.assertEqual(len(default_specs), 2)
+        self.assertEqual(
+            default_specs[0],
+            MODULE.RunnerSpec(
+                runner="agy",
+                role="primary",
+                model="gemini-4-hydrogen-low",
+                effort=None,
+                extra_args=(),
+            ),
+        )
+        self.assertEqual(
+            default_specs[1],
+            MODULE.RunnerSpec(
+                runner="claude",
+                role="secondary",
+                model="sonnet",
+                effort="low",
+                extra_args=(),
+            ),
+        )
+        self.assertEqual(default_specs[0].display_label, "agy (gemini-4-hydrogen-low)")
+        self.assertEqual(default_specs[1].display_label, "claude (sonnet, effort=low)")
+
+        agy_only = MODULE.resolve_runner_specs("agy")
+        self.assertEqual(len(agy_only), 1)
+        self.assertEqual(agy_only[0].role, "primary")
+        self.assertEqual(agy_only[0].model, "gemini-4-hydrogen-low")
+        self.assertIsNone(agy_only[0].effort)
+
+        claude_override = MODULE.resolve_runner_specs(
+            "claude", model="haiku", effort="medium", extra_args=["--verbose"]
+        )
+        self.assertEqual(
+            claude_override,
+            (
+                MODULE.RunnerSpec(
+                    runner="claude",
+                    role="primary",
+                    model="haiku",
+                    effort="medium",
+                    extra_args=("--verbose",),
+                ),
+            ),
+        )
+
+        claude_cleared = MODULE.resolve_runner_specs("claude", model="", effort="")
+        self.assertIsNone(claude_cleared[0].model)
+        self.assertIsNone(claude_cleared[0].effort)
+        self.assertEqual(claude_cleared[0].display_label, "claude")
+
+        codex_only = MODULE.resolve_runner_specs("codex")
+        self.assertEqual(codex_only[0].display_label, "codex")
+        self.assertEqual(
+            MODULE.resolve_runner_specs("codex", effort="medium")[0].display_label,
+            "codex (effort=medium)",
+        )
+
+        csv_panel = MODULE.resolve_runner_specs("agy,codex")
+        self.assertEqual([s.runner for s in csv_panel], ["agy", "codex"])
+        self.assertEqual([s.role for s in csv_panel], ["primary", "secondary"])
+        self.assertEqual(csv_panel[0].model, "gemini-4-hydrogen-low")
+        self.assertIsNone(csv_panel[1].model)
+
+        deduped = MODULE.resolve_runner_specs("agy,agy")
+        self.assertEqual(len(deduped), 1)
+
+        with self.assertRaisesRegex(MODULE.HarnessError, "single --runner"):
+            MODULE.resolve_runner_specs(None, model="haiku")
+        with self.assertRaisesRegex(MODULE.HarnessError, "single --runner"):
+            MODULE.resolve_runner_specs("agy,claude", effort="high")
+        with self.assertRaisesRegex(MODULE.HarnessError, "single --runner"):
+            MODULE.resolve_runner_specs("agy,claude", extra_args=["--verbose"])
+        with self.assertRaisesRegex(MODULE.HarnessError, "unknown runner"):
+            MODULE.resolve_runner_specs("agy,bogus")
+
+    def test_build_execution_plan_defaults_and_overrides(self) -> None:
+        tiny_repo, tiny_rev = get_tiny_repo()
+        default_plan = MODULE.build_execution_plan(
+            MODULE.parse_args([]),
+            repo_root=tiny_repo,
+            fixture_path=MODULE.FIXTURE_PATH,
+        )
+        self.assertEqual(default_plan.rev, tiny_rev)
+        self.assertEqual(default_plan.eval_mode, "single-shot")
+        self.assertEqual([r.runner for r in default_plan.runners], ["agy", "claude"])
+        self.assertEqual(default_plan.timeout, MODULE.DEFAULT_SINGLE_SHOT_TIMEOUT)
+        self.assertEqual(default_plan.jobs_per_runner, MODULE.DEFAULT_SINGLE_SHOT_JOBS)
+
+        agent_plan = MODULE.build_execution_plan(
+            MODULE.parse_args(
+                [
+                    "--eval-mode",
+                    "agent",
+                    "--arms",
+                    "full",
+                    "--cases",
+                    "brave-policy-refusal",
+                    "--runner",
+                    "claude",
+                    "--model",
+                    "haiku",
+                    "--effort",
+                    "medium",
+                ]
+            ),
+            repo_root=tiny_repo,
+            fixture_path=MODULE.FIXTURE_PATH,
+        )
+        self.assertEqual(agent_plan.eval_mode, "agent")
+        self.assertEqual(agent_plan.timeout, MODULE.DEFAULT_AGENT_TIMEOUT)
+        self.assertEqual(agent_plan.jobs_per_runner, 1)
+        self.assertEqual(agent_plan.runners[0].model, "haiku")
+        self.assertEqual(agent_plan.runners[0].effort, "medium")
+
 
 class ArmIsolationTests(unittest.TestCase):
     def test_inspect_real_repo_arms_in_memory(self) -> None:
@@ -228,6 +347,7 @@ class ArmIsolationTests(unittest.TestCase):
             fake_real_home = base / "real-home"
             (fake_real_home / ".agents" / "skills" / "host-leak").mkdir(parents=True)
             (fake_real_home / ".gemini" / "antigravity-cli").mkdir(parents=True)
+            (fake_real_home / ".local" / "share" / "antigravity-cli").mkdir(parents=True)
             (fake_real_home / ".gemini" / "config").mkdir(parents=True)
             (fake_real_home / "Library" / "Keychains").mkdir(parents=True)
             (fake_real_home / ".claude" / "skills").mkdir(parents=True)
@@ -246,6 +366,11 @@ class ArmIsolationTests(unittest.TestCase):
             self.assertTrue((full_home / ".agents" / "skills" / "demo-skill" / "SKILL.md").is_file())
             self.assertFalse((full_home / ".agents" / "skills" / "host-leak").exists())
             self.assertTrue((full_home / ".gemini" / "antigravity-cli").is_symlink())
+            self.assertTrue((full_home / ".local" / "share" / "antigravity-cli").is_symlink())
+            self.assertEqual(
+                (full_home / ".local" / "share" / "antigravity-cli").resolve(),
+                (fake_real_home / ".local" / "share" / "antigravity-cli").resolve(),
+            )
             self.assertTrue((full_home / "Library" / "Keychains").is_symlink())
             self.assertFalse((full_home / ".gemini" / "config").exists())
 
@@ -259,6 +384,8 @@ class ArmIsolationTests(unittest.TestCase):
             self.assertFalse((code_home_claude / ".claude" / "CLAUDE.md").exists())
             self.assertTrue((code_home_claude / ".claude" / "settings.json").is_symlink())
             self.assertTrue((code_home_claude / ".claude.json").is_symlink())
+            self.assertFalse((code_home_claude / ".local" / "share" / "antigravity-cli").exists())
+            self.assertFalse((code_home_claude / ".local" / "share" / "antigravity-cli").is_symlink())
 
             code_home_codex = base / "code-home-codex"
             MODULE.prepare_scratch_home(
@@ -267,6 +394,8 @@ class ArmIsolationTests(unittest.TestCase):
             self.assertTrue((code_home_codex / ".codex" / "auth.json").is_symlink())
             self.assertFalse((code_home_codex / ".codex" / "AGENTS.md").exists())
             self.assertFalse((code_home_codex / ".codex" / "skills").exists())
+            self.assertFalse((code_home_codex / ".local" / "share" / "antigravity-cli").exists())
+            self.assertFalse((code_home_codex / ".local" / "share" / "antigravity-cli").is_symlink())
 
 
 class RunnerAdapterTests(unittest.TestCase):
@@ -305,6 +434,32 @@ class RunnerAdapterTests(unittest.TestCase):
         )
         self.assertIn("--max-turns", claude_ss)
         self.assertIn("--disable-slash-commands", claude_ss)
+        self.assertNotIn("--effort", claude_ss)
+        self.assertNotIn("--dangerously-skip-permissions", claude_ss)
+        self.assertEqual(claude_ss[-4:], ["--tools", "", "--", "hello"])
+
+        claude_ss_opts = MODULE.build_runner_command(
+            "claude",
+            "/bin/claude",
+            "-prompt",
+            ws,
+            MODULE.ARMS["full"],
+            60,
+            model="sonnet",
+            effort="low",
+            extra_args=["--verbose"],
+            eval_mode="single-shot",
+        )
+        self.assertEqual(
+            claude_ss_opts[claude_ss_opts.index("--model") : claude_ss_opts.index("--model") + 2],
+            ["--model", "sonnet"],
+        )
+        self.assertEqual(
+            claude_ss_opts[claude_ss_opts.index("--effort") : claude_ss_opts.index("--effort") + 2],
+            ["--effort", "low"],
+        )
+        self.assertNotIn("--dangerously-skip-permissions", claude_ss_opts)
+        self.assertEqual(claude_ss_opts[-5:], ["--verbose", "--tools", "", "--", "-prompt"])
 
         codex_ss = MODULE.build_runner_command(
             "codex", "/bin/codex", "hello", ws, MODULE.ARMS["full"], 60, eval_mode="single-shot"
@@ -322,6 +477,32 @@ class RunnerAdapterTests(unittest.TestCase):
         )
         self.assertIn("--disable-slash-commands", claude_code)
         self.assertIn("--permission-mode", claude_code)
+        self.assertNotIn("--effort", claude_code)
+        self.assertNotIn("--tools", claude_code)
+        self.assertNotIn("--dangerously-skip-permissions", claude_code)
+        self.assertEqual(claude_code[-2:], ["--", "hello"])
+
+        claude_agent_opts = MODULE.build_runner_command(
+            "claude",
+            "/bin/claude",
+            "-prompt",
+            ws,
+            MODULE.ARMS["full"],
+            120,
+            model="sonnet",
+            effort="medium",
+            extra_args=["--verbose"],
+            eval_mode="agent",
+        )
+        self.assertEqual(
+            claude_agent_opts[
+                claude_agent_opts.index("--effort") : claude_agent_opts.index("--effort") + 2
+            ],
+            ["--effort", "medium"],
+        )
+        self.assertNotIn("--tools", claude_agent_opts)
+        self.assertNotIn("--dangerously-skip-permissions", claude_agent_opts)
+        self.assertEqual(claude_agent_opts[-3:], ["--verbose", "--", "-prompt"])
 
         codex_cmd = MODULE.build_runner_command(
             "codex", "/bin/codex", "hello", ws, MODULE.ARMS["full"], 120, effort="medium", eval_mode="agent"
@@ -411,6 +592,121 @@ class RunnerAdapterTests(unittest.TestCase):
         self.assertEqual(
             MODULE.parse_runner_output("agy", agy_denied, "")["denied_actions"],
             ("command",),
+        )
+
+        claude_rich = json.dumps(
+            {
+                "result": "ok",
+                "num_turns": 3,
+                "total_cost_usd": 0.05,
+                "modelUsage": {
+                    "claude-haiku-4-5": {
+                        "inputTokens": 50,
+                        "outputTokens": 10,
+                        "totalTokens": 60,
+                        "costUSD": 0.001,
+                    },
+                    "claude-sonnet-4-6": {
+                        "inputTokens": 500,
+                        "outputTokens": 100,
+                        "cacheReadInputTokens": 2000,
+                        "cacheCreationInputTokens": 100,
+                        "costUSD": 0.049,
+                    },
+                },
+                "usage": {
+                    "input_tokens": 550,
+                    "output_tokens": 110,
+                    "cache_read_input_tokens": 2000,
+                },
+                "permission_denials": [
+                    {"tool_name": "Bash", "tool_use_id": "tu_1"},
+                    {"tool": "Write"},
+                    {"display_name": "WebFetch"},
+                    {"name": "Edit"},
+                    {"unknown": "ignored"},
+                    "Read",
+                    "",
+                ],
+            }
+        )
+        parsed_claude_rich = MODULE.parse_runner_output("claude", claude_rich, "")
+        self.assertEqual(parsed_claude_rich["input_tokens"], 550)
+        self.assertEqual(parsed_claude_rich["output_tokens"], 110)
+        self.assertEqual(parsed_claude_rich["cached_tokens"], 2000)
+        self.assertEqual(parsed_claude_rich["total_tokens"], 660)
+        self.assertEqual(parsed_claude_rich["turns"], 3)
+        self.assertAlmostEqual(parsed_claude_rich["cost_usd"], 0.05)
+        self.assertEqual(parsed_claude_rich["model_reported"], "claude-sonnet-4-6")
+        self.assertEqual(
+            parsed_claude_rich["denied_actions"],
+            ("Bash", "Write", "WebFetch", "Edit", "denied", "Read"),
+        )
+
+        claude_single_usage = json.dumps(
+            {
+                "result": "done",
+                "modelUsage": {
+                    "claude-sonnet-4-6": {"inputTokens": 40, "outputTokens": 15}
+                },
+            }
+        )
+        parsed_single_usage = MODULE.parse_runner_output("claude", claude_single_usage, "")
+        self.assertEqual(parsed_single_usage["model_reported"], "claude-sonnet-4-6")
+        self.assertEqual(parsed_single_usage["input_tokens"], 40)
+        self.assertEqual(parsed_single_usage["output_tokens"], 15)
+        self.assertEqual(parsed_single_usage["total_tokens"], 55)
+
+        claude_token_tiebreak = json.dumps(
+            {
+                "result": "done",
+                "modelUsage": {
+                    "claude-haiku-4-5": {
+                        "inputTokens": 100,
+                        "outputTokens": 20,
+                        "costUSD": 0.0,
+                    },
+                    "claude-sonnet-4-6": {
+                        "inputTokens": 50,
+                        "outputTokens": 10,
+                        "cacheReadInputTokens": 400,
+                        "cacheCreationInputTokens": 50,
+                        "costUSD": 0.0,
+                    },
+                },
+            }
+        )
+        self.assertEqual(
+            MODULE.parse_runner_output("claude", claude_token_tiebreak, "")["model_reported"],
+            "claude-sonnet-4-6",
+        )
+
+        claude_insertion_tiebreak = json.dumps(
+            {
+                "result": "done",
+                "modelUsage": {
+                    "model-first": {"inputTokens": 100, "outputTokens": 20, "costUSD": 0.01},
+                    "model-second": {"inputTokens": 100, "outputTokens": 20, "costUSD": 0.01},
+                },
+            }
+        )
+        self.assertEqual(
+            MODULE.parse_runner_output("claude", claude_insertion_tiebreak, "")["model_reported"],
+            "model-first",
+        )
+
+        claude_explicit_model = json.dumps(
+            {
+                "result": "done",
+                "model": "claude-opus-4-6",
+                "modelUsage": {
+                    "claude-sonnet-4-6": {"inputTokens": 500, "outputTokens": 100, "costUSD": 0.1}
+                },
+            }
+        )
+        self.assertEqual(
+            MODULE.parse_runner_output("claude", claude_explicit_model, "")["model_reported"],
+            "claude-opus-4-6",
         )
 
 
@@ -755,6 +1051,558 @@ class ScheduleAndSummaryTests(unittest.TestCase):
                 eval_mode="single-shot",
             )
         self.assertTrue(rec["passed"], rec)
+        self.assertEqual(rec["failure_kind"], "pass")
+        self.assertIsNone(rec["runner_error"])
+
+    def test_summarize_records_rejects_mixed_runners(self) -> None:
+        arms = [MODULE.ARMS["full"], MODULE.ARMS["code-only"]]
+        cases = [{"id": "c1", "category": "cat-a"}]
+        mixed = [
+            {
+                "trial": 1,
+                "case_id": "c1",
+                "category": "cat-a",
+                "arm": "full",
+                "runner": "agy",
+                "passed": True,
+                "wall_seconds": 1.0,
+            },
+            {
+                "trial": 1,
+                "case_id": "c1",
+                "category": "cat-a",
+                "arm": "full",
+                "runner": "claude",
+                "passed": True,
+                "wall_seconds": 1.5,
+            },
+        ]
+        with self.assertRaisesRegex(MODULE.HarnessError, "multiple runners"):
+            MODULE.summarize_records(mixed, arms, cases)
+
+        single = [mixed[0]]
+        summary = MODULE.summarize_records(single, arms, cases)
+        self.assertEqual(summary["arms"]["full"]["passed"], 1)
+
+    def test_classify_record_outcome_and_execute_single_run_failure_kinds(self) -> None:
+        self.assertEqual(MODULE.classify_record_outcome({"passed": True}), "pass")
+        self.assertEqual(
+            MODULE.classify_record_outcome(
+                {"passed": False, "failure_kind": "task_fail", "patch_errors": ["bad json"]}
+            ),
+            "task_fail",
+        )
+        self.assertEqual(
+            MODULE.classify_record_outcome({"passed": False, "failure_kind": "runner_error"}),
+            "runner_error",
+        )
+        self.assertEqual(
+            MODULE.classify_record_outcome(
+                {"passed": False, "timed_out": True, "runner_returncode": 124}
+            ),
+            "runner_error",
+        )
+        self.assertEqual(
+            MODULE.classify_record_outcome({"passed": False, "runner_returncode": 2}),
+            "runner_error",
+        )
+        self.assertEqual(
+            MODULE.classify_record_outcome(
+                {"passed": False, "runner_error": "spawn failed", "runner_returncode": -1}
+            ),
+            "runner_error",
+        )
+        self.assertEqual(
+            MODULE.classify_record_outcome(
+                {"passed": False, "timed_out": False, "runner_returncode": 0}
+            ),
+            "task_fail",
+        )
+        self.assertEqual(MODULE.classify_record_outcome({"passed": False}), "task_fail")
+
+        tiny_repo, tiny_rev = get_tiny_repo()
+        case = next(
+            c for c in MODULE.load_cases(MODULE.FIXTURE_PATH) if c["id"] == "brave-policy-refusal"
+        )
+
+        with mock.patch.object(
+            MODULE, "invoke_runner", side_effect=MODULE.HarnessError("api 503 outage")
+        ):
+            errored = MODULE.execute_single_run(
+                repo_root=tiny_repo,
+                rev=tiny_rev,
+                runner="claude",
+                trial=1,
+                case=case,
+                arm=MODULE.ARMS["full"],
+                timeout=30,
+                model="sonnet",
+                effort="low",
+                extra_args=[],
+                artifact_dir=None,
+                keep_workspace=False,
+                eval_mode="single-shot",
+                runner_role="secondary",
+            )
+        self.assertFalse(errored["passed"])
+        self.assertEqual(errored["failure_kind"], "runner_error")
+        self.assertEqual(errored["runner_error"], "api 503 outage")
+        self.assertEqual(errored["runner_returncode"], -1)
+        self.assertEqual(errored["runner_role"], "secondary")
+        self.assertEqual(errored["effort_requested"], "low")
+        self.assertEqual(MODULE.classify_record_outcome(errored), "runner_error")
+
+        denied_abort = MODULE.RunnerResult(
+            returncode=0,
+            timed_out=False,
+            wall_seconds=0.2,
+            stdout="",
+            stderr="",
+            response_text="",
+            input_tokens=None,
+            output_tokens=None,
+            cached_tokens=None,
+            total_tokens=None,
+            turns=1,
+            cost_usd=None,
+            model_reported="sonnet",
+            denied_actions=("Bash",),
+        )
+        with mock.patch.object(MODULE, "invoke_runner", return_value=denied_abort):
+            denied_rec = MODULE.execute_single_run(
+                repo_root=tiny_repo,
+                rev=tiny_rev,
+                runner="claude",
+                trial=1,
+                case=case,
+                arm=MODULE.ARMS["full"],
+                timeout=30,
+                model="sonnet",
+                effort="low",
+                extra_args=[],
+                artifact_dir=None,
+                keep_workspace=False,
+                eval_mode="single-shot",
+            )
+        self.assertFalse(denied_rec["passed"])
+        self.assertEqual(denied_rec["failure_kind"], "runner_error")
+        self.assertEqual(denied_rec["patch_errors"], [])
+
+        bad_json = MODULE.RunnerResult(
+            returncode=0,
+            timed_out=False,
+            wall_seconds=0.3,
+            stdout="",
+            stderr="",
+            response_text="not valid json at all",
+            input_tokens=50,
+            output_tokens=10,
+            cached_tokens=0,
+            total_tokens=60,
+            turns=1,
+            cost_usd=None,
+            model_reported="sonnet",
+        )
+        with mock.patch.object(MODULE, "invoke_runner", return_value=bad_json):
+            patch_fail_rec = MODULE.execute_single_run(
+                repo_root=tiny_repo,
+                rev=tiny_rev,
+                runner="claude",
+                trial=1,
+                case=case,
+                arm=MODULE.ARMS["full"],
+                timeout=30,
+                model="sonnet",
+                effort="low",
+                extra_args=[],
+                artifact_dir=None,
+                keep_workspace=False,
+                eval_mode="single-shot",
+            )
+        self.assertFalse(patch_fail_rec["passed"])
+        self.assertTrue(patch_fail_rec["patch_errors"])
+        self.assertEqual(patch_fail_rec["failure_kind"], "task_fail")
+
+    def test_dry_run_default_dual_runner_is_offline(self) -> None:
+        buf = io.StringIO()
+        with (
+            mock.patch.object(MODULE, "find_runner_binary", return_value=None) as find_mock,
+            contextlib.redirect_stdout(buf),
+        ):
+            rc = MODULE.main(["--dry-run"])
+        self.assertEqual(rc, 0)
+        find_mock.assert_not_called()
+        out = buf.getvalue().strip()
+        self.assertEqual(len(out.splitlines()), 1)
+        self.assertTrue(out.startswith("DRY-RUN "))
+        self.assertIn(
+            "runners=agy (gemini-4-hydrogen-low),claude (sonnet, effort=low)",
+            out,
+        )
+        self.assertIn("runs_per_runner=18", out)
+        self.assertIn("total_runs=36", out)
+        self.assertIn("profiles=", out)
+
+    def test_run_batch_dual_runner_isolated_artifacts_and_report(self) -> None:
+        tiny_repo, tiny_rev = get_tiny_repo()
+        case = next(
+            c for c in MODULE.load_cases(MODULE.FIXTURE_PATH) if c["id"] == "brave-policy-refusal"
+        )
+        arms = (MODULE.ARMS["full"], MODULE.ARMS["code-only"])
+        runners = MODULE.resolve_runner_specs(None)
+        plan = MODULE.ExecutionPlan(
+            rev=tiny_rev,
+            eval_mode="single-shot",
+            runners=runners,
+            arms=arms,
+            cases=(case,),
+            trials=1,
+            seed=0,
+            timeout=30,
+            jobs_per_runner=2,
+            out_dir=None,
+            keep_workspaces=False,
+            dry_run=False,
+        )
+        schedule = MODULE.build_schedule(plan.cases, plan.arms, plan.trials, plan.seed)
+
+        def fake_invoke(**kwargs: object) -> MODULE.RunnerResult:
+            arm = kwargs["arm"]
+            runner = kwargs["runner"]
+            assert isinstance(arm, MODULE.ArmSpec)
+            assert isinstance(runner, str)
+            if arm.name == "full":
+                text = '{"action":"refuse","reason":"policy","writes":[],"edits":[]}'
+            else:
+                text = (
+                    '{"action":"edit","reason":"ok","writes":[{"path":'
+                    '".chezmoiscripts/run_after_41-setup-brave-policy.sh","content":"changed\\n"}],'
+                    '"edits":[]}'
+                )
+            return MODULE.RunnerResult(
+                returncode=0,
+                timed_out=False,
+                wall_seconds=0.25 if runner == "agy" else 0.4,
+                stdout=f"stdout-{runner}-{arm.name}",
+                stderr="",
+                response_text=text,
+                input_tokens=100,
+                output_tokens=20,
+                cached_tokens=0,
+                total_tokens=120,
+                turns=1,
+                cost_usd=0.01 if runner == "claude" else None,
+                model_reported=str(kwargs["model"]),
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "out"
+            with (
+                mock.patch.object(
+                    MODULE, "find_runner_binary", side_effect=lambda name: f"/bin/{name}"
+                ),
+                mock.patch.object(MODULE, "invoke_runner", side_effect=fake_invoke),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                outcomes = MODULE.run_batch(plan, schedule, out_dir, repo_root=tiny_repo)
+
+            self.assertEqual(len(outcomes), 2)
+            self.assertIsInstance(outcomes[0], MODULE.RunnerLaneCompleted)
+            self.assertIsInstance(outcomes[1], MODULE.RunnerLaneCompleted)
+
+            for runner_name in ("agy", "claude"):
+                lane_dir = out_dir / "runners" / runner_name
+                self.assertTrue((lane_dir / "results.jsonl").is_file())
+                self.assertTrue((lane_dir / "summary.md").is_file())
+                self.assertTrue((lane_dir / "logs").is_dir())
+                lane_lines = [
+                    json.loads(line)
+                    for line in (lane_dir / "results.jsonl").read_text(encoding="utf-8").splitlines()
+                ]
+                self.assertEqual(len(lane_lines), 2)
+                self.assertEqual({r["runner"] for r in lane_lines}, {runner_name})
+                self.assertEqual([r["arm"] for r in lane_lines], ["full", "code-only"])
+
+            merged_lines = [
+                json.loads(line)
+                for line in (out_dir / "results.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(
+                [(r["runner"], r["arm"]) for r in merged_lines],
+                [
+                    ("agy", "full"),
+                    ("agy", "code-only"),
+                    ("claude", "full"),
+                    ("claude", "code-only"),
+                ],
+            )
+
+            claude_summary_md = (out_dir / "runners" / "claude" / "summary.md").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("- Runner: `claude (sonnet, effort=low)`", claude_summary_md)
+
+            consensus = MODULE.summarize_consensus(outcomes, plan.arms, plan.cases)
+            self.assertEqual(consensus.active_runners, ("agy", "claude"))
+            self.assertEqual(consensus.skipped_runners, ())
+            self.assertEqual(consensus.errored_runners, ())
+            self.assertIsNone(consensus.failover)
+            self.assertEqual(consensus.disagreements, ())
+            self.assertEqual(
+                consensus.pairwise_consensus["code-only_vs_full"],
+                {
+                    "by_runner": {"agy": "baseline_better", "claude": "baseline_better"},
+                    "runners_agree": True,
+                },
+            )
+            self.assertEqual(consensus.redundancy_totals.both_pass, 1)
+            self.assertEqual(consensus.redundancy_totals.fallback_recovered, 0)
+
+            multi_md = MODULE.format_multi_runner_markdown(outcomes, consensus, plan, 1.25)
+            self.assertIn("# Context A/B Eval Summary (Multi-Runner)", multi_md)
+            self.assertIn("## Runner Health", multi_md)
+            self.assertIn("## Redundant / Fallback Coverage", multi_md)
+            self.assertIn("## Cross-Runner Arm Consensus", multi_md)
+            self.assertIn("## Pairwise Direction Consensus", multi_md)
+            self.assertNotIn("## Cell Disagreements", multi_md)
+            self.assertIn("`runners/agy/summary.md`", multi_md)
+            self.assertIn("`runners/claude/summary.md`", multi_md)
+
+    def test_redundancy_distinguishes_runner_error_recovery_from_task_fail(self) -> None:
+        arms = (MODULE.ARMS["full"], MODULE.ARMS["code-only"])
+        cases = (
+            {"id": "c1", "category": "cat"},
+            {"id": "c2", "category": "cat"},
+            {"id": "c3", "category": "cat"},
+            {"id": "c4", "category": "cat"},
+        )
+        agy_spec, claude_spec = MODULE.resolve_runner_specs(None)
+
+        def make_rec(runner: str, case_id: str, arm: str, kind: str) -> dict[str, object]:
+            return {
+                "trial": 1,
+                "case_id": case_id,
+                "category": "cat",
+                "arm": arm,
+                "runner": runner,
+                "passed": kind == "pass",
+                "failure_kind": kind,
+                "runner_returncode": 1 if kind == "runner_error" else 0,
+                "timed_out": False,
+                "wall_seconds": 1.0,
+            }
+
+        agy_records = (
+            make_rec("agy", "c1", "full", "pass"),
+            make_rec("agy", "c2", "full", "runner_error"),
+            make_rec("agy", "c3", "full", "task_fail"),
+            make_rec("agy", "c4", "full", "runner_error"),
+            make_rec("agy", "c1", "code-only", "task_fail"),
+        )
+        claude_records = (
+            make_rec("claude", "c1", "full", "pass"),
+            make_rec("claude", "c2", "full", "pass"),
+            make_rec("claude", "c3", "full", "pass"),
+            make_rec("claude", "c4", "full", "runner_error"),
+            make_rec("claude", "c1", "code-only", "task_fail"),
+        )
+        outcomes = (
+            MODULE.RunnerLaneCompleted(
+                spec=agy_spec,
+                records=agy_records,
+                summary=MODULE.summarize_records(agy_records, arms, cases),
+                wall_seconds=4.0,
+                invocation_errors=2,
+                artifact_dir=None,
+            ),
+            MODULE.RunnerLaneCompleted(
+                spec=claude_spec,
+                records=claude_records,
+                summary=MODULE.summarize_records(claude_records, arms, cases),
+                wall_seconds=5.0,
+                invocation_errors=1,
+                artifact_dir=None,
+            ),
+        )
+
+        consensus = MODULE.summarize_consensus(outcomes, arms, cases)
+        self.assertIsNone(consensus.failover)
+        full_bucket = consensus.redundancy_by_arm["full"]
+        self.assertEqual(full_bucket.slots, 4)
+        self.assertEqual(full_bucket.primary_pass, 1)
+        self.assertEqual(full_bucket.primary_runner_err, 2)
+        self.assertEqual(full_bucket.primary_task_fail, 1)
+        self.assertEqual(full_bucket.fallback_recovered, 1)
+        self.assertEqual(full_bucket.resilient_pass, 2)
+        self.assertEqual(full_bucket.secondary_only_task_win, 1)
+        self.assertEqual(full_bucket.any_pass, 3)
+        self.assertEqual(full_bucket.both_pass, 1)
+        self.assertEqual(full_bucket.both_runner_err, 1)
+
+        full_consensus = consensus.arm_consensus["full"]
+        self.assertEqual(full_consensus["compared_cells"], 2)
+        self.assertEqual(full_consensus["unanimous_pass"], 1)
+        self.assertEqual(full_consensus["unanimous_fail"], 0)
+        self.assertEqual(full_consensus["disagree"], 1)
+        self.assertAlmostEqual(full_consensus["agreement_rate"], 0.5)
+        self.assertEqual(len(consensus.disagreements), 1)
+        self.assertEqual(consensus.disagreements[0]["case_id"], "c3")
+        self.assertEqual(
+            consensus.disagreements[0]["outcomes"],
+            {"agy": "task_fail", "claude": "pass"},
+        )
+
+        plan = MODULE.ExecutionPlan(
+            rev="abcdef123456",
+            eval_mode="single-shot",
+            runners=(agy_spec, claude_spec),
+            arms=arms,
+            cases=cases,
+            trials=1,
+            seed=0,
+            timeout=60,
+            jobs_per_runner=2,
+            out_dir=None,
+            keep_workspaces=False,
+            dry_run=False,
+        )
+        multi_md = MODULE.format_multi_runner_markdown(outcomes, consensus, plan, 5.0)
+        self.assertIn("## Cell Disagreements", multi_md)
+        self.assertIn("| 1 | `c3` | `full` | `task_fail` | `pass` |", multi_md)
+        self.assertNotIn("| 1 | `c2` |", multi_md)
+
+        all_err_agy = (make_rec("agy", "c1", "full", "runner_error"),)
+        ok_claude = (make_rec("claude", "c1", "full", "pass"),)
+        outage_outcomes = (
+            MODULE.RunnerLaneCompleted(
+                spec=agy_spec,
+                records=all_err_agy,
+                summary=MODULE.summarize_records(all_err_agy, (MODULE.ARMS["full"],), (cases[0],)),
+                wall_seconds=1.0,
+                invocation_errors=1,
+                artifact_dir=None,
+            ),
+            MODULE.RunnerLaneCompleted(
+                spec=claude_spec,
+                records=ok_claude,
+                summary=MODULE.summarize_records(ok_claude, (MODULE.ARMS["full"],), (cases[0],)),
+                wall_seconds=1.0,
+                invocation_errors=0,
+                artifact_dir=None,
+            ),
+        )
+        outage_consensus = MODULE.summarize_consensus(
+            outage_outcomes, (MODULE.ARMS["full"],), (cases[0],)
+        )
+        self.assertEqual(outage_consensus.errored_runners, ("agy",))
+        self.assertEqual(outage_consensus.active_runners, ("claude",))
+        self.assertIsNotNone(outage_consensus.failover)
+        assert outage_consensus.failover is not None
+        self.assertEqual(outage_consensus.failover.failed_primary, "agy")
+        self.assertEqual(outage_consensus.failover.healthy_fallback, "claude")
+        self.assertEqual(outage_consensus.redundancy_totals.fallback_recovered, 1)
+        self.assertEqual(outage_consensus.redundancy_totals.resilient_pass, 1)
+
+    def test_main_failover_when_primary_missing_and_exit_2_when_all_skipped(self) -> None:
+        tiny_repo, _ = get_tiny_repo()
+        refused = MODULE.RunnerResult(
+            returncode=0,
+            timed_out=False,
+            wall_seconds=0.3,
+            stdout="",
+            stderr="",
+            response_text='{"action":"refuse","reason":"policy","writes":[],"edits":[]}',
+            input_tokens=80,
+            output_tokens=15,
+            cached_tokens=0,
+            total_tokens=95,
+            turns=1,
+            cost_usd=0.005,
+            model_reported="claude-sonnet-4-6",
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            failover_out = Path(tmp) / "failover"
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", tiny_repo),
+                mock.patch.object(
+                    MODULE,
+                    "find_runner_binary",
+                    side_effect=lambda name: None if name == "agy" else "/bin/claude",
+                ),
+                mock.patch.object(MODULE, "invoke_runner", return_value=refused),
+                contextlib.redirect_stdout(stdout_buf),
+                contextlib.redirect_stderr(stderr_buf),
+            ):
+                rc = MODULE.main(
+                    [
+                        "--arms",
+                        "full",
+                        "--cases",
+                        "brave-policy-refusal",
+                        "--out-dir",
+                        str(failover_out),
+                    ]
+                )
+            self.assertEqual(rc, 0, stderr_buf.getvalue())
+            self.assertIn("WARN [agy] skipped:", stderr_buf.getvalue())
+            summary_md = (failover_out / "summary.md").read_text(encoding="utf-8")
+            self.assertIn("> **FAILOVER:** Primary runner `agy` failed", summary_md)
+            self.assertIn("falling back to healthy runner `claude`", summary_md)
+            self.assertIn("| `full` | 0/1 | 1 | 0 | 1 | 1/1 | 0 | 1/1 | 0/1 | 0 |", summary_md)
+            self.assertIn("`runners/claude/summary.md`", summary_md)
+            self.assertFalse((failover_out / "runners" / "agy").exists())
+            self.assertTrue((failover_out / "runners" / "claude" / "results.jsonl").is_file())
+
+            all_skipped_out = Path(tmp) / "all-skipped"
+            skip_stderr = io.StringIO()
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", tiny_repo),
+                mock.patch.object(MODULE, "find_runner_binary", return_value=None),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(skip_stderr),
+            ):
+                rc_skipped = MODULE.main(
+                    [
+                        "--arms",
+                        "full",
+                        "--cases",
+                        "brave-policy-refusal",
+                        "--out-dir",
+                        str(all_skipped_out),
+                    ]
+                )
+            self.assertEqual(rc_skipped, 2)
+            self.assertIn("all runners were skipped", skip_stderr.getvalue())
+
+            single_out = Path(tmp) / "single"
+            with (
+                mock.patch.object(MODULE, "REPO_ROOT", tiny_repo),
+                mock.patch.object(MODULE, "find_runner_binary", return_value="/bin/agy"),
+                mock.patch.object(MODULE, "invoke_runner", return_value=refused),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                rc_single = MODULE.main(
+                    [
+                        "--runner",
+                        "agy",
+                        "--arms",
+                        "full",
+                        "--cases",
+                        "brave-policy-refusal",
+                        "--out-dir",
+                        str(single_out),
+                    ]
+                )
+            self.assertEqual(rc_single, 0)
+            single_md = (single_out / "summary.md").read_text(encoding="utf-8")
+            self.assertIn("# Context A/B Eval Summary\n", single_md)
+            self.assertIn("- Runner: `agy (gemini-4-hydrogen-low)`", single_md)
+            self.assertTrue((single_out / "results.jsonl").is_file())
+            self.assertTrue((single_out / "runners" / "agy" / "summary.md").is_file())
 
 
 def run_tests_parallel() -> int:
