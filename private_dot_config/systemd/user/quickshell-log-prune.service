@@ -1,0 +1,10 @@
+[Unit]
+Description=Remove logs of stopped Quickshell instances
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/quickshell-log-prune
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+UMask=0077
+Nice=10
+NoNewPrivileges=true

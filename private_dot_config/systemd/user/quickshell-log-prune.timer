@@ -1,0 +1,12 @@
+[Unit]
+Description=Remove logs of stopped Quickshell instances after login and hourly
+
+[Timer]
+OnStartupSec=5min
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=2min
+Unit=quickshell-log-prune.service
+
+[Install]
+WantedBy=timers.target

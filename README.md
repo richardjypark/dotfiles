@@ -101,6 +101,7 @@ available if `chezmoi-health-check` reports policy drift.
 | `czl [--system-only \| --bump-pins] [--plan] [--verbose]` | Omarchy/Arch maintenance. No arguments preserve the full workflow: clean-source gate, `czuf`, `omarchy update` on Omarchy (native pacman on other Arch hosts), atomic `chezmoi-bump --all`, and final forced selected-source apply. `--system-only` skips source-pin mutation but keeps the Arch convergence apply. | Explicit full maintenance. Use `--plan` for a preview or `--system-only` when the current JJ change is intentionally dirty. For routine merged updates on Omarchy, use `dotfiles-update`. |
 | `dotfiles-update` | Saves a private history bundle outside the source repo, runs interactive `omarchy update`, then runs `TRUST_ON_FIRST_USE_INSTALLERS=1 czu --reviewed`. Requires `OMARCHY_PATH` and clean source that matches the cached remote trunk before any installation; describes a blank current JJ change for the backup. | One command for Omarchy packages and merged dotfiles. Defer Omarchy's reboot prompt until the command finishes. |
 | `dotfiles-update-check` | Checks the live remote default HEAD, Arch packages, optional AUR packages, and supported seven-day dependency pins. Saves a private report and shows a desktop notification when action is needed or checks fail. Does not install or change source. | Background checks on Linux Omarchy workstations, or a manual update report. |
+| `quickshell-log-prune` | Deletes the `$XDG_RUNTIME_DIR/quickshell/by-id/` folders and logs of Quickshell instances that `qs list --all` does not report as live and that are older than 10 minutes. Deletes nothing when `qs list` fails. | Runs hourly from `quickshell-log-prune.timer` on Linux Omarchy workstations, so old shell logs cannot fill the small runtime tmpfs. |
 | `czm [--system-only \| --bump-pins] [--plan] [--verbose]` | macOS maintenance. No arguments preserve the full Homebrew + atomic pin-bump workflow. The final selected-source apply runs only when the clean-source bump leaves a JJ diff; Homebrew cleanup runs last and is warning-only. `--system-only` skips source-pin mutation and the final pin apply. | Daily macOS maintenance. Use `--plan` for a non-installing preview or `--system-only` when the current JJ change is intentionally dirty. |
 | `czclean` | Managed wrapper command in `~/.local/bin/czclean`: manual storage cleanup helper. Defaults to dry-run; run `czclean --yes` for conservative cache cleanup, add `--claude`, `--claude-history`, `--docker`, `--docker-volumes`, `--chezmoi-cache`, or `--aggressive` only when you intentionally want those extra cleanup scopes. | Reclaim package-manager, temporary, and opt-in tool cache bloat safely. |
 | `czvc` | Managed wrapper command in `~/.local/bin/czvc`: runs `chezmoi-check-versions`, which reports each pinned external as `eligible`, `too_new`, `major_review`, `current`, or `unsupported` under the seven-day stable-release rule, and exits non-zero when API/network errors make results incomplete. | Check pinned versions against upstream releases. |
@@ -302,6 +303,7 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 | `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Other tools, such as `claude = "latest"` |
 | `~/.pi/agent/settings.json` | `dot_pi/agent/settings.json`, merged by `run_after_98-pi-local-overrides` | Keys such as `theme` (the `packages` list stays managed) |
 | `~/.claude/settings.json` | `private_dot_claude/modify_private_settings.json` | All keys; the tracked defaults are used only for a new file |
+| `~/.gemini/antigravity-cli/settings.json` | `dot_gemini/antigravity-cli/modify_private_settings.json` | All keys other than the managed `statusLine` (`command`, `type`, `stack_with_default`) |
 
 - A file that already has the tracked values is not written again, and
   `chezmoi status` stays clean. A new file gets the tracked text with its comments.
@@ -339,6 +341,11 @@ Workstations get Google's Antigravity CLI, `agy`, from
   `~/.local/bin/agy` wrapper that sets `AGY_CLI_DISABLE_AUTO_UPDATE=true`.
   It needs `TRUST_ON_FIRST_USE_INSTALLERS=1`.
 - Setup does not run `agy install`, because chezmoi owns the shell startup files.
+- `dot_gemini/antigravity-cli/modify_private_settings.json` keeps `statusLine`
+  pointing at `~/.gemini/antigravity-cli/statusline.sh` with
+  `stack_with_default: true` while preserving all other CLI settings. The
+  script prints only right-aligned context and quota remaining below the
+  built-in status bar.
 - Sign in once: run `agy` in a terminal and choose Google sign-in (Google AI
   Pro and Ultra work). The CLI keeps the sign-in in the system keyring.
   Then `agy -p "<prompt>" --output-format text` runs one prompt without a TTY,

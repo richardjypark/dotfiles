@@ -47,6 +47,9 @@ for the complete naming and execution rules.
 | `dot_local/bin/executable_dotfiles-update-check` | `~/.local/bin/dotfiles-update-check` | Read-only background update report |
 | `private_dot_config/systemd/user/dotfiles-update-check.{service,timer}` | `~/.config/systemd/user/` | Linux Omarchy workstation check units |
 | `.chezmoiscripts/run_onchange_after_92-setup-update-check.sh.tmpl` | Executed during apply; no managed file target | Enables the workstation check timer |
+| `dot_local/bin/executable_quickshell-log-prune` | `~/.local/bin/quickshell-log-prune` | Removes logs of stopped Quickshell instances from the runtime directory |
+| `private_dot_config/systemd/user/quickshell-log-prune.{service,timer}` | `~/.config/systemd/user/` | Linux Omarchy workstation hourly prune units |
+| `.chezmoiscripts/run_onchange_after_94-setup-quickshell-log-prune.sh.tmpl` | Executed during apply; no managed file target | Enables the workstation prune timer |
 | `dot_local/bin/executable_r2-alert-agent` | `~/.local/bin/r2-alert-agent` | Production alert poller: fixed repairs, delayed triage notes, model call log in `~/.local/state/r2-alert-agent/calls.jsonl`; opt-in marker `~/.config/dotfiles/r2-alert-agent.enabled`, Omarchy only |
 | `private_dot_config/r2-alert-agent/{config.json,system-prompt.txt}` | `~/.config/r2-alert-agent/` | Poller settings and model prompt; host values stay in the unmanaged `local.json`, secrets in the unmanaged `credentials.env` (0600) |
 | `private_dot_config/systemd/user/r2-alert-agent.{service,timer}` | `~/.config/systemd/user/` | 120 s oneshot poll units |
@@ -64,7 +67,8 @@ for the complete naming and execution rules.
 | `dot_pi/agent/settings.json` | `~/.pi/agent/settings.json` (ignored target) | Managed keys merged by `run_after_98-pi-local-overrides`; keeps Pi-written keys |
 | `private_dot_claude/modify_private_settings.json` | `~/.claude/settings.json` | Created when missing; Claude owns later edits, except unsafe permission settings are reset, the managed credential-file deny rules and the `./tests/all` auto-mode entry are kept present, and the old default status line moves to `statusline.sh` |
 | `private_dot_claude/executable_statusline.sh` | `~/.claude/statusline.sh` | Claude Code status line: host, project, branch, model and effort, context and rate limits left |
-| `dot_gemini/antigravity-cli/executable_statusline.sh` | `~/.gemini/antigravity-cli/statusline.sh` | Antigravity CLI status line: host, project, branch, model and effort, context and quota left |
+| `dot_gemini/antigravity-cli/modify_private_settings.json` | `~/.gemini/antigravity-cli/settings.json` | Created when missing; Antigravity CLI owns other keys, while `statusLine` stays stacked below the built-in status bar with `statusline.sh` |
+| `dot_gemini/antigravity-cli/executable_statusline.sh` | `~/.gemini/antigravity-cli/statusline.sh` | Antigravity CLI stacked status line: right-aligned context and quota left below the built-in status bar |
 | `scripts/bootstrap-omarchy.sh` | `~/scripts/bootstrap-omarchy.sh` | Managed bootstrap entry point |
 | `scripts/set-chezmoi-local-data.py` | `~/scripts/set-chezmoi-local-data.py` | Saves machine-local role and profile before apply |
 | `bootstrap-vps.sh` | `~/bootstrap-vps.sh` | Managed bootstrap entry point |
