@@ -183,8 +183,8 @@ case "$url" in
         response="{\"tag_name\":\"${MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST}\"}" ;;
     *"/repos/zsh-users/zsh-autosuggestions/releases/latest")
         response="{\"tag_name\":\"${MOCK_ZSH_AUTOSUGGESTIONS_LATEST}\"}" ;;
-    *"/repos/openai/codex/releases?per_page=30")
-        response="[{\"prerelease\":false,\"tag_name\":\"${MOCK_CODEX_LATEST}\"},{\"prerelease\":false,\"tag_name\":\"${MOCK_CODEX_PREVIOUS}\"}]" ;;
+    *"/repos/openai/codex/releases/latest")
+        response="{\"tag_name\":\"${MOCK_CODEX_LATEST}\"}" ;;
     *"/repos/astral-sh/uv/releases/latest")
         response="{\"tag_name\":\"${MOCK_UV_LATEST}\"}" ;;
     *"/repos/starship/starship/releases/latest")
@@ -395,7 +395,6 @@ run_bump() {
         MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST="${MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST:-v1.0.0}" \
         MOCK_ZSH_AUTOSUGGESTIONS_LATEST="${MOCK_ZSH_AUTOSUGGESTIONS_LATEST:-v1.0.0}" \
         MOCK_CODEX_LATEST="${MOCK_CODEX_LATEST:-rust-v1.0.0}" \
-        MOCK_CODEX_PREVIOUS="${MOCK_CODEX_PREVIOUS:-rust-v0.9.0}" \
         MOCK_UV_LATEST="${MOCK_UV_LATEST:-1.0.0}" \
         MOCK_STARSHIP_LATEST="${MOCK_STARSHIP_LATEST:-v1.0.0}" \
         MOCK_BUN_LATEST="${MOCK_BUN_LATEST:-bun-v1.0.0}" \
@@ -425,7 +424,6 @@ run_bump_with_env() {
         MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST="${MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST:-v1.0.0}" \
         MOCK_ZSH_AUTOSUGGESTIONS_LATEST="${MOCK_ZSH_AUTOSUGGESTIONS_LATEST:-v1.0.0}" \
         MOCK_CODEX_LATEST="${MOCK_CODEX_LATEST:-rust-v1.0.0}" \
-        MOCK_CODEX_PREVIOUS="${MOCK_CODEX_PREVIOUS:-rust-v0.9.0}" \
         MOCK_UV_LATEST="${MOCK_UV_LATEST:-1.0.0}" \
         MOCK_STARSHIP_LATEST="${MOCK_STARSHIP_LATEST:-v1.0.0}" \
         MOCK_BUN_LATEST="${MOCK_BUN_LATEST:-bun-v1.0.0}" \
@@ -456,7 +454,6 @@ run_bump_bg() {
         MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST="${MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST:-v1.0.0}" \
         MOCK_ZSH_AUTOSUGGESTIONS_LATEST="${MOCK_ZSH_AUTOSUGGESTIONS_LATEST:-v1.0.0}" \
         MOCK_CODEX_LATEST="${MOCK_CODEX_LATEST:-rust-v1.0.0}" \
-        MOCK_CODEX_PREVIOUS="${MOCK_CODEX_PREVIOUS:-rust-v0.9.0}" \
         MOCK_UV_LATEST="${MOCK_UV_LATEST:-1.0.0}" \
         MOCK_STARSHIP_LATEST="${MOCK_STARSHIP_LATEST:-v1.0.0}" \
         MOCK_BUN_LATEST="${MOCK_BUN_LATEST:-bun-v1.0.0}" \
