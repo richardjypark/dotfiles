@@ -258,6 +258,26 @@ elif "is-enabled" in args:
                     if "GITHUB_TOKEN" not in overrides:
                         self.assertIn("ENV:\n", sent)
 
+    def test_codex_latest_ignores_prerelease_flood(self):
+        bump = ROOT / "dot_local/bin/executable_chezmoi-bump"
+        with temporary_directory() as directory:
+            fake = Path(directory)
+            (fake / "curl").write_text(
+                '#!/bin/sh\nfor arg; do url="$arg"; done\n'
+                'case "$url" in */releases/latest) printf \'{"tag_name":"%s"}\' "$CODEX_TAG";; '
+                '*) echo \'[{"tag_name":"rust-v9.0.0-alpha.1","prerelease":true}]\';; esac\n')
+            (fake / "curl").chmod(0o755)
+            env = {k: v for k, v in os.environ.items() if k != "GITHUB_TOKEN"}
+            env.update(PATH=f"{fake}:{os.environ['PATH']}", CHEZMOI_DIR=str(ROOT), CHEZMOI_BUMP_GH_AUTH="0")
+            command = f'source "{bump}"; github_latest_tag openai/codex codex'
+            for tag, expected in (("rust-v0.174.0", "rust-v0.174.0"),
+                                  ("rust-v0.176.0-alpha.44", ""), ("v1.0.0", "")):
+                with self.subTest(tag=tag):
+                    result = subprocess.run(["bash", "-c", command], env={**env, "CODEX_TAG": tag},
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected)
+
     def test_npm_requires_current_version_metadata(self):
         metadata = {"versions": {"1.0.0": {}}, "time": {"1.0.0": "2026-01-01T00:00:00Z", "2.0.0": "2026-01-01T00:00:00Z"}}
         with patch.object(stable, "fetch_json", return_value=metadata):
