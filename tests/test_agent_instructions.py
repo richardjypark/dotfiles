@@ -253,5 +253,35 @@ class ClientNeutralSkillTextTest(unittest.TestCase):
         self.assertEqual(hits, [], "Use client-neutral wording, such as: load the `grill-me` skill.")
 
 
+class VendoredSkillLocalChangesTest(unittest.TestCase):
+    SKILLS = REPO_ROOT / "private_dot_agents/private_skills"
+    LOCAL_CHANGES = {
+        "how": ("explore and explain it yourself in one pass", "subagent that explores and explains"),
+        "why": ("search it and write the synthesis yourself", "Always spawn; the only guaranteed source"),
+        "poteto-mode": ("A one-way-door design decision at a function boundary", "Code crossing a function boundary"),
+        "grill-me": ("look it up yourself", "dispatch a sub-agent with a fresh context window to find it"),
+        "diagnosing-bugs": ("Spend disproportionate effort here.", "Refuse to give up"),
+        "teach": ("Design lessons that build long-term retention", "Try to design lessons"),
+    }
+    MESSAGE = "A refresh dropped a recorded local edit; re-apply the edit in metadata.local-changes."
+
+    def skill_parts(self, name: str) -> tuple[str, str]:
+        _, frontmatter, body = (self.SKILLS / name / "SKILL.md").read_text(encoding="utf-8").split("---\n", 2)
+        return frontmatter, body
+
+    def test_recorded_edits_survive_upstream_refreshes(self) -> None:
+        for name, (present, absent) in self.LOCAL_CHANGES.items():
+            with self.subTest(skill=name):
+                _, body = self.skill_parts(name)
+                self.assertIn(present, body, self.MESSAGE)
+                self.assertNotIn(absent, body, self.MESSAGE)
+
+    def test_each_edited_skill_records_its_local_changes(self) -> None:
+        for name in self.LOCAL_CHANGES:
+            with self.subTest(skill=name):
+                frontmatter, _ = self.skill_parts(name)
+                self.assertRegex(frontmatter, r"(?m)^metadata:\n(?:  .*\n)*  local-changes: ", self.MESSAGE)
+
+
 if __name__ == "__main__":
     unittest.main()
