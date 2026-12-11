@@ -76,7 +76,8 @@ Python. See [developer platforms](docs/developer-platforms.md) for the
 mixed-monorepo example, package sets, lint checks, and the optional free
 Colima path. Servers skip project runtime setup by default. A server with an
 enabled JavaScript agent installs the pinned Node runtime without the
-workstation pnpm and yarn installs.
+workstation pnpm and yarn installs. Each apply deletes Node versions that no
+mise config selects, unless a `~/.local/bin` link still uses one.
 
 Interactive shells keep a reachable inherited SSH agent, including forwarded
 agents with no loaded keys. macOS uses the session agent when available; Linux

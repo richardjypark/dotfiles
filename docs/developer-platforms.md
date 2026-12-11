@@ -21,6 +21,14 @@ not delete an existing `~/.nvm` directory. During apply, it removes only old
 NVM symlinks that this repo created in `~/.local/bin`. Check any custom NVM
 setup before applying on a workstation.
 
+Global npm packages, such as Claude Code, live inside each Node version, so an
+old version keeps a full copy. After the install, the mise setup runs
+`mise prune --yes --tools node` to delete Node versions that no tracked mise
+config selects. It keeps all of them while a link in `~/.local/bin`, such as
+`claude`, still points into one; a later apply deletes them after that link
+moves. A project that needs a deleted version gets it again with
+`mise install`.
+
 Omarchy keeps its own shell startup files. Use `mise exec -- <command>` there
 without changing them, or add the [mise activation line](https://mise.jdx.dev/dev-tools/shims.html)
 to your machine-local interactive shell config after review.
