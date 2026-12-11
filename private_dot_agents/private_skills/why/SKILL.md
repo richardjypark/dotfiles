@@ -7,6 +7,10 @@ metadata:
     name: why
     url: https://github.com/poteto/plugins/blob/main/pstack/skills/why/SKILL.md
     commit: 74dd2291e8e37b12fd6dc49b2acbd655c6bdaf12
+  local-changes: >-
+    When source control is the only category with a tool, the agent searches
+    it and writes the synthesis itself, because nothing runs in parallel. The
+    source control entry says "Always search it", not "Always spawn".
 ---
 
 # Why
@@ -101,6 +105,8 @@ Capture this as seed context (file paths, symbols, commits, PR numbers, linked t
 
 **Default to the full parallel investigation.** Each evidence category lives in a different kind of system, and you cannot tell from the question alone which one holds the answer without looking. So look across every available category, in parallel, by default.
 
+When source control is the only category with a matching tool, search it and write the synthesis yourself, in this thread: nothing runs in parallel, and a subagent would only re-read the same history. List every other category in Sources Consulted as skipped, with no MCP available.
+
 ### Discovery
 
 Before spawning investigators, list the available MCP servers in your current client environment from your available tools or MCP configuration.
@@ -138,7 +144,7 @@ Spawn one investigator per category that has a matching MCP. Each owns exactly o
 
 Each entry lists what the category physically contains and the kind of "why" it uniquely surfaces. Use it to know what to expect back, how to name a gap when a category returns empty, and (only in the rare provably-irrelevant case) to justify a skip. Every category overlaps, but each owns a kind of evidence the others cannot recover.
 
-1. **Source control investigator**. Git history, `gh` for PRs, code comments, tests. Always spawn; the only guaranteed source. Best at surfacing *implementation-time rationale captured during review*. PR descriptions stating the problem, review threads debating alternatives, inline comments encoding non-obvious constraints, test names that encode motivating edge cases, and commit messages linking tickets or incidents. Most trustworthy because it ties directly to the diff that shipped.
+1. **Source control investigator**. Git history, `gh` for PRs, code comments, tests. Always search it; the only guaranteed source. Best at surfacing *implementation-time rationale captured during review*. PR descriptions stating the problem, review threads debating alternatives, inline comments encoding non-obvious constraints, test names that encode motivating edge cases, and commit messages linking tickets or incidents. Most trustworthy because it ties directly to the diff that shipped.
 
 2. **Issue / ticket tracker investigator** (e.g. Linear, Jira, GitHub Issues, Plane, Shortcut MCP). Tickets, project docs, status updates, spec attachments. Best at surfacing *the product or business forcing function*. Customer requests ("Acme needs X for their SOC2 audit"), compliance deadlines, parent-initiative framing ("Q3 enterprise readiness"), ticket-level scope changes, and labels that categorize the motivation (`customer:*`, `incident-followup`, `compliance`, `perf-regression`). Strongest when the why is external to engineering.
 

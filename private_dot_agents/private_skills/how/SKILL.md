@@ -7,6 +7,10 @@ metadata:
     name: how
     url: https://github.com/poteto/plugins/blob/main/pstack/skills/how/SKILL.md
     commit: 74dd2291e8e37b12fd6dc49b2acbd655c6bdaf12
+  local-changes: >-
+    Simple questions are explored and explained in the main thread with no
+    subagent (Step 1 and Step 2b): a subagent re-reads the same files for a
+    few tool calls.
 ---
 
 # How
@@ -33,10 +37,10 @@ Identify the scope. If ambiguous, state your best-guess interpretation before ex
 
 **Assess complexity to decide the approach:**
 
-- **Simple** (a single module, a small utility, a narrow question like "how does function X work"): skip explorer agents; the explainer explores and explains in a single pass. Go to Step 2b.
+- **Simple** (a single module, a small utility, a narrow question like "how does function X work"): explore and explain it yourself in one pass, with no subagents. Go to Step 2b.
 - **Complex** (a subsystem spanning multiple files/services, a cross-cutting feature, a full architectural overview): spawn parallel explorer agents first, then hand off to the explainer. Go to Step 2a.
 
-When in doubt, lean simple. You can always spawn explorers if the explainer hits a wall.
+When in doubt, lean simple. You can always spawn explorers if the direct pass hits a wall.
 
 ### Step 2a. Explore (complex questions only)
 
@@ -63,9 +67,7 @@ Then proceed to Step 3.
 
 ### Step 2b. Direct Explain (simple questions)
 
-Spawn a single read-only subagent that explores and explains in one pass (using a strong reasoning model when your client supports per-subagent model selection).
-
-The agent does its own exploration (Glob, Grep, Read) and writes the explanation directly. Read `references/explainer-prompt.md` for the communication style and output format. Same structure, just no explorer findings as input.
+Explore (Glob, Grep, Read) and write the explanation yourself, in this thread. A subagent would re-read the same files for work that takes a handful of tool calls. Read `references/explainer-prompt.md` for the communication style and output format. Same structure, just no explorer findings as input.
 
 Proceed to Step 4.
 

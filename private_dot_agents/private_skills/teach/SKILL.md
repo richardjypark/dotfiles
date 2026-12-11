@@ -9,6 +9,9 @@ metadata:
     name: teach
     url: https://github.com/mattpocock/skills/blob/main/skills/productivity/teach/SKILL.md
     commit: 49dd158d1076134a641b33efb035946536778336
+  local-changes: >-
+    "Try to design lessons which" became "Design lessons that": retention
+    design is a requirement of this skill, not a hedge.
 ---
 
 The user has asked you to teach them something. This is a stateful request - they intend to learn the topic over multiple sessions.
@@ -44,7 +47,7 @@ You should be careful to split between two types of learning:
 - **Fluency strength**: in-the-moment retrieval of knowledge
 - **Storage strength**: long-term retention of knowledge
 
-Fluency can give the user an illusory sense of mastery, but storage strength is the real goal. Try to design lessons which build long-term retention by desirable difficulty:
+Fluency can give the user an illusory sense of mastery, but storage strength is the real goal. Design lessons that build long-term retention through desirable difficulty:
 
 - Using retrieval practice (recall from memory)
 - Spacing (distributing practice over time)

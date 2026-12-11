@@ -113,10 +113,10 @@ For cross-cutting work, the canonical references can still live in repo-root doc
 
 Vendored skills are copies of upstream MIT-licensed skills that live in the shared tree like any other skill:
 
-- Each `SKILL.md` frontmatter has `license: MIT` and `metadata.upstream` with the upstream `name` and `url`, plus the vendored `commit`. The older `grill-me` port has no recorded commit.
+- Each `SKILL.md` frontmatter has `license: MIT` and `metadata.upstream` with the upstream `name` and `url`, plus the vendored `commit`.
 - Each folder has `LICENSE.txt` with the upstream copyright notice.
-- Local edits stay small: rename references to match local skill names (upstream `grilling` is local `grill-me`), make Cursor-only paths and client-only tool names (such as Claude's Skill tool) client-neutral, and remove references to skills that are not vendored.
-- To refresh one, diff the upstream folder between the recorded `commit` and the new commit, apply the change, keep the local edits, and update `commit`.
+- Local edits stay small: rename references to match local skill names (upstream `grilling` is local `grill-me`), make Cursor-only paths and client-only tool names (such as Claude's Skill tool) client-neutral, and remove references to skills that are not vendored. A behavior edit that removes guidance written for older models is also allowed: record it in `metadata.local-changes` and add its phrases to `VendoredSkillLocalChangesTest` in `tests/test_agent_instructions.py`.
+- To refresh one, diff the upstream folder between the recorded `commit` and the new commit, apply the change, keep the local edits, including each one in `metadata.local-changes`, and update `commit`.
 
 Current upstream sources:
 
