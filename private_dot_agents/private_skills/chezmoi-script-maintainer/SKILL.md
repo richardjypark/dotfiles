@@ -5,47 +5,26 @@ description: "Maintain `.chezmoiscripts/*` setup scripts in this repo. Trigger w
 
 # Chezmoi Script Maintainer
 
-## When to use this skill
+Read `references/script-patterns.md` first.
 
-Use this skill when:
+## Rules
 
-- editing `.chezmoiscripts/run_onchange_*` or `.chezmoiscripts/run_after_*`
-- changing helper-driven install/setup behavior in `dot_local/private_lib/`
-- adding or adjusting trust gates, role/profile guards, or state tracking for setup tasks
-
-## Read first
-
-- `references/script-patterns.md`
-- `ARCHITECTURE.md` in the repo root, only when the change crosses subsystems
-
-## Workflow
-
-1. Inspect adjacent scripts to match naming and ordering:
-   - `run_onchange_before_*` for prerequisites
-   - `run_onchange_after_*` for most post-apply setup
-   - `run_after_*` for the small set of intentional always-run follow-ups
-2. Reuse the shared helpers instead of inline copies (see Required Script Contract).
-3. Keep changes idempotent: repeated `chezmoi apply` should skip expensive work.
-4. Update `~/.local/share/chezmoi/README.md` when setup, role, or command behavior changes.
-
-## Required Script Contract
-
-Follow `references/script-patterns.md`:
-
+- Match the names and order of adjacent scripts: `run_onchange_before_*` for prerequisites, `run_onchange_after_*` for most setup, `run_after_*` only for the few steps that must run on every apply.
 - Use `#!/usr/bin/env bash` and `set -euo pipefail`, then source `$HOME/.local/lib/chezmoi-helpers.sh`. It loads `chezmoi/core.sh`, `artifacts.sh`, and `npm.sh`, which set `VERBOSE`, `STATE_DIR`, `vecho`, and `eecho`. Do not define them again.
+- Keep scripts idempotent: a repeated `chezmoi apply` skips expensive work. Check fast (command exists, version matches) before you run an installer.
 - Track one-time work with `should_skip_state` and `mark_state`. `should_skip_state` honors a forced update; use `state_exists` only when a forced update must not rerun the step.
 - Gate remote installers and downloads with `require_trust_for_remote_installer` or `require_trust_for_remote_download` (`TRUST_ON_FIRST_USE_INSTALLERS=1`).
 - Keep non-interactive defaults; use interactive sudo only behind `CHEZMOI_BOOTSTRAP_ALLOW_INTERACTIVE_SUDO`.
-- Prefer fast checks (command exists, version matches) before installers.
-- Put shared logic in `dot_local/private_lib/chezmoi/`; tool-specific modules can use a subdirectory, such as `hermes/`.
-- A `run_onchange_*` script that uses the helpers includes `{{ includeTemplate "setup/helper-hashes.tmpl" . }}`, so helper edits re-trigger it. Add each new shared module to `.chezmoitemplates/setup/helper-hashes.tmpl`. `run_after_*` scripts run on every apply and need no hash.
-- To rerun one remembered `run_onchange_*` script, use `chezmoi-rerun-script <source-script-path>` instead of clearing the whole state directory.
+- Put shared logic in `dot_local/private_lib/chezmoi/`; a tool-specific module can use a subdirectory, such as `hermes/`.
+- A `run_onchange_*` script that uses the helpers includes `{{ includeTemplate "setup/helper-hashes.tmpl" . }}`, so helper edits re-trigger it. Add each new shared module to `.chezmoitemplates/setup/helper-hashes.tmpl`. `run_after_*` scripts need no hash.
+- To rerun one remembered `run_onchange_*` script, use `chezmoi-rerun-script <source-script-path>`; do not clear the whole state directory.
+- Update `README.md` when setup, role, or command behavior changes.
 
 ## Stop and ask
 
-- the change needs new secret input or touches private env handling
-- an installer would become implicitly trusted or interactive by default
-- it is unclear whether the logic belongs in `.chezmoiscripts/*`, bootstrap, or version-pin data
+- The change needs new secret input or touches private env handling.
+- An installer would become trusted or interactive by default.
+- It is unclear whether the logic belongs in `.chezmoiscripts/*`, bootstrap, or version-pin data.
 
 ## Validation
 
@@ -56,7 +35,7 @@ for f in .chezmoiscripts/*; do
     *) bash -n "$f" ;;
   esac || echo "FAIL $f"
 done
-bash -n dot_local/private_lib/chezmoi-helpers.sh dot_local/private_lib/chezmoi/*.sh
+for f in dot_local/private_lib/chezmoi-helpers.sh dot_local/private_lib/chezmoi/*.sh; do bash -n "$f" || echo "FAIL $f"; done
 python3 tests/test_setup_recovery.py     # setup recovery, Hermes patches
 python3 tests/test_helper_modules.py     # shared helper modules
 python3 tests/test_native_installers.py  # native installer recovery

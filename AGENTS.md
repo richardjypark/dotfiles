@@ -1,7 +1,6 @@
 # AGENTS.md
 
-Agent guide for this chezmoi dotfiles source repo. It applies to Claude Code,
-Codex, OpenCode, Pi, and similar terminal agents.
+Agent guide for this chezmoi dotfiles source repo, for every terminal agent.
 
 ## Context
 
@@ -10,7 +9,7 @@ Codex, OpenCode, Pi, and similar terminal agents.
 - `CHEZMOI_ROLE=server` skips heavy tools. `CHEZMOI_PROFILE=omarchy` keeps the Omarchy defaults on Arch.
 - `ARCHITECTURE.md` maps the subsystems, and `docs/file-layout.md` maps source paths to targets. Read them when a change crosses subsystems or changes path ownership.
 - Prefer `jj` for history changes. Read-only Git inspection is fine. `dot_chezmoi.toml.tmpl` enables chezmoi `git.autoCommit` and disables auto-push, so `chezmoi add` and `chezmoi edit` can create commits: check `jj status` before and after them.
-- Each client lists the shared skills from `private_dot_agents/private_skills/`. Load the matching skill before domain work: setup scripts, bootstrap and hardening, version pins, or jj history.
+- Load the matching skill from `private_dot_agents/private_skills/` before domain work: setup scripts, bootstrap and hardening, version pins, the Brave policy, or jj history.
 - When a skill and this file disagree, this file wins. The user's request wins over both, except for the safety rules.
 
 ## Communication
@@ -48,7 +47,7 @@ The fragile files are `.chezmoidata.toml`, `.chezmoiversion.toml`, and `.chezmoi
 1. While you edit, run the focused test for the subsystem.
 2. Before you finish a change to code, scripts, templates, or tests, run `./tests/all`. Report each skipped or failed suite by name: a skipped suite is not a pass.
 3. Run `chezmoi diff` and confirm that only the intended targets change.
-4. Run `chezmoi apply` only when the user approves it (add `--refresh-externals` when `.chezmoiexternal.toml.tmpl` changed), then confirm that `chezmoi status` is clean. After the apply, run `zsh -n ~/.zshrc` for shell changes and `tmux source-file ~/.tmux.conf` for tmux changes. Before an apply, the `verify-dotfiles` skill shows the rendered result in a scratch home.
+4. Run `chezmoi apply` only when the user approves it (add `--refresh-externals` when `.chezmoiexternal.toml.tmpl` changed), then confirm that `chezmoi status` is clean. After the apply, run `zsh -n ~/.zshrc` for shell changes and `tmux source-file ~/.tmux.conf` for tmux changes.
 5. End with what changed, what you checked, the skipped checks, the risks, and any manual follow-up.
 
 ## Enforced checks
@@ -58,9 +57,9 @@ These checks fail when an agent breaks the rule. A rule above without a check is
 - Test directories through `tests/lib/temp.sh`: `tests/test_temp_safety.py`.
 - The helper-hash include in `run_onchange_*` scripts that use the helpers: `tests/test_helper_modules.py`.
 - Setup-script tests isolated from the host toolchain: `SetupFixture` in `tests/test_setup_recovery.py` (that file only).
-- Pinned, offline third-party skill code and client-neutral skill text: `tests/test_agent_instructions.py`.
+- Client-neutral skill text: `tests/test_agent_instructions.py`.
 - No bypasses in tracked Claude settings: `private_dot_claude/modify_private_settings.json` resets them on apply and keeps the credential-file deny rules in user settings for every project; `tests/test_agent_instructions.py`, `tests/test_managed_config_merge.py`.
-- No new code comments in repo-authored scripts (`docs/adr/0001-no-code-comments.md`): `tests/test_comment_ratchet.py` against `tests/comment-baseline.tsv`. Load the `delete-comment` skill to lower the baseline.
+- No new code comments in repo-authored scripts (`docs/adr/0001-no-code-comments.md`): `tests/test_comment_ratchet.py` against `tests/comment-baseline.tsv`. Lower it with `python3 scripts/comment-ratchet.py --update`.
 - Publication: `dotfiles-push`, the Git hook, `tests/test_publication_guards.py`, and the `secret-scan` workflow. Claude Code denies raw `git push` and `jj git push`.
 - Claude Code harness rules in `.claude/settings.local.json`: deny rules for secret reads (Secrets), ask rules for history rewrites, `chezmoi apply`, and recursive deletes (History, Validation, Deletion), and a hook in `.claude/hooks/` that makes the backup bundle (Backup): `ClaudeHarnessRulesTest` in `tests/test_agent_instructions.py`. Other clients follow these rules from this file only.
 - `master` changes through pull requests: the GitHub rulesets.

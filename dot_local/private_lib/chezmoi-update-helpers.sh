@@ -301,7 +301,7 @@ chezmoi_prepare_jj_update() {
     fi
 
     if [ -n "$(jj --ignore-working-copy -R "$repo" log --no-graph -r 'heads(::@ & ::trunk()) & root()' -T 'commit_id' 2>/dev/null)" ]; then
-        chezmoi_update_error "warning: trunk history was rewritten on $remote; moving the working-copy change onto the new trunk. Old local copies can remain; see the jj-remote-truth-reset skill."
+        chezmoi_update_error "warning: trunk history was rewritten on $remote; moving the working-copy change onto the new trunk. Old local copies can remain; see docs/bootstrap-and-flags.md."
     fi
 
     (cd "$repo" && jj ${quiet:+"$quiet"} --ignore-working-copy -R "$repo" rebase -d 'trunk()') || return $?

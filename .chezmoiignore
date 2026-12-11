@@ -34,7 +34,6 @@ scripts/check-package-lock-changes.py
 scripts/close-outdated-prs.py
 scripts/dependabot-auto-merge.py
 scripts/comment-ratchet.py
-scripts/sync-upstream-skills.py
 
 # Ignore compiled zsh files
 *.zwc
@@ -95,9 +94,6 @@ logs/*
 
 # Claude Code - not needed on prod servers
 .chezmoiscripts/35-setup-claude-code.sh
-
-# Web front-end skill: its pinned package external is workstation-only.
-.agents/skills/modern-web-guidance
 {{ end }}
 
 # Preserve Omarchy defaults while still managing this repo.

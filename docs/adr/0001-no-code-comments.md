@@ -13,4 +13,4 @@ Exempt because they are not comments: shebangs; tool pragmas (`# shellcheck`, `#
 ## Consequences
 
 - Changing the text of a `run_onchange_` script, or of a helper whose hash it includes, makes chezmoi rerun it on the next apply. Comment-only clean-ups are not free.
-- Some decision records stay as comments until a later pass moves them; the baseline counts them. Use the `delete-comment` skill for the next pass.
+- Some decision records stay as comments until a later pass moves them; the baseline counts them. Lower the baseline with `python3 scripts/comment-ratchet.py --update` after each pass.

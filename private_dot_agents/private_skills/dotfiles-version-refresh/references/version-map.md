@@ -15,8 +15,6 @@ Use this map to propagate version bumps safely.
   - `[pinned.antigravity_cli]` `version`, `build`, `linux_x86_64_sha256`, and `linux_arm64_sha256` (Linux only; macOS follows the Homebrew cask `antigravity-cli`). Read `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json` and `linux_arm64.json`: each `url` holds `<version>-<build>`. Download both tarballs, confirm each SHA-512 equals the manifest `sha512`, then pin the SHA-256 of each file. The 1.5.24 pin was added on 2026-12-04, before the seven-day age, at the user's request, to match the Homebrew cask.
 - `.chezmoiexternal.toml.tmpl`
   - Oh My Zsh archive commit URL
-  - `anatomy` skill archive commit URL (wheresryan22/anatomy release commit). Review the upstream diff for new network calls, scripts, and publish behavior before you bump it. The v1.1.0 pin was added on 2026-10-12, before the seven-day age, as an approved exception.
-  - `modern-web-guidance` npm tarball URL and `checksum.sha256` (GoogleChrome). Diff the upstream `SKILL.md` and CLI first. Bump the tarball version, the checksum, and `npm-version` in `private_dot_agents/private_skills/modern-web-guidance/SKILL.md` together; `tests/test_agent_instructions.py` fails when they disagree. The 1.0.0 pin was added on 2026-11-14, before the seven-day age, as a reviewed exception.
 - `private_dot_config/mise/modify_config.toml`
   - Global Node and package-manager defaults for managed agent tools.
   - Project-specific Erlang, Elixir, Node, and package-manager versions belong in each project's `mise.toml`.
@@ -46,8 +44,6 @@ Use this map to propagate version bumps safely.
   - Keep managed Go setup aligned with `.chezmoidata.toml` `[pinned.go]`.
 - `.chezmoiscripts/run_after_39-setup-hermes-agent.sh.tmpl` and `dot_local/private_lib/chezmoi/hermes/`
   - Keep the managed Hermes checkout, uv extras, local TUI patch sentinels, TUI prebuild, gateway service behavior, and public preference convergence aligned with `.chezmoidata.toml` `[pinned.hermes_agent]` and `[hermes.*]` data.
-- `private_dot_agents/private_skills/socratic-tutor/` and other skills from `janestreet/agent_skills`
-  - Do not edit by hand. Review the upstream diff, then run `python3 scripts/sync-upstream-skills.py`. It updates `metadata.upstream.commit` and every file in the folder. The daily `upstream-skills` workflow opens an issue when upstream changes.
 
 ## Documentation Touchpoints
 
