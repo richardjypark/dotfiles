@@ -69,7 +69,7 @@ exclusions, and canonical ownership rules.
 | Bootstrap or hardening behavior | `README.md`, bootstrap scripts, `chezmoi-bootstrap-operator` | `bash -n` on touched scripts, then `chezmoi diff` |
 | `.chezmoiscripts/*` behavior | adjacent scripts, helper library, `chezmoi-script-maintainer` | `bash -n` or `chezmoi execute-template ... | bash -n`, then `chezmoi diff` |
 | Version pins or externals | pin files, relevant setup scripts, `dotfiles-version-refresh` | template render checks, then `chezmoi apply --dry-run --refresh-externals` |
-| Shell or tmux behavior | `dot_zshrc.tmpl`, `dot_tmux.conf`, relevant `private_dot_config/*` files | `chezmoi diff` and `verify-dotfiles`; after an approved apply, `zsh -n ~/.zshrc` or `tmux source-file ~/.tmux.conf` |
+| Shell or tmux behavior | `dot_zshrc.tmpl`, `dot_tmux.conf`, relevant `private_dot_config/*` files | `chezmoi diff`; after an approved apply, `zsh -n ~/.zshrc` or `tmux source-file ~/.tmux.conf` |
 | Agent docs, skills, or Codex/Claude config | `AGENTS.md`, `CLAUDE.md`, `docs/tooling-and-skills.md`, `.claude/settings.local.json`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/` | link and reference review, `tests/test_agent_instructions.py`, the skill-routing dry run, then `chezmoi diff` |
 | Test or CI behavior | `tests/`, `.github/workflows/`, relevant production callers | focused test while editing, then `./tests/all`; CI requires managed npm suites |
 

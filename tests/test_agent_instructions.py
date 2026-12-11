@@ -8,7 +8,6 @@ import os
 import re
 import subprocess
 import tempfile
-import tomllib
 import unittest
 from pathlib import Path
 
@@ -183,58 +182,6 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
             self.assertIn("Blocked", result.stderr)
 
 
-def render(relative_path: str, role: str) -> str:
-    return subprocess.check_output(
-        ["chezmoi", "--source", str(REPO_ROOT), "execute-template"],
-        input=(REPO_ROOT / relative_path).read_text(encoding="utf-8"),
-        text=True, timeout=30, env={**os.environ, "CHEZMOI_ROLE": role},
-    )
-
-
-class ModernWebGuidancePinTest(unittest.TestCase):
-    """The modern-web-guidance skill runs one pinned, offline copy on every workstation."""
-
-    SKILL = REPO_ROOT / "private_dot_agents/private_skills/modern-web-guidance/SKILL.md"
-    TARGET = ".local/share/modern-web-guidance"
-    CLI = '"$HOME/.local/share/modern-web-guidance/skills/modern-web-guidance/modern-web.mjs"'
-
-    def skill_parts(self) -> tuple[str, str]:
-        _, frontmatter, body = self.SKILL.read_text(encoding="utf-8").split("---\n", 2)
-        return frontmatter, body
-
-    def external(self, role: str) -> dict | None:
-        return tomllib.loads(render(".chezmoiexternal.toml.tmpl", role)).get(self.TARGET)
-
-    def test_skill_never_runs_an_unpinned_package(self) -> None:
-        _, body = self.skill_parts()
-        bad = [line for line in body.splitlines()
-               if re.search(r"\b(npx|pnpx|bunx)\b|@latest", line)]
-        self.assertEqual(bad, [], "Run the pinned copy with node; see the 'Running the CLI' section.")
-
-    def test_every_cli_call_uses_the_pinned_copy_with_telemetry_off(self) -> None:
-        _, body = self.skill_parts()
-        calls = [line for line in body.splitlines() if "modern-web.mjs" in line and " node " in f" {line}"]
-        self.assertGreaterEqual(len(calls), 3)
-        for line in calls:
-            self.assertTrue(line.startswith(f"DISABLE_TELEMETRY=1 node {self.CLI} "), line)
-
-    def test_external_is_checksummed_and_matches_the_skill_version(self) -> None:
-        frontmatter, _ = self.skill_parts()
-        version = re.search(r"npm-version: (\S+)", frontmatter).group(1)
-        external = self.external("workstation")
-        self.assertIsNotNone(external)
-        self.assertEqual(external["url"],
-                         f"https://registry.npmjs.org/modern-web-guidance/-/modern-web-guidance-{version}.tgz")
-        self.assertRegex(external.get("checksum", {}).get("sha256", ""), r"^[0-9a-f]{64}$")
-
-    def test_servers_get_neither_the_package_nor_the_skill(self) -> None:
-        self.assertIsNone(self.external("server"))
-        ignored = render(".chezmoiignore", "server").splitlines()
-        self.assertIn(".agents/skills/modern-web-guidance", ignored)
-        self.assertNotIn(".agents/skills/modern-web-guidance",
-                         render(".chezmoiignore", "workstation").splitlines())
-
-
 class ClientNeutralSkillTextTest(unittest.TestCase):
     """Claude, Codex, Pi, and Hermes all load the shared skill tree."""
 
@@ -250,37 +197,7 @@ class ClientNeutralSkillTextTest(unittest.TestCase):
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
             for match in [self.CLIENT_ONLY.search(line)] if match
         ]
-        self.assertEqual(hits, [], "Use client-neutral wording, such as: load the `grill-me` skill.")
-
-
-class VendoredSkillLocalChangesTest(unittest.TestCase):
-    SKILLS = REPO_ROOT / "private_dot_agents/private_skills"
-    LOCAL_CHANGES = {
-        "how": ("explore and explain it yourself in one pass", "subagent that explores and explains"),
-        "why": ("search it and write the synthesis yourself", "Always spawn; the only guaranteed source"),
-        "poteto-mode": ("A one-way-door design decision at a function boundary", "Code crossing a function boundary"),
-        "grill-me": ("look it up yourself", "dispatch a sub-agent with a fresh context window to find it"),
-        "diagnosing-bugs": ("Spend disproportionate effort here.", "Refuse to give up"),
-        "teach": ("Design lessons that build long-term retention", "Try to design lessons"),
-    }
-    MESSAGE = "A refresh dropped a recorded local edit; re-apply the edit in metadata.local-changes."
-
-    def skill_parts(self, name: str) -> tuple[str, str]:
-        _, frontmatter, body = (self.SKILLS / name / "SKILL.md").read_text(encoding="utf-8").split("---\n", 2)
-        return frontmatter, body
-
-    def test_recorded_edits_survive_upstream_refreshes(self) -> None:
-        for name, (present, absent) in self.LOCAL_CHANGES.items():
-            with self.subTest(skill=name):
-                _, body = self.skill_parts(name)
-                self.assertIn(present, body, self.MESSAGE)
-                self.assertNotIn(absent, body, self.MESSAGE)
-
-    def test_each_edited_skill_records_its_local_changes(self) -> None:
-        for name in self.LOCAL_CHANGES:
-            with self.subTest(skill=name):
-                frontmatter, _ = self.skill_parts(name)
-                self.assertRegex(frontmatter, r"(?m)^metadata:\n(?:  .*\n)*  local-changes: ", self.MESSAGE)
+        self.assertEqual(hits, [], "Use client-neutral wording, such as: load the `jj` skill.")
 
 
 if __name__ == "__main__":

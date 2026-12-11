@@ -52,7 +52,7 @@ class CommentDetection(unittest.TestCase):
         self.assertTrue(ratchet.in_scope("dot_local/bin/executable_czm"))
         self.assertFalse(ratchet.in_scope("scripts/bootstrap-private-env.example"))
         self.assertFalse(ratchet.in_scope("dot_pi/agent/extensions/subagent/index.ts"))
-        self.assertFalse(ratchet.in_scope("private_dot_agents/private_skills/tdd/SKILL.md"))
+        self.assertFalse(ratchet.in_scope("private_dot_agents/private_skills/jj/SKILL.md"))
         self.assertFalse(ratchet.in_scope("dot_tmux.conf"))
 
 

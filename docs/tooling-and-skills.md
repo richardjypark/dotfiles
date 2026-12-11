@@ -51,31 +51,11 @@ Command definitions live under:
 
 ## Agent Skills In This Repo
 
-Skills are shared from one repo-managed tree so Pi, Hermes Agent, Codex CLI, Claude Code, Antigravity CLI (`agy`), and other Agent Skills-compatible clients can follow the same conventions. Claude Code is the canonical planning path, but the skill folders themselves should follow a tool-agnostic structure:
-
-```text
-my-skill/
-├── SKILL.md          # required: YAML frontmatter + markdown instructions
-├── scripts/          # optional: executable helpers
-├── references/       # optional: load-on-demand docs
-└── assets/           # optional: templates/resources used in outputs
-```
-
-Repo-specific extensions can live alongside that portable layout when needed. In this repo, Codex UI metadata uses an optional `agents/openai.yaml` inside the shared skill folder, but that file is not part of the generic Agent Skills format.
-
-Use the progressive-disclosure model:
-
-1. Discovery: the agent sees only the skill `name` and `description`.
-2. Activation: the agent loads the `SKILL.md` body when the task matches.
-3. Execution: the agent loads `references/` files or runs bundled scripts only when needed.
-
-Keep `SKILL.md` focused on trigger guidance, workflow, and references to deeper material. Put detailed examples, matrices, and command reference material in `references/` instead of expanding the core instructions indefinitely.
+The repo keeps five skills: `jj`, `chezmoi-script-maintainer`, `chezmoi-bootstrap-operator`, `dotfiles-version-refresh`, and `brave-tor-policy-hardening`. Each folder has a `SKILL.md` (frontmatter `name` and `description`, then the instructions) and an optional `references/` folder that the skill loads only when needed. Clients choose a skill from its `name` and `description`; there is no separate routing list. The repo vendors no third-party skills and installs no skill externals or Claude Code plugins.
 
 ### Shared Skill Tree (`~/.agents/skills/`)
 
-The canonical source tree lives in `private_dot_agents/private_skills/` and renders to `~/.agents/skills/`. Each skill folder follows the Agent Skills pattern directly, including optional metadata only where needed.
-
-Installed client paths are routed to the shared tree:
+`private_dot_agents/private_skills/` renders to `~/.agents/skills/`. Each client reads that one tree:
 
 - Pi discovers `~/.agents/skills` directly.
 - Antigravity CLI (`agy`) discovers `~/.agents/skills` directly, with `~/.gemini` taking precedence on name collisions.
@@ -90,48 +70,7 @@ The same file holds the rules that must not depend on the model. Deny and ask ru
 
 Hooks run outside the sandbox, so a hook may run only files that sandboxed commands cannot change: `.claude/hooks/` and git with its `.git/config`. The sandbox can write `.githooks/`, which this clone's `core.hooksPath` names, so the backup hook runs every git call with `core.hooksPath=/dev/null` and `core.fsmonitor=false`. That rules out a hook that runs `scripts/comment-ratchet.py` after each edit, or that calls `jj` (its repo config is writable from the sandbox). `./tests/all` and CI still run the ratchet. There is no Stop hook for `./tests/all` for the same reason, and because the suite is slow. `autoMode` settings are read only from user or managed settings, not from this file, so `private_dot_claude/modify_private_settings.json` keeps one `autoMode.allow` entry in `~/.claude/settings.json` that lets auto mode run this repo's `./tests/all`; it also keeps the credential-file Read deny rules there, so they hold in every project. A new `autoMode.allow` list starts with `$defaults`, and entries you add yourself stay.
 
-Each client routes to skills by their `SKILL.md` `name` and `description`; there is no separate routing list. Keep detailed procedures in
-the corresponding `private_dot_agents/private_skills/*/SKILL.md` files instead
-of copying the full catalog into secondary documentation.
-
-Optional tool metadata lives alongside the shared skill when needed. For example, Codex UI metadata remains in `agents/openai.yaml` inside the canonical skill folder rather than in a separate client-specific copy.
-
-### Shared Sources Of Truth
-
-Skills should have one source of truth: the shared `private_dot_agents/private_skills/` tree. Client-specific paths should be routing only, not separate copies of skill content.
-
 Keep tracked client config conservative as well: dangerous-mode / permission-prompt bypasses and similar safety relaxations belong in client-supported local or per-run overrides, not repo defaults. For example, prefer `codex -c 'projects."/path/to/repo".trust_level="untrusted"'` or `claude --settings /path/to/settings.json --setting-sources user,project,local` over changing tracked repo config.
-
-For cross-cutting work, the canonical references can still live in repo-root docs instead of skill-local copies:
-
-- `ARCHITECTURE.md`
-- `docs/file-layout.md`
-- `plans/README.md`
-- `AGENTS.md`
-
-### Third-Party Skills
-
-Vendored skills are copies of upstream MIT-licensed skills that live in the shared tree like any other skill:
-
-- Each `SKILL.md` frontmatter has `license: MIT` and `metadata.upstream` with the upstream `name` and `url`, plus the vendored `commit`.
-- Each folder has `LICENSE.txt` with the upstream copyright notice.
-- Local edits stay small: rename references to match local skill names (upstream `grilling` is local `grill-me`), make Cursor-only paths and client-only tool names (such as Claude's Skill tool) client-neutral, and remove references to skills that are not vendored. A behavior edit that removes guidance written for older models is also allowed: record it in `metadata.local-changes` and add its phrases to `VendoredSkillLocalChangesTest` in `tests/test_agent_instructions.py`.
-- To refresh one, diff the upstream folder between the recorded `commit` and the new commit, apply the change, keep the local edits, including each one in `metadata.local-changes`, and update `commit`.
-
-Current upstream sources:
-
-- `mattpocock/skills`: `grill-me`, `grill-with-docs`, `domain-modeling`, `codebase-design`, `improve-codebase-architecture`, `tdd`, `diagnosing-bugs`, `prototype`, `handoff`, `teach`.
-- `cursor/plugins` `pstack`: `unslop`, `blast-radius`, `technical-writing`, `create-verification-skill`, `maintain-verification-skill`.
-- `poteto/plugins` `pstack`: `architect`, `arena`, `figure-it-out`, `how`, `interrogate`, `poteto-mode`, `show-me-your-work`, `typescript-best-practices`, `why`, and the 20 `principle-*` skills (`unslop` stays on `cursor/plugins`, `tdd` stays on `mattpocock/skills`, and Cursor-only `setup-pstack`, `automate-me`, and `reflect` are omitted).
-- `janestreet/agent_skills`: `socratic-tutor`.
-
-`janestreet/agent_skills` is tracked as a whole repository, with no local edits. `scripts/sync-upstream-skills.py` copies every top-level upstream folder that has a `SKILL.md`, adds the `license` and `metadata.upstream` fields (the `commit` is the last upstream commit that changed that folder), and writes `LICENSE.txt` from the upstream license. It reads upstream files as Git data and runs none of them. It stops, and writes nothing, when an upstream file is executable, a symlink, larger than 1 MiB, or has a name that chezmoi reads as an attribute (such as `dot_`, `.tmpl`, or a hidden file). It reports a skill that was removed upstream but does not delete it.
-
-The daily `upstream-skills` workflow runs the script with `--check`. When upstream changed, it opens one issue, "Upstream agent skills changed", with the changed files and a compare link, and it updates that issue on later runs. It closes the issue when the tree matches upstream again. The workflow cannot open the pull request itself: the default Actions token cannot open pull requests or start the required checks, and the maintenance App accepts only pin-file changes. To apply an update, review the compare link, run `python3 scripts/sync-upstream-skills.py`, add an `evals/skill-routing.json` case and a line above for each new skill, run `./tests/all`, and publish through `dotfiles-push` and a pull request. To track another upstream repository as a whole, add it to `SOURCES` in the script; skills with local edits stay on the manual refresh above.
-
-Large skills with bundled examples or tooling install as pinned chezmoi externals instead of repo copies. `anatomy` (wheresryan22/anatomy, about 12 MB) installs at `~/.agents/skills/anatomy` from a commit-pinned archive in `.chezmoiexternal.toml.tmpl`, on the workstation role only, because it needs Node.js and Chrome. Its gallery publish step runs `git` and `gh` and reads local Claude Code session logs for time and token counts. It runs only after the user approves a dry-run plan.
-
-`modern-web-guidance` (GoogleChrome, Apache-2.0) splits in two. The skill text is vendored in `private_dot_agents/private_skills/modern-web-guidance/` with small local edits listed in its frontmatter. The guides, search index, and CLI install at `~/.local/share/modern-web-guidance` from the checksum-pinned npm tarball in `.chezmoiexternal.toml.tmpl`, on the workstation role only. Upstream runs `npx -y modern-web-guidance@latest` on each call, which downloads a new release about every 1.6 days; the local skill runs the pinned copy with `node` and `DISABLE_TELEMETRY=1`, with no network. Do not install the upstream Claude Code plugin as well: it adds a second, unpinned copy. To update, diff the upstream `SKILL.md` and CLI, then bump `npm-version` in the skill, the tarball URL, and the checksum together; `tests/test_agent_instructions.py` checks that they agree.
 
 ## Future Machine Combination Pattern
 

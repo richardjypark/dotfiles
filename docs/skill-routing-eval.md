@@ -44,18 +44,17 @@ requests are sent to Hermes.
 The fixture contains:
 
 ```text
-24 current skills x 1 representative request
+ 5 current skills x 1 representative request
                          +
                1 unrelated request
                          =
-                    25 cases
+                     6 cases
 ```
 
 The unrelated request should produce `none`. This catches the simplest failure
 where the model tries to use a repo skill for every possible question.
 
-The eval reads only the source tree. It does not cover `anatomy`, because
-`.chezmoiexternal.toml.tmpl` installs that skill as a pinned archive.
+The eval reads only the source tree.
 
 All cases are sent in one model call:
 
