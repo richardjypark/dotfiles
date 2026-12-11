@@ -553,5 +553,75 @@ hermes_current_ref() {{ echo fixture; }}
         self.assertNotIn('"cli"', extras)
 
 
+class MiseNodePruneTest(SetupFixture):
+    @classmethod
+    def setUpClass(cls):
+        cls.mise_setup = render("run_after_30-setup-mise.sh.tmpl")
+
+    def setUp(self):
+        super().setUp()
+        self.installs = self.home / ".local/share/mise/installs/node"
+        config = self.home / ".config/mise/config.toml"
+        config.parent.mkdir(parents=True)
+        config.write_text('[tools]\nnode = "24.22.1"\n')
+        self.env.update(TEST_INSTALLS=str(self.installs), TEST_PRUNABLE="24.21.0",
+                        TEST_LIST_FAIL="0", TEST_PRUNE_FAIL="0")
+        executable(self.bin / "mise", '''#!/usr/bin/env bash
+set -eu
+case "$*" in
+    "ls --prunable --no-header node")
+        [ "$TEST_LIST_FAIL" = 0 ] || exit 1
+        for version in $TEST_PRUNABLE; do printf 'node  %s\\n' "$version"; done
+        ;;
+    "where node@"*) printf '%s/%s\\n' "$TEST_INSTALLS" "${2#node@}" ;;
+    "prune --yes --tools node")
+        printf '%s\\n' "$*" > "$HOME/prune-called"
+        if [ "$TEST_PRUNE_FAIL" = 1 ]; then
+            echo 'fixture prune error' >&2
+            exit 1
+        fi
+        ;;
+    install|"install node@"*|reshim|"exec -- "*|--version) ;;
+    *) echo "unexpected mise call: $*" >&2; exit 2 ;;
+esac
+''')
+
+    def link_claude_into(self, version):
+        target = self.installs / version / "bin/claude"
+        executable(target, '#!/bin/sh\necho "999.0.0 (Claude Code)"\n')
+        (self.bin / "claude").symlink_to(target)
+        return target
+
+    def run_setup(self):
+        result = self.run_bash(self.mise_setup)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result
+
+    def test_unused_node_versions_are_pruned(self):
+        self.link_claude_into("24.22.1")
+        self.run_setup()
+        self.assertEqual((self.home / "prune-called").read_text(), "prune --yes --tools node\n")
+
+    def test_old_node_version_with_a_link_is_kept(self):
+        target = self.link_claude_into("24.21.0")
+        self.run_setup()
+        self.assertFalse((self.home / "prune-called").exists())
+        self.assertEqual((self.bin / "claude").resolve(), target)
+
+    def test_nothing_to_prune_or_unknown_list_skips_prune(self):
+        self.env["TEST_PRUNABLE"] = ""
+        self.run_setup()
+        self.assertFalse((self.home / "prune-called").exists())
+        self.env.update(TEST_PRUNABLE="24.21.0", TEST_LIST_FAIL="1")
+        self.run_setup()
+        self.assertFalse((self.home / "prune-called").exists())
+
+    def test_prune_failure_warns_without_failing_setup(self):
+        self.env["TEST_PRUNE_FAIL"] = "1"
+        result = self.run_setup()
+        self.assertIn("could not remove unused Node versions", result.stdout)
+        self.assertIn("fixture prune error", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

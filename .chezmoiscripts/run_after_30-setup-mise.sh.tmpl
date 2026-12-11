@@ -71,4 +71,33 @@ for tool in node npm npx corepack yarn pnpm; do
     fi
 done
 
+prune_unused_node_versions() {
+    local prunable version install_dir link
+    if ! prunable="$(mise ls --prunable --no-header node 2>/dev/null)"; then
+        vecho "Keeping old Node versions: mise could not list unused versions."
+        return 0
+    fi
+    [ -n "$prunable" ] || return 0
+    while read -r _ version _; do
+        [ -n "$version" ] || continue
+        if ! install_dir="$(mise where "node@$version" 2>/dev/null)" || [ -z "$install_dir" ]; then
+            vecho "Keeping old Node versions: mise could not locate node@$version."
+            return 0
+        fi
+        for link in "$HOME/.local/bin/"*; do
+            [ -L "$link" ] || continue
+            case "$(readlink "$link")" in
+                "$install_dir"/*)
+                    vecho "Keeping old Node versions: $link still uses $install_dir."
+                    return 0
+                    ;;
+            esac
+        done
+    done <<< "$prunable"
+    if ! run_quiet mise prune --yes --tools node; then
+        eecho "Warning: mise could not remove unused Node versions. Run 'mise prune node' to see why."
+    fi
+}
+prune_unused_node_versions
+
 vecho "mise setup complete: $(mise --version)"
