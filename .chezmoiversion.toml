@@ -2,7 +2,7 @@
 fzf = "0.75.0"
 neovim = "v0.13.0"
 jj = "v0.48.0"
-codex = "rust-v0.175.0"
+codex = "rust-v0.177.1"
 uv = "0.13.14"
 go = "go1.26.10"
 starship = "v1.28.0"
