@@ -164,6 +164,50 @@ class ZshStartupTest(unittest.TestCase):
             self.assertEqual(start(links, "f"), "mark=two-f")
             self.assertEqual(start(links, "g"), "mark=two-f")
 
+    def test_zshrc_lazy_loads_jj_completion_through_cached_init(self):
+        rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
+                                  input=(ROOT / "dot_zshrc.tmpl").read_text(),
+                                  text=True, capture_output=True, check=True).stdout
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = root / "home"
+            bin_dir = root / "bin"
+            home.mkdir()
+            bin_dir.mkdir()
+            zshrc = root / "zshrc"
+            zshrc.write_text(rendered)
+            jj = bin_dir / "jj"
+            jj.write_text(
+                '#!/bin/sh\n'
+                'if [ "$1" = util ] && [ "$2" = completion ] && [ "$3" = zsh ]; then\n'
+                '  echo "JJ_COMP_LOADED=1"\n'
+                '  exit 0\n'
+                'fi\n'
+                'echo "JJ_RAN=$*"\n'
+            )
+            jj.chmod(0o755)
+            cache = home / ".cache/jj-completion.zsh"
+            env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "ZSH_TEST_MODE": "1",
+                   "NOTMUX": "1", "PATH": f"{bin_dir}:/usr/bin:/bin"}
+            for name in ("ZSH_PROFILE_STARTUP", "DOTFILES_MISE_BIN"):
+                env.pop(name, None)
+
+            startup = subprocess.run(
+                ["zsh", "-fc", f'source "{zshrc}"; print -r -- "loaded=${{JJ_COMP_LOADED:-0}}"'],
+                env=env, capture_output=True, text=True)
+            self.assertEqual(startup.returncode, 0, startup.stderr)
+            self.assertEqual(startup.stderr, "")
+            self.assertEqual(startup.stdout.splitlines()[-1], "loaded=0")
+            self.assertFalse(cache.exists())
+
+            first_run = subprocess.run(
+                ["zsh", "-fc", f'source "{zshrc}"; jj status; print -r -- "loaded=${{JJ_COMP_LOADED:-0}}"'],
+                env=env, capture_output=True, text=True)
+            self.assertEqual(first_run.returncode, 0, first_run.stderr)
+            self.assertEqual(first_run.stderr, "")
+            self.assertEqual(first_run.stdout.splitlines()[-2:], ["JJ_RAN=status", "loaded=1"])
+            self.assertTrue(cache.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

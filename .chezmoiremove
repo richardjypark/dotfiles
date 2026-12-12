@@ -76,3 +76,10 @@ autoresearch.checks.sh
 .local/lib/chezmoi/npm.sh
 .local/lib/chezmoi/npm-lock-install.py
 .local/lib/chezmoi/stable-release-eligibility.py
+.config/shell/jj.sh
+.config/shell/spaceship.sh
+.config/shell/path_cleanup.sh
+.config/shell/zzz_path_cleanup.sh
+.config/shell/tmux-ssh-wrapper.sh
+.cache/chezmoi-npm-publish-time
+.cache/chezmoi-version-check-seven-day-*.txt
