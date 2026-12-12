@@ -135,6 +135,7 @@ logs/*
 # maintenance agents. Never render them.
 .local/share/openrouter-agent
 .local/share/pi-maintenance-agent
+.local/share/pi-cli
 # Pi writes its own keys (for example theme) to settings.json, so
 # run_after_98-pi-local-overrides merges the managed keys instead.
 .pi/agent/settings.json

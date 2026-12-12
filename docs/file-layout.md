@@ -76,8 +76,9 @@ for the complete naming and execution rules.
 | `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl` | Executed during apply; no managed file target | Installs mise and the locked tools, then removes the old tool copies |
 
 Clones can still hold
-generated files of the removed OpenRouter and Pi maintenance agents;
-`.chezmoiignore` keeps them out of `$HOME`.
+generated files of the removed OpenRouter agent, Pi maintenance agent and Pi
+CLI; `.gitignore` keeps them out of jj, and `.chezmoiignore` keeps them out of
+`$HOME`.
 
 ## Repository-Only Paths
 
