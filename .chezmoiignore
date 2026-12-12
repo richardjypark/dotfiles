@@ -39,6 +39,18 @@ scripts/comment-ratchet.py
 **/__pycache__/**
 **/*.pyc
 
+# Ignore local editor, OS, and log files in the source tree.
+*.log
+**/*.log
+*.swp
+**/*.swp
+*.swo
+**/*.swo
+*~
+**/*~
+.DS_Store
+**/.DS_Store
+
 .jj/
 
 # Ralph agent state files (runtime state tracking)

@@ -26,8 +26,6 @@ ZSH_THEME=""
 [[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "zsh-fix loaded"
 
 # Configure oh-my-zsh plugins
-zstyle :omz:plugins:jj ignore-working-copy yes
-
 plugins=(
 	git
 {{- if ne (includeTemplate "resolved-role" .) "server" }}
@@ -146,6 +144,14 @@ if (( $+commands[fzf] )); then
 fi
 
 [[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "starship init"
+
+_dotfiles_load_jj_completion() {
+    unset -f _dotfiles_load_jj_completion jj
+    (( $+commands[jj] )) || return 127
+    _dotfiles_cached_init "$HOME/.cache/jj-completion.zsh" jj util completion zsh
+    command jj "$@"
+}
+(( $+commands[jj] )) && jj() { _dotfiles_load_jj_completion "$@"; }
 
 _dotfiles_load_bun_completion() {
     unset -f _dotfiles_load_bun_completion bun

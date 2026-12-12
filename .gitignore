@@ -3,6 +3,13 @@ __pycache__/
 *.pyc
 .pycache/
 
+# Local editor, OS, and log files
+*.log
+*.swp
+*.swo
+*~
+.DS_Store
+
 scripts/dev/*
 plans/[0-9]*.md
 
