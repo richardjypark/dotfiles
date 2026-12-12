@@ -100,3 +100,4 @@ private_hosts.yml
 # maintenance agents were removed.
 /dot_local/share/openrouter-agent/
 /dot_local/share/pi-maintenance-agent/
+/dot_local/share/pi-cli/
