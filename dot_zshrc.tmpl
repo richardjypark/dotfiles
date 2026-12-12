@@ -111,20 +111,27 @@ fi
 [[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "mise activated"
 
 # _dotfiles_cached_init CACHE_FILE COMMAND [ARG...]: source the cached output
-# of COMMAND. Regenerate the cache when it is missing, empty, or older than
-# the command binary. The cache is replaced only after COMMAND succeeds, so a
-# failed or interrupted run cannot leave an empty or partial file.
+# of COMMAND. Regenerate the cache when it is missing, empty, older than the
+# command binary, or generated for a different binary path or symlink target.
+# Replace the cache only after COMMAND succeeds, so failures keep the old file.
 _dotfiles_cached_init() {
-    local cache="$1" tmp="$1.$$.tmp" bin
+    local cache="$1" tmp="$1.$$.tmp" bin expected header out
     shift
     bin="${commands[$1]:-}"
     [[ -n "$bin" ]] || return 127
-    if [[ ! -s "$cache" ]] || [[ "$bin" -nt "$cache" ]]; then
+    expected="# dotfiles-cached-init: ${bin}|${bin:A}"
+    header=""
+    if [[ -s "$cache" ]]; then
+        IFS= read -r header < "$cache" || true
+    fi
+    if [[ ! -s "$cache" ]] || [[ "$header" != "$expected" ]] || [[ "$bin" -nt "$cache" ]]; then
         mkdir -p "${cache:h}"
-        if "$bin" "${@:2}" >| "$tmp" && [[ -s "$tmp" ]]; then
-            mv -f "$tmp" "$cache"
-        else
-            rm -f "$tmp"
+        if out="$("$bin" "${@:2}")" && [[ -n "$out" ]]; then
+            if printf '%s\n%s\n' "$expected" "$out" >| "$tmp" && [[ -s "$tmp" ]]; then
+                mv -f "$tmp" "$cache"
+            else
+                rm -f "$tmp"
+            fi
         fi
     fi
     [[ -s "$cache" ]] && source "$cache"
