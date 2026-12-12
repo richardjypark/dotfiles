@@ -405,7 +405,7 @@ class PublisherTests(Fixture):
         self.assertIn("permission-pull-requests: write", publish)
         self.assertLess(publish.index("Revalidate with read permissions"), publish.index("Mint a repository-scoped"))
         self.assertIn("default: false", prepare)
-        self.assertNotIn("schedule:", workflow)
+        self.assertIn("AUTO_MERGE: ${{ vars.DOTFILES_MAINTENANCE_AUTOMERGE == 'true' }}", publish)
         policy = (ROOT / ".github/workflows/maintenance-policy.yml").read_text()
         self.assertIn("pull_request_target:", policy)
         self.assertIn("ref: ${{ github.sha }}", policy)

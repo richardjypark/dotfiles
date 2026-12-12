@@ -1,8 +1,11 @@
-# Pilot: manual dispatch defaults to a report. Add a schedule after a real App
-# PR passes all required checks and the retired Linux writers are inactive.
+# Each daily run reports patch candidates. It publishes one routine PR only when
+# DOTFILES_MAINTENANCE_PUBLISH is true. Keep DOTFILES_MAINTENANCE_AUTOMERGE unset
+# until a real App PR passes all required checks.
 name: safe-daily-updates
 
 on:
+  schedule:
+    - cron: '23 8 * * *'
   workflow_dispatch:
     inputs:
       publish:
