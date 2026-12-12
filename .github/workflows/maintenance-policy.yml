@@ -51,15 +51,15 @@ jobs:
         run: |
           git fetch --no-tags origin "$PR_HEAD"
           base="$(git merge-base "$GITHUB_SHA" "$PR_HEAD")"
-          args=(diff --base "$base" --head "$PR_HEAD")
+          args=(--base "$base" --head "$PR_HEAD")
           if [[ "$PR_BRANCH" == maintenance/routine-pins/* || "$PR_ACTOR" == "$APP_LOGIN" ]]; then
             if [ "$PR_REPOSITORY" != "$GITHUB_REPOSITORY" ] || [ "$PR_ACTOR" != "$APP_LOGIN" ]; then
               echo "Reserved maintenance branches must come from the configured App in this repository." >&2
               exit 1
             fi
-            args+=(--routine --online)
+            args+=(--routine)
           fi
-          python3 scripts/check-maintenance-candidate.py "${args[@]}"
+          python3 scripts/check-mise-pins.py "${args[@]}"
           python3 scripts/check-package-lock-changes.py --base "$base" --head "$PR_HEAD" \
             --online --summary "$GITHUB_STEP_SUMMARY"
       - name: Record the final candidate status

@@ -186,6 +186,7 @@ run_host_neutral_suite run_lint_suite "actionlint" actionlint "$REPO_ROOT/tests/
 run_suite "maintenance behavior" bash "$REPO_ROOT/tests/test-cz-maintenance.sh"
 run_suite "chezmoi-bump checksum hand-off" python3 "$REPO_ROOT/tests/test_chezmoi_bump_checksums.py"
 run_suite "safe daily update policy" python3 "$REPO_ROOT/tests/test_safe_daily_updates.py"
+run_suite "mise pin policy" python3 "$REPO_ROOT/tests/test_mise_pins.py"
 run_host_neutral_suite run_suite "maintenance candidate and publisher" python3 "$REPO_ROOT/tests/test_maintenance_publisher.py"
 run_host_neutral_suite run_suite "package lock change policy" python3 "$REPO_ROOT/tests/test_package_lock_changes.py"
 run_host_neutral_suite run_suite "Dependabot auto-merge rules" python3 "$REPO_ROOT/tests/test_dependabot_auto_merge.py"
