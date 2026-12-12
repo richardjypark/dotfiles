@@ -25,6 +25,8 @@ packages/
 ansible/
 scripts/check-public-files.py
 scripts/check-maintenance-candidate.py
+scripts/check-mise-pins.py
+scripts/refresh-mise-pins.py
 scripts/publish-maintenance-candidate.py
 scripts/check-package-lock-changes.py
 scripts/close-outdated-prs.py
