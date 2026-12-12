@@ -120,7 +120,7 @@ Aliases in `~/.config/shell/alias.sh` are convenience shortcuts only.
 Repo-managed `jj fetch` is intentionally quiet (`jj git fetch --quiet`); run raw `jj git fetch` when you want rebase/abandon diagnostics.
 
 Maintenance mode contract:
-- GitHub maintenance is a manual pilot. The default workflow dispatch reports six-tool patch candidates; optional publication uses a scoped App and the protected PR path. See [maintenance automation](docs/maintenance-automation.md) for setup, tests and activation gates.
+- GitHub maintenance runs daily. Each run reports six-tool patch candidates; when `DOTFILES_MAINTENANCE_PUBLISH=true`, publication uses a scoped App and the protected PR path. See [maintenance automation](docs/maintenance-automation.md) for setup, tests and activation gates.
 - No-argument `czl`/`czm` remains full maintenance for compatibility; `--bump-pins` makes that intent explicit.
 - Full pin-bump mode requires a clean current JJ working-copy change before sudo, package upgrades, or source mutation. `--system-only` permits a dirty current change because it does not run `chezmoi-bump`.
 - `--plan` performs no fetch/rebase/config write, package installation, tracked-source mutation, or home-directory apply. It may perform network reads and cache writes while checking remote trunk, package updates, and upstream pin versions.
@@ -500,7 +500,7 @@ The scheduled `pi-maintenance-agent` is retired. It applied, committed, and push
 - On every Linux host with user systemd, `chezmoi apply` stops and disables `pi-maintenance-agent.timer` and `pi-maintenance-agent.service`, even when the old marker and runtime files remain. Apply fails if a unit stays active or enabled, and it warns when user systemd is unavailable.
 - The rendered units are inert: the service runs `/usr/bin/false`, the timer has no calendar event, and neither unit accepts a manual start.
 - The retired source and units still render only on Omarchy hosts with `~/.config/dotfiles/pi-maintenance-agent.enabled`. Apply leaves the machine-local marker and `pi-maintenance-agent.env` in place; remove them manually when the host no longer needs them.
-- Routine dependency proposals move to `.github/workflows/safe-daily-updates.yml`. It runs only on manual dispatch from the default branch and only reports: `chezmoi-bump --automatic --all --check`. A schedule and a pull-request publisher come later, after every opted-in host is verified and the `master` rules require checks.
+- Routine dependency proposals moved to `.github/workflows/safe-daily-updates.yml`. It runs daily and on manual dispatch from the default branch, reports six-tool patch candidates with `chezmoi-bump --automatic --all --patch-only --check`, and publishes one pull request through a scoped App only when publication is opted in.
 
 Managed npm installs for the Pi CLI use the committed lockfile, `npm ci`, and `--ignore-scripts`. Lockfile or state drift forces a fresh `npm ci` even when the pinned `pi` version is unchanged. `pi-autoresearch` comes from a pinned git commit. Manual runs delay the public npm registry path with `CHEZMOI_NPM_MIN_VERSION_AGE_DAYS=3` and check every versioned package in each committed lockfile; automatic mode fixes the delay at seven days and requires the public registry. `chezmoi-bump pi` regenerates both committed Pi lockfiles against the newest npm version that satisfies the delay.
 

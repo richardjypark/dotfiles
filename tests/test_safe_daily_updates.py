@@ -372,10 +372,12 @@ refreshPeriod = "168h"
             self.assertEqual(isolated.returncode, 0, isolated.stderr)
             self.assertIn("| fzf | 0.74.5 | v0.74.6 | eligible |", isolated.stdout)
 
-    def test_workflow_defaults_to_manual_report(self):
+    def test_workflow_reports_daily_unless_publication_is_opted_in(self):
         workflow = (ROOT / ".github/workflows/safe-daily-updates.yml").read_text()
         self.assertIn("workflow_dispatch:", workflow)
-        self.assertNotIn("schedule:", workflow)
+        self.assertRegex(workflow, r"(?m)^on:\n  schedule:\n    - cron: '23 8 \* \* \*'\n  workflow_dispatch:$")
+        self.assertEqual(workflow.count("cron:"), 1)
+        self.assertIn("PUBLISH_REQUESTED: ${{ inputs.publish || vars.DOTFILES_MAINTENANCE_PUBLISH == 'true' }}", workflow)
         self.assertNotRegex(workflow, r"(?m)^\s+contents:\s+write$")
         self.assertNotRegex(workflow, r"(?m)^\s+pull-requests:\s+write$")
         self.assertNotIn("sudo", workflow)

@@ -25,10 +25,12 @@ publication schedule or replace the pin proposal and PR checks below.
 
 ## Current delivery
 
-The workflow `safe-daily-updates` has a manual pilot. Its default dispatch
-reports updates. The optional `publish=true` dispatch creates or refreshes one
-pull request. It does not apply home files. The daily schedule is not enabled.
-Automatic merge remains off unless its repository variable is explicitly set.
+The workflow `safe-daily-updates` runs every day at 08:23 UTC and on manual
+dispatch. Each run reports updates. When `DOTFILES_MAINTENANCE_PUBLISH=true`, a
+run with an eligible update creates or refreshes one pull request. A
+`publish=true` dispatch does the same at once. The workflow does not apply home
+files. Automatic merge remains off unless its repository variable is explicitly
+set.
 
 The first group contains patch updates for Neovim, jj, uv, Starship, Bun and
 chezmoi. Each release must be stable and at least seven full days old. All four
@@ -199,12 +201,13 @@ summary. They do not fail the check.
    source files and logs.
 4. Set repository variables `DOTFILES_MAINTENANCE_APP_CLIENT_ID` and
    `DOTFILES_MAINTENANCE_APP_SLUG`. The slug excludes the `[bot]` suffix.
-   Leave `DOTFILES_MAINTENANCE_PUBLISH` and `DOTFILES_MAINTENANCE_AUTOMERGE`
-   unset during the manual pilot.
+   Leave `DOTFILES_MAINTENANCE_AUTOMERGE` unset until the first App PR passes
+   step 7.
 5. Enable Dependabot alerts and security update proposals. Verify that the old
    `pi-maintenance-agent.timer` and `.service` are inactive on each Linux host.
-6. Run a report on the default branch. When an eligible patch exists, dispatch
-   the same workflow with `publish=true`. No eligible change produces no PR.
+6. Run a report on the default branch, then set
+   `DOTFILES_MAINTENANCE_PUBLISH=true`. The first daily run with an eligible
+   patch publishes the pilot PR. No eligible change produces no PR.
 7. Confirm that the real App PR starts ordinary checks without a workflow
    approval, gets a successful `dependency-policy` status on its current head,
    and passes Linux, macOS and gitleaks. Review and merge the pilot manually.
@@ -220,7 +223,7 @@ App installation tokens are restricted to this repository and expire after one
 hour. The token action revokes them at job completion. The private key remains
 long-lived and needs periodic replacement.
 
-## Activate routine updates after the pilot
+## Activate automatic merge after the pilot
 
 The default branch ruleset requires these exact successful contexts from
 GitHub Actions (since 2026-11-20): `gitleaks`, `validation (ubuntu-24.04)`,
@@ -229,17 +232,9 @@ requirements active. The publisher checks those effective rules before it
 requests automatic merge. macOS currently runs the core suites; the full
 managed npm suites are required on Linux.
 
-Add this trigger under `on` in `safe-daily-updates.yml` only after the pilot and
-Linux writer checks pass:
-
-```yaml
-schedule:
-  - cron: '23 8 * * *'
-```
-
-Then set `DOTFILES_MAINTENANCE_PUBLISH=true`. Set
-`DOTFILES_MAINTENANCE_AUTOMERGE=true` only after the four required checks are
-active. The writer uses one concurrency group and at most one open routine PR.
+The daily schedule is active. Set `DOTFILES_MAINTENANCE_AUTOMERGE=true` only
+after the first App PR passes step 7, the four required checks are active, and
+the Linux writer checks pass. The writer uses one concurrency group and at most one open routine PR.
 Its merge request includes the expected head commit and uses the normal rules.
 
 Review failed runs and the last successful check time. GitHub schedules can be
