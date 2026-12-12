@@ -95,8 +95,6 @@ These paths remain in the source repository and do not render into `$HOME`:
 | `scripts/check-package-lock-changes.py` | Repo-only npm lockfile policy check for pull requests |
 | `tests/` | Repo-only test rule |
 | `examples/`, `packages/`, and `ansible/` | Repo-only examples and package/Ansible rules |
-| `evals/` and `scripts/eval-skill-routing.py` | Skill-evaluation rules |
-| `docs/skill-routing-eval.md` | Skill-evaluation rule |
 | Dated `plans/*.md` | `plans/[0-9]*.md` rule |
 | `.claude/settings.local.json` | Client-local repository configuration |
 | `.claude/hooks/` | Claude Code hooks registered in `.claude/settings.local.json` |

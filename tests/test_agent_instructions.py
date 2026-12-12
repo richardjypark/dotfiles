@@ -200,5 +200,24 @@ class ClientNeutralSkillTextTest(unittest.TestCase):
         self.assertEqual(hits, [], "Use client-neutral wording, such as: load the `jj` skill.")
 
 
+class SkillCatalogTest(unittest.TestCase):
+    """Clients skip a skill whose frontmatter they cannot read, so a broken one fails quietly."""
+
+    def test_each_skill_names_its_folder_and_has_a_one_line_description(self) -> None:
+        paths = sorted((REPO_ROOT / "private_dot_agents/private_skills").glob("*/SKILL.md"))
+        self.assertTrue(paths)
+        for path in paths:
+            with self.subTest(skill=path.parent.name):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(lines[0], "---")
+                self.assertIn("---", lines[1:], "unclosed frontmatter")
+                fields = dict(line.split(": ", 1) for line in lines[1:lines.index("---", 1)]
+                              if ": " in line and line[:1].strip())
+                self.assertEqual(fields.get("name"), path.parent.name)
+                description = fields.get("description", "").strip().strip('"')
+                self.assertTrue(description, "empty description")
+                self.assertNotIn(description, {">", "|", ">-", "|-"}, "multiline description")
+
+
 if __name__ == "__main__":
     unittest.main()

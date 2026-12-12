@@ -11,8 +11,9 @@ default-command = "log"
 color = "auto"
 # Use pager for long output
 pager = "less -FRX"
-# Editor for commit messages
-editor = "sh -lc 'exec \"${EDITOR:-vi}\" \"$@\"' --"
+# Editor for commit messages. Without a terminal (an agent shell), fail at once
+# with a hint instead of waiting for an editor that nobody can see.
+editor = "sh -lc '[ -t 0 ] && [ -t 1 ] || { echo \"jj: no terminal for the editor; pass -m, or --use-destination-message to jj squash\" >&2; exit 1; }; exec \"${EDITOR:-vi}\" \"$@\"' --"
 
 [git]
 # Push only the bookmarks named on the command line, not every bookmark.

@@ -6,7 +6,7 @@ Comments in our shell, Python, and TypeScript drifted from the code, repeated it
 
 ## Scope
 
-Counted: repo-authored shell, Python, and TypeScript (see `INCLUDE` and `EXCLUDE` in the script). Not counted: config files (zsh, tmux, Neovim, Hyprland), `*.example` templates, pinned third-party code (`private_dot_agents/private_skills/`, the Pi `subagent` extension), and Python docstrings.
+Counted: repo-authored shell, Python, and TypeScript (see `INCLUDE` and `EXCLUDE` in the script). Not counted: config files (zsh, tmux, Neovim, Hyprland), `*.example` templates, pinned third-party code (`private_dot_agents/private_skills/`), and Python docstrings.
 
 Exempt because they are not comments: shebangs; tool pragmas (`# shellcheck`, `# noqa`, `// @ts-`); comment lines with `{{ }}` in chezmoi templates, which are hash triggers that make `run_onchange_` scripts rerun; and heredoc bodies, which are file content that a script writes.
 

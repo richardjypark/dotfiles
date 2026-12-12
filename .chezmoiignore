@@ -18,15 +18,11 @@ CLAUDE.md
 .githooks/
 .gitleaksignore
 
-# Repo-only skill eval harness and tests; do not render them into $HOME.
-docs/skill-routing-eval.md
-evals/
+# Repo-only tests and tools; do not render them into $HOME.
 tests/
 examples/
 packages/
 ansible/
-scripts/eval-skill-routing.py
-scripts/eval-context-ab.py
 scripts/check-public-files.py
 scripts/check-maintenance-candidate.py
 scripts/publish-maintenance-candidate.py

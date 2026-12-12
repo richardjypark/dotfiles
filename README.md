@@ -111,8 +111,6 @@ available if `chezmoi-health-check` reports policy drift.
 | `dotfiles-secret-scan` | Managed helper in `~/.local/bin/dotfiles-secret-scan`: runs redacted gitleaks scans over full Git history, the current worktree, or staged Git changes. It installs the pinned gitleaks version into the user cache when needed and Go is available. | Check for leaked secrets, personal access tokens, private keys, and credential-like values before publishing dotfiles changes. |
 | `dotfiles-push --bookmark NAME [--remote NAME] [--dry-run]` | Checks private source paths, outgoing commit emails, and secrets before pushing one exact JJ bookmark. | Publish this repository. See [secrets management](docs/secrets-management.md) to activate Git hooks and the repository's guarded `jj push` alias on each machine. |
 | `chezmoi-rerun-script <source-script-path>` | Managed helper in `~/.local/bin/chezmoi-rerun-script`: clears chezmoi's remembered `run_onchange_*` state for the given source script so the next `chezmoi apply` reruns it. | Recover from manual deletions or force a one-off rerun of a bootstrap/setup script after local drift. |
-| `pi-agent-run [--model MODEL] <agent-markdown-file> [task...]` | Managed helper in `~/.local/bin/pi-agent-run`: runs a Pi markdown agent file non-interactively with its declared model and tools, or an override from `--model`/`PI_AGENT_RUN_MODEL`; use `--model default` for Pi's configured default model. | Reuse a Pi agent from another shell-driven CLI or script. |
-| `jj-fast-agent [--model MODEL] [task...]` | Managed wrapper in `~/.local/bin/jj-fast-agent`: runs the shared `jj` Pi agent, defaulting to `anthropic/claude-haiku-5-5:minimal` but overridable with `--model`, `JJ_FAST_AGENT_MODEL`, `PI_JJ_AGENT_MODEL`, or `JJ_AGENT_MODEL`; use `--model default` to use Pi's configured default model. | Fast jj/git-only delegation from tools that can run shell commands but do not support Pi subagents directly. |
 | `jj-sync-trunk` / `jj trunk-sync` | Managed helper in `~/.local/bin/jj-sync-trunk`: detects the current repo's remote default branch and sets a repo-local `trunk()` override when jj's built-in/common trunk resolution is missing or not durable. | Fix or verify per-repo jj trunk behavior without hardcoding `dev`, `main`, or `master` globally. |
 
 `cz*` commands are installed in `~/.local/bin` and do not rely on shell aliases.
@@ -539,5 +537,4 @@ See `docs/architecture-and-performance.md` for implementation details.
 - `docs/bootstrap-and-flags.md`
 - `docs/architecture-and-performance.md`
 - `docs/tooling-and-skills.md`
-- `docs/skill-routing-eval.md` — repo-only guide to the skill-selection smoke eval; excluded from chezmoi rendering.
 - `docs/secrets-management.md`
