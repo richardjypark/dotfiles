@@ -47,6 +47,9 @@ if ! command -v mise >/dev/null 2>&1; then
 fi
 
 cd "$HOME"
+if ! missing="$(mise ls --missing --no-header 2>/dev/null)" || [ -n "$missing" ]; then
+    require_trust_for_remote_download "the tool releases in ~/.config/mise/mise.lock" || exit 1
+fi
 vecho "Installing the locked mise tools ($MISE_CONFIG_HASH)..."
 run_quiet mise install
 mise reshim
@@ -57,7 +60,10 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 
-run_quiet mise exec -- uv python install "$PYTHON_VERSION"
+if ! mise exec -- uv python find --managed-python "$PYTHON_VERSION" >/dev/null 2>&1; then
+    require_trust_for_remote_download "Python $PYTHON_VERSION through uv" || exit 1
+    run_quiet mise exec -- uv python install "$PYTHON_VERSION"
+fi
 
 if mise which pi >/dev/null 2>&1; then
     pi_sources="$(mise exec -- pi list 2>/dev/null | awk -v repo="$PI_AUTORESEARCH_REPO" '/^  [^ ]/ && index($0, repo) { sub(/^  /, ""); print }')"
@@ -67,6 +73,7 @@ if mise which pi >/dev/null 2>&1; then
         fi
     done <<< "$pi_sources"
     if ! grep -Fqx "$PI_AUTORESEARCH_SOURCE" <<< "$pi_sources"; then
+        require_trust_for_remote_installer "$PI_AUTORESEARCH_SOURCE" || exit 1
         run_quiet mise exec -- pi install "$PI_AUTORESEARCH_SOURCE"
     fi
 fi

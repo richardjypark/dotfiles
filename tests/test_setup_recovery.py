@@ -531,10 +531,19 @@ esac
 
     def test_missing_tools_fail_before_removing_old_copies(self):
         executable(self.bin / "jj", "#!/bin/sh\n")
-        self.env["TEST_MISSING"] = "jj  0.48.0  ~/.config/mise/conf.d/dotfiles.toml"
+        self.env.update(TEST_MISSING="jj  0.48.0  ~/.config/mise/conf.d/dotfiles.toml", TRUST_ON_FIRST_USE_INSTALLERS="1")
         result = self.run_bash(self.mise_setup)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("did not install every configured tool", result.stdout + result.stderr)
+        self.assertTrue((self.bin / "jj").exists())
+
+    def test_downloads_need_installer_trust(self):
+        executable(self.bin / "jj", "#!/bin/sh\n")
+        self.env["TEST_MISSING"] = "jj  0.48.0  ~/.config/mise/conf.d/dotfiles.toml"
+        result = self.run_bash(self.mise_setup)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("without explicit trust", result.stdout + result.stderr)
+        self.assertNotIn("did not install", result.stdout + result.stderr)
         self.assertTrue((self.bin / "jj").exists())
 
     def test_nothing_to_prune_or_unknown_list_skips_prune(self):
