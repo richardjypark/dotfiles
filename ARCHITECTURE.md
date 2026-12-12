@@ -1,14 +1,6 @@
 # Architecture
 
-This repo is the source of truth for a chezmoi-managed home directory. The design goal is predictable `chezmoi apply`: source-driven, repeatable, role-aware, and secure by default.
-
-## Core Invariants
-
-- Edit source files in this repo, not rendered files in `~/`.
-- Keep `chezmoi apply` idempotent; repeated runs should converge quickly.
-- Preserve secure defaults in bootstrap and hardening flows unless the user explicitly asks otherwise.
-- Keep secrets and machine-specific private values out of tracked files.
-- Prefer changing shared data and templates before hardcoding behavior in multiple scripts.
+This repo is the source of truth for a chezmoi-managed home directory. The design goal is predictable `chezmoi apply`: source-driven, repeatable, role-aware, and secure by default. `AGENTS.md` has the rules; this file maps the subsystems.
 
 ## System Model
 
@@ -49,9 +41,9 @@ exclusions, and canonical ownership rules.
 
 ### Agent Operating System
 
-- Key files: `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md`, `plans/README.md`, `.claude/settings.local.json`, `.claude/hooks/`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`
-- Responsibility: tell agents how to inspect, plan, edit, validate, and hand off work in this repo
-- Constraints: keep root instructions short, push detail into deeper docs/skills, keep `private_dot_agents/private_skills/` as the canonical skill source tree, and treat `private_dot_codex/` / `private_dot_claude/` as client-routing or client-config surfaces unless a tool-specific difference is intentional
+- Key files: `AGENTS.md`, `CLAUDE.md`, `plans/README.md`, `.claude/settings.local.json`, `.claude/hooks/`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `dot_pi/`, `dot_gemini/`
+- Responsibility: tell agents how to plan, edit, validate, and publish in this repo
+- Constraints: `private_dot_agents/private_skills/` is the one skill source tree; the client folders hold client config only (`docs/tooling-and-skills.md`)
 
 ## Dependency Direction
 
@@ -70,14 +62,10 @@ exclusions, and canonical ownership rules.
 | `.chezmoiscripts/*` behavior | adjacent scripts, helper library, `chezmoi-script-maintainer` | `bash -n` or `chezmoi execute-template ... | bash -n`, then `chezmoi diff` |
 | Version pins or externals | pin files, relevant setup scripts, `dotfiles-version-refresh` | template render checks, then `chezmoi apply --dry-run --refresh-externals` |
 | Shell or tmux behavior | `dot_zshrc.tmpl`, `dot_tmux.conf`, relevant `private_dot_config/*` files | `chezmoi diff`; after an approved apply, `zsh -n ~/.zshrc` or `tmux source-file ~/.tmux.conf` |
-| Agent docs, skills, or Codex/Claude config | `AGENTS.md`, `CLAUDE.md`, `docs/tooling-and-skills.md`, `.claude/settings.local.json`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/` | link and reference review, `tests/test_agent_instructions.py`, the skill-routing dry run, then `chezmoi diff` |
+| Agent docs, skills, or Codex/Claude config | `AGENTS.md`, `CLAUDE.md`, `docs/tooling-and-skills.md`, `.claude/settings.local.json`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/` | link and reference review, `tests/test_agent_instructions.py`, then `chezmoi diff` |
 | Test or CI behavior | `tests/`, `.github/workflows/`, relevant production callers | focused test while editing, then `./tests/all`; CI requires managed npm suites |
 
-Use focused tests during the edit loop. Run `./tests/all` before completing a task. Its default local mode does not install packages, and it reports managed npm suites as skipped when dependencies are absent. Some suites query the npm registry, and a cold chezmoi cache downloads the externals, so a run without network access fails those suites. CI sets `REQUIRE_MANAGED_NPM_TESTS=1`, so a skipped managed npm suite fails the job. Run `chezmoi apply` only at an approved verification gate.
-
-## Planning
-
-`AGENTS.md` says when to plan, and `plans/README.md` owns the planning workflow.
+`./tests/all` does not install packages in its default local mode, and it reports managed npm suites as skipped when dependencies are absent. Some suites query the npm registry, and a cold chezmoi cache downloads the externals, so a run without network access fails those suites. CI sets `REQUIRE_MANAGED_NPM_TESTS=1`, so a skipped managed npm suite fails the job.
 
 ## Deep Dives
 

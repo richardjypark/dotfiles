@@ -84,8 +84,7 @@ esac
                    "private_dot_ssh/private_id_ed25519", "private_dot_aws/private_credentials",
                    "private_dot_codex/private_auth.json", "private_dot_config/gh/private_hosts.yml",
                    "private_dot_npmrc", "private_dot_git-credentials", "private_dot_zsh_history"]
-        allowed = [".claude/settings.local.json", "autoresearch.checks.sh",
-                   "scripts/bootstrap-private-env.example", "private_dot_codex/private_config.toml.tmpl",
+        allowed = [".claude/settings.local.json", "scripts/bootstrap-private-env.example", "private_dot_codex/private_config.toml.tmpl",
                    "encrypted_private_secrets.toml.age", "private_dot_config/shell/history.sh"]
         for name in blocked + allowed:
             result = self.run_command("git", "check-ignore", "--no-index", "-q", "--", name)

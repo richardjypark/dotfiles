@@ -41,7 +41,7 @@ class CommentDetection(unittest.TestCase):
 
     def test_typescript_line_block_and_trailing_comments_count(self):
         text = "// a\n/**\n * b\n */\nconst u = 'http://x';\nf(); // c\n// @ts-expect-error\n"
-        self.assertEqual(counted("dot_pi/agent/extensions/a.ts", text), [1, 2, 3, 4, 6])
+        self.assertEqual(counted("scripts/a.ts", text), [1, 2, 3, 4, 6])
 
     def test_language_comes_from_the_shebang_when_there_is_no_extension(self):
         self.assertEqual(ratchet.language("dot_local/bin/executable_x", "#!/usr/bin/env python3\n"), "py")
@@ -51,7 +51,6 @@ class CommentDetection(unittest.TestCase):
     def test_scope_skips_examples_and_third_party_code(self):
         self.assertTrue(ratchet.in_scope("dot_local/bin/executable_czm"))
         self.assertFalse(ratchet.in_scope("scripts/bootstrap-private-env.example"))
-        self.assertFalse(ratchet.in_scope("dot_pi/agent/extensions/subagent/index.ts"))
         self.assertFalse(ratchet.in_scope("private_dot_agents/private_skills/jj/SKILL.md"))
         self.assertFalse(ratchet.in_scope("dot_tmux.conf"))
 

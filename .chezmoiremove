@@ -58,6 +58,12 @@
 .agents/skills/why
 .agents/skills/anatomy
 .local/share/modern-web-guidance
+.local/bin/jj-fast-agent
+.local/bin/pi-agent-run
+.pi/agent/agents/jj.md
+.pi/agent/extensions/jj-fast-command.ts
+.pi/agent/extensions/subagent
+autoresearch.checks.sh
 .agents/skills/jj/agents
 .agents/skills/chezmoi-script-maintainer/agents
 .agents/skills/chezmoi-bootstrap-operator/agents

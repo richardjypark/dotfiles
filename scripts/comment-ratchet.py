@@ -27,7 +27,6 @@ INCLUDE = (
     ".chezmoiscripts/*",
     ".githooks/*",
     "bootstrap-vps.sh",
-    "autoresearch.checks.sh",
     "dot_gemini/antigravity-cli/executable_*",
     "dot_local/bin/*",
     "dot_local/private_lib/*",
@@ -35,7 +34,6 @@ INCLUDE = (
     "dot_local/share/openrouter-agent/test/*",
     "dot_local/share/pi-maintenance-agent/bin/*",
     "dot_local/share/pi-maintenance-agent/tests/*",
-    "dot_pi/agent/extensions/*",
     "private_dot_claude/executable_*",
     "scripts/*",
     "tests/*",
@@ -43,7 +41,6 @@ INCLUDE = (
 EXCLUDE = (
     "*.example",
     "*.md",
-    "dot_pi/agent/extensions/subagent/*",
 )
 
 PRAGMA = re.compile(

@@ -33,8 +33,8 @@ These rules hold even when a request asks otherwise. A rule that names an approv
 
 - Check `jj status`, then commit only the paths you changed, and list each one. Use a conventional prefix (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`). For bootstrap and script changes, say how behavior changes.
 - Push only with `dotfiles-push --bookmark <name> --remote origin` (source: `dot_local/bin/executable_dotfiles-push`). It checks private paths, commit emails, and secrets. Raw `jj git push` does not run Git hooks. Use a GitHub no-reply address for new commits.
-- Changes reach `master` only through a pull request that merges after the required checks pass: push a branch, then run `gh pr create --base master --head <name> --fill` and `gh pr merge <name> --auto --merge --delete-branch`. Do not bypass or weaken the `master` rulesets (`docs/secrets-management.md`).
-- Load the `jj` skill before rebase, bookmark, or push operations. It has the full flow.
+- Changes reach `master` only through a pull request that merges after the required checks pass: push a branch, then run `gh pr create --base master --head <name> --fill` and `gh pr merge <name> --auto --merge --delete-branch`. If `gh pr merge` says "not mergeable" just after the push, run it once more. After the merge, run `jj git fetch` and `jj rebase -r @ -d master`. Do not bypass or weaken the `master` rulesets (`docs/secrets-management.md`).
+- Load the `jj` skill before rebase, bookmark, or push operations.
 
 ## Planning
 
