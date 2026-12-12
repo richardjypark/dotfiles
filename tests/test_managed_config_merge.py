@@ -168,6 +168,14 @@ trusted_hash = "sha256:abc"
         self.assertEqual(config["sandbox_mode"], "workspace-write")
         self.assertEqual(status, "")
 
+    def test_codex_drops_the_deprecated_multi_agent_flag(self):
+        live = '[features]\nmulti_agent = true\nhooks = true\n'
+        config, status = self.apply_to("private_dot_codex/modify_private_config.toml",
+                                       ".codex/config.toml", live)
+        self.assertNotIn("multi_agent", config["features"])
+        self.assertIs(config["features"]["hooks"], True)
+        self.assertEqual(status, "")
+
     def test_mise_removes_auto_trust_settings(self):
         live = """[settings]
 trusted_config_paths = ["/"]
@@ -192,9 +200,9 @@ claude = "latest"
         ):
             with self.subTest(target=target_name):
                 template = (ROOT / source_name).read_text()
-                marker = "{{- $retired := list -}}"
+                marker = "{{- $retired := list"
                 self.assertEqual(template.count(marker), 1)
-                template = template.replace(marker, '{{- $retired := list "%s" -}}' % ".".join(path))
+                template = template.replace(marker, '%s "%s"' % (marker, ".".join(path)))
                 config, status = self.apply_to(source_name, target_name, live, template)
                 self.assertNotIn(path[1], config[path[0]])
                 self.assertEqual(status, "")
