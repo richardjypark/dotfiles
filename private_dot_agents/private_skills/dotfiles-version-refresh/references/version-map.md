@@ -7,11 +7,11 @@ Use this map to propagate version bumps safely.
 `private_dot_config/mise/conf.d/dotfiles.toml` (every host) and `conf.d/workstation.toml` (workstations) pin exact versions. `private_dot_config/mise/mise.lock` holds a sha256 checksum for each tool on nine platforms. The daily workflow runs `scripts/refresh-mise-pins.py` and updates both. After a manual version edit, run these commands from the source root with the sandbox off (mise needs TLS):
 
 ```bash
-env $(env | awk -F= '/^MISE_/{print "-u " $1}') MISE_CONFIG_DIR="$PWD/private_dot_config/mise" MISE_LOCKFILE_AUTO_PRUNE=true mise lock --global
+env $(env | awk -F= '/^MISE_/{print "-u " $1}') MISE_CONFIG_DIR="$PWD/private_dot_config/mise" MISE_LOCKFILE_AUTO_PRUNE=true mise lock --global <tool>...
 python3 scripts/check-mise-pins.py --source . --base master
 ```
 
-Do not pass `--platform` to `mise lock`: `mise install` adds the missing default platforms, and the managed lock then drifts.
+Name only the tools you changed, so the other entries stay byte-identical. Do not pass `--platform` to `mise lock`: `mise install` adds the missing default platforms, and the managed lock then drifts.
 
 ## Pins That Need Manual Edits
 

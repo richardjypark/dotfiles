@@ -37,8 +37,9 @@ Each run copies `private_dot_config/mise/conf.d/dotfiles.toml`,
 `mise latest <tool>@<major>`, which applies the config's
 `minimum_release_age = "7d"`, so every release is at least seven days old. It
 writes each newer version in the same major version, then runs
-`mise lock --global`, which records a sha256 checksum for each tool on nine
-platforms. A new major version needs a manual change. The pins outside mise
+`mise lock --global` for those tools only, which records a sha256 checksum for
+each of them on nine platforms. With no newer release, it changes nothing. A new
+major version needs a manual change. The pins outside mise
 (chezmoi, Tailscale, Go, the zsh plugins, Hermes Agent and the Antigravity CLI)
 are manual changes too.
 
