@@ -79,7 +79,7 @@ pnpm, yarn, Bun, Codex, Claude Code, and Pi (`conf.d/workstation.toml`).
 nine platforms, and mise refuses a download that does not match. Omarchy keeps
 its own Starship. Put a personal global tool in a project `mise.toml`: a tool
 added with `mise use -g` changes the managed lock, and chezmoi then reports
-drift.
+drift. Do not `chezmoi re-add` that lock: this repo is public.
 
 Projects choose their own Node and Elixir/Erlang versions with mise; uv owns
 Python. See [developer platforms](docs/developer-platforms.md) for the
