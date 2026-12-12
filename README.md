@@ -72,7 +72,7 @@ Nonempty `CHEZMOI_ROLE` and `CHEZMOI_PROFILE` values override them for one run;
 `standard` explicitly keeps the regular shell targets on a host with Omarchy.
 
 mise is the one installer for the cross-platform command-line tools. Every
-host gets jj, Neovim, Starship, uv, and fzf
+host gets jj, Neovim, ripgrep, Starship, uv, and fzf
 (`private_dot_config/mise/conf.d/dotfiles.toml`). Workstations also get Node,
 pnpm, yarn, Bun, Codex, Claude Code, and Pi (`conf.d/workstation.toml`).
 `private_dot_config/mise/mise.lock` holds a sha256 checksum for each tool on
