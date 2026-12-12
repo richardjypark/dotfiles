@@ -8,8 +8,7 @@ request is eligible only when all of these hold:
 - Dependabot opened it from this repository against the default branch, and
   every commit is a verified Dependabot commit or a GitHub "Update branch"
   merge of the default branch;
-- it changes only the OpenRouter agent npm manifest and lockfile, the Go CI
-  tool module files, or existing workflow files;
+- it changes only the Go CI tool module files or existing workflow files;
 - in a workflow file, only the commit SHA and version comment of a pinned
   GitHub-owned action (actions/* or github/*) change;
 - each changed direct dependency or action is a patch or minor update (for
@@ -20,7 +19,6 @@ request is eligible only when all of these hold:
 
 import argparse
 import importlib.util
-import json
 from pathlib import Path
 import re
 import subprocess
@@ -34,47 +32,24 @@ require = candidate.require
 
 BOT = "dependabot[bot]"
 COMMITTER = "web-flow"
-NPM_MANIFEST = "dot_local/share/openrouter-agent/package.json"
 GO_MANIFEST = ".github/tools/go.mod"
-LOCKFILES = {"dot_local/share/openrouter-agent/package-lock.json", ".github/tools/go.sum"}
-ALLOWED = {NPM_MANIFEST, GO_MANIFEST} | LOCKFILES
+ALLOWED = {GO_MANIFEST, ".github/tools/go.sum"}
 WORKFLOW = re.compile(r"\.github/workflows/[A-Za-z0-9._-]+\.ya?ml")
 TRUSTED_OWNERS = {"actions", "github"}
 USES = re.compile(r"(\s*(?:-\s+)?uses:\s+)([A-Za-z0-9-]+)/([A-Za-z0-9._/-]+)@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)")
-NPM_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides")
 VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)([-+][0-9A-Za-z.+-]*)?")
-OPERATOR = re.compile(r"[\^~=]?")
 GO_REQUIRE = re.compile(r"(\S+)\s+(v\S+)(\s*//\s*indirect)?")
 
 
 def check_version(name, old, new):
     """Allow only an increase that keeps the major (and the minor for 0.x) version."""
-    old_op, new_op = OPERATOR.match(old).group(), OPERATOR.match(new).group()
-    require(old_op == new_op, f"{name}: the range operator changed ({old} -> {new})")
-    old_match, new_match = VERSION.fullmatch(old[len(old_op):]), VERSION.fullmatch(new[len(new_op):])
+    old_match, new_match = VERSION.fullmatch(old), VERSION.fullmatch(new)
     require(old_match and new_match, f"{name}: {old} -> {new} is not a plain version change")
     before = tuple(int(part) for part in old_match.groups()[:3])
     after = tuple(int(part) for part in new_match.groups()[:3])
     require(before[0] == after[0], f"{name}: major update {old} -> {new}")
     require(before[0] != 0 or before[1] == after[1], f"{name}: 0.x minor update {old} -> {new}")
     require(after > before, f"{name}: {old} -> {new} is a downgrade or a pre-release change")
-
-
-def npm_changes(old_text, new_text):
-    old, new = json.loads(old_text), json.loads(new_text)
-    require(isinstance(old, dict) and isinstance(new, dict), "package.json is not an object")
-    rest = lambda data: {key: value for key, value in data.items() if key not in NPM_SECTIONS}
-    require(rest(old) == rest(new), "package.json changes outside the dependency versions")
-    changes = []
-    for section in NPM_SECTIONS:
-        before, after = old.get(section, {}), new.get(section, {})
-        require(isinstance(before, dict) and isinstance(after, dict), f"package.json {section} is not an object")
-        require(before.keys() == after.keys(), f"package.json {section}: a dependency was added or removed")
-        for name, value in before.items():
-            if value != after[name]:
-                require(isinstance(value, str) and isinstance(after[name], str), f"{name}: nested override change")
-                changes.append((name, value, after[name]))
-    return changes
 
 
 def go_requires(text):
@@ -185,7 +160,7 @@ def changed_files(source, base, head):
     outside = files - ALLOWED - workflows
     require(not outside, "files outside the auto-merge scope: " + ", ".join(sorted(outside)))
     require(not workflows or workflows == files, "workflow and package updates in one pull request need review")
-    require(workflows or files & {NPM_MANIFEST, GO_MANIFEST}, "no direct dependency changed; lockfile-only updates need review")
+    require(workflows or GO_MANIFEST in files, "no direct dependency changed; lockfile-only updates need review")
     return files
 
 
@@ -196,11 +171,10 @@ def evaluate(source, repository, branch, pr, commits, base, head):
     merge_base = candidate.git(source, "merge-base", base, head).decode().strip()
     files = changed_files(source, merge_base, head)
     changes = []
-    for path, parse in ((NPM_MANIFEST, npm_changes), (GO_MANIFEST, go_changes)):
-        if path in files:
-            old = candidate.git(source, "show", f"{merge_base}:{path}").decode()
-            new = candidate.git(source, "show", f"{head}:{path}").decode()
-            changes += parse(old, new)
+    if GO_MANIFEST in files:
+        old = candidate.git(source, "show", f"{merge_base}:{GO_MANIFEST}").decode()
+        new = candidate.git(source, "show", f"{head}:{GO_MANIFEST}").decode()
+        changes += go_changes(old, new)
     for path in sorted(files):
         if WORKFLOW.fullmatch(path):
             old = candidate.git(source, "show", f"{merge_base}:{path}").decode()

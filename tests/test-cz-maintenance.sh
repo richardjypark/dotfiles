@@ -73,17 +73,6 @@ assert_output_line() {
     fail "$msg (output: ${output//$'\n'/ | })"
 }
 
-assert_file_not_contains() {
-    local file="$1"
-    local expected="$2"
-    local msg="$3"
-    if [ -f "$file" ] && ! grep -Fq "$expected" "$file"; then
-        pass "$msg"
-        return 0
-    fi
-    fail "$msg"
-}
-
 toml_section_value() {
     local file="$1"
     local section="$2"
@@ -274,7 +263,6 @@ render_fixture() {
     local chezmoi_dir="${root}/.local/share/chezmoi"
 
     mkdir -p "$chezmoi_dir/dot_local/share/pi-cli" \
-        "$chezmoi_dir/dot_local/share/pi-maintenance-agent" \
         "$chezmoi_dir/dot_pi/agent" \
         "$chezmoi_dir/dot_local/private_lib"
 
@@ -351,15 +339,6 @@ EOF
 }
 EOF
 
-    cat >"${chezmoi_dir}/dot_local/share/pi-maintenance-agent/package.json" <<'EOF'
-{
-  "name": "pi-maintenance-agent",
-  "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.0.0"
-  }
-}
-EOF
-
     cat >"${chezmoi_dir}/dot_local/share/pi-cli/package-lock.json" <<'EOF'
 {
   "packages": {
@@ -368,9 +347,6 @@ EOF
   }
 }
 EOF
-
-    cp "${chezmoi_dir}/dot_local/share/pi-cli/package-lock.json" \
-        "${chezmoi_dir}/dot_local/share/pi-maintenance-agent/package-lock.json"
 
     cat >"${chezmoi_dir}/dot_pi/agent/settings.json" <<'EOF'
 {
@@ -407,35 +383,6 @@ run_bump() {
         PI_NPM_SLEEP="${PI_NPM_SLEEP:-0}" \
         PI_NPM_STARTED_FILE="${PI_NPM_STARTED_FILE:-}" \
         bash "$BUMP_BIN" "$@" >"${log_file}" 2>&1
-}
-
-run_bump_with_env() {
-    local fixture_dir="$1"
-    local log_file="$2"
-    shift 2
-
-    HOME="${fixture_dir}" \
-        CHEZMOI_DIR="${fixture_dir}/.local/share/chezmoi" \
-        XDG_STATE_HOME="${fixture_dir}/.local/state" \
-        PATH="${fixture_dir}/bin:$PATH" \
-        MOCK_NEOVIM_LATEST="${MOCK_NEOVIM_LATEST:-1.0.0}" \
-        MOCK_JJ_LATEST="${MOCK_JJ_LATEST:-1.0.0}" \
-        MOCK_FZF_LATEST="${MOCK_FZF_LATEST:-1.0.0}" \
-        MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST="${MOCK_ZSH_SYNTAX_HIGHLIGHTING_LATEST:-v1.0.0}" \
-        MOCK_ZSH_AUTOSUGGESTIONS_LATEST="${MOCK_ZSH_AUTOSUGGESTIONS_LATEST:-v1.0.0}" \
-        MOCK_CODEX_LATEST="${MOCK_CODEX_LATEST:-rust-v1.0.0}" \
-        MOCK_UV_LATEST="${MOCK_UV_LATEST:-1.0.0}" \
-        MOCK_STARSHIP_LATEST="${MOCK_STARSHIP_LATEST:-v1.0.0}" \
-        MOCK_BUN_LATEST="${MOCK_BUN_LATEST:-bun-v1.0.0}" \
-        MOCK_TAILSCALE_LATEST="${MOCK_TAILSCALE_LATEST:-1.0.0}" \
-        MOCK_TAILSCALE_PREVIOUS="${MOCK_TAILSCALE_PREVIOUS:-0.9.0}" \
-        MOCK_CHEZMOI_LATEST="${MOCK_CHEZMOI_LATEST:-1.0.0}" \
-        MOCK_CLAUDE_LATEST="${MOCK_CLAUDE_LATEST:-1.0.0}" \
-        MOCK_PI_LATEST="${MOCK_PI_LATEST:-1.0.0}" \
-        PI_NPM_BEHAVIOR="${PI_NPM_BEHAVIOR:-ok}" \
-        PI_NPM_SLEEP="${PI_NPM_SLEEP:-0}" \
-        PI_NPM_STARTED_FILE="${PI_NPM_STARTED_FILE:-}" \
-        bash "$BUMP_BIN" "$@"
 }
 
 run_bump_bg() {

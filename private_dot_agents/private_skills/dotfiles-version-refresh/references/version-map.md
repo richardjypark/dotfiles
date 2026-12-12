@@ -28,7 +28,7 @@ Use this map to propagate version bumps safely.
 
 ## Pins That Dependabot Owns
 
-`.github/dependabot.yml` proposes these updates as PRs: GitHub Actions, the OpenRouter agent npm packages, and the CI tools gitleaks and actionlint in `.github/tools/go.mod`. `.github/tools/tools.go` keeps the CI tools direct requirements, because Dependabot does not update Go tool directives.
+`.github/dependabot.yml` proposes these updates as PRs: GitHub Actions and the CI tools gitleaks and actionlint in `.github/tools/go.mod`. `.github/tools/tools.go` keeps the CI tools direct requirements, because Dependabot does not update Go tool directives.
 
 ## Script Touchpoints
 

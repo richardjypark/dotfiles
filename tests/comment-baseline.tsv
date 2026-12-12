@@ -12,12 +12,6 @@
 4	dot_local/private_lib/chezmoi/hermes/config.sh
 4	dot_local/private_lib/chezmoi/hermes/tui.sh
 1	dot_local/private_lib/chezmoi/npm.sh
-2	dot_local/share/openrouter-agent/src/agent.ts
-1	dot_local/share/openrouter-agent/src/chat-agent.ts
-1	dot_local/share/openrouter-agent/src/tools/glob.ts
-1	dot_local/share/openrouter-agent/src/tools/grep.ts
-2	dot_local/share/openrouter-agent/test/chat-agent.test.ts
-1	dot_local/share/pi-maintenance-agent/bin/executable_run-maintenance.sh
 7	private_dot_claude/executable_statusline.sh
 1	scripts/check-maintenance-candidate.py
 2	scripts/close-outdated-prs.py

@@ -126,9 +126,7 @@ create_fixture() {
     mkdir -p \
         "$source/.jj" \
         "$source/dot_local/share/pi-cli" \
-        "$source/dot_local/share/pi-maintenance-agent" \
         "$source/.local/share/pi-cli" \
-        "$source/.local/share/pi-maintenance-agent" \
         "$source/dot_pi/agent" \
         "$root/.local/lib" \
         "$root/bin"
@@ -140,9 +138,7 @@ create_fixture() {
     printf '%s\n' "[git]" > "$source/.chezmoiversion.toml"
     printf '%s\n' "[external]" > "$source/.chezmoiexternal.toml.tmpl"
     printf '{"name":"pi-cli"}\n' > "$source/dot_local/share/pi-cli/package.json"
-    printf '{"name":"pi-maintenance-agent"}\n' > "$source/dot_local/share/pi-maintenance-agent/package.json"
     printf '{"name":"pi-cli-lock"}\n' > "$source/dot_local/share/pi-cli/package-lock.json"
-    printf '{"name":"pi-maintenance-lock"}\n' > "$source/dot_local/share/pi-maintenance-agent/package-lock.json"
     printf '{"last":1}\n' > "$source/dot_pi/agent/settings.json"
 
     cp "$SCRIPT_ROOT/dot_local/private_lib/chezmoi-update-helpers.sh" "$root/.local/lib/chezmoi-update-helpers.sh"

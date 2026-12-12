@@ -38,19 +38,10 @@ Linux/macOS artifact hashes must match the exact release. New minor and major
 releases are reported for review. Pi and fzf remain manual: Pi needs verified
 lock integrity repair; fzf needs an immutable source or verified artifact contract.
 
-Dependabot separately proposes weekly GitHub Actions and OpenRouter npm
-updates with a seven-day routine cooldown. All GitHub Actions updates share one
-proposal. The CI tools gitleaks and actionlint, which the workflows build from
-`.github/tools/go.mod`, share one more. In the OpenRouter agent, the
-`@openrouter/*` packages share one group
-because the agent and SDK versions must move together. All other minor and
-patch updates share a second group. Each other major update remains a separate
-proposal for review. The `@openrouter/*` group includes majors, because each
-agent major requires one SDK major (agent 1.x requires SDK `^1.5.85`). An SDK
-major that no agent release accepts yet installs a second SDK copy and fails
-the type check; close that proposal and wait for the agent release. Dependabot
-ignores `@types/node` majors; change that major only with the Node runtime
-major.
+Dependabot separately proposes weekly GitHub Actions and CI tool updates with
+a seven-day routine cooldown. All GitHub Actions updates share one proposal.
+The CI tools gitleaks and actionlint, which the workflows build from
+`.github/tools/go.mod`, share one more.
 
 The workflow `dependabot-auto-merge` turns on automatic merge for a narrow set
 of Dependabot proposals; GitHub merges them only after the four required checks
@@ -61,9 +52,8 @@ reads the proposal only as Git data. A proposal is eligible only when:
 - `dependabot[bot]` opened it from this repository against the default branch;
 - every commit is a verified Dependabot commit from GitHub, or a GitHub
   "Update branch" merge of the default branch;
-- it changes only the OpenRouter agent `package.json` and `package-lock.json`,
-  or `.github/tools/go.mod` and `go.sum` with at least one manifest, or only
-  existing workflow files;
+- it changes only `.github/tools/go.mod` and `go.sum` with the manifest, or
+  only existing workflow files;
 - each changed direct dependency is a patch or minor increase (a patch increase
   for 0.x), with no added or removed dependency and no other manifest edit;
 - in a workflow file, the only changed lines are
@@ -99,25 +89,25 @@ ineligible after a new push has automatic merge turned off again. The strict
 checks still block a proposal that falls behind the default branch; use
 "Update branch" or `@dependabot rebase`, and automatic merge continues.
 
-The two Pi package directories get no version proposals; their limit is zero,
+The Pi package directory gets no version proposals; its limit is zero,
 so Pi direct versions stay with the coordinated updater. Dependabot still
 reports Pi alerts and tries security proposals. When Pi controls the vulnerable
 package version, a proposal fails with `security_update_not_possible`, or it
-bumps `@earendil-works/pi-coding-agent` in one Pi directory only. Close such a
-Pi bump: the other directory and `dot_pi/agent/settings.json` keep the old
-version, so the Pi pin drift check fails.
+bumps `@earendil-works/pi-coding-agent` in the Pi directory only. Close such a
+Pi bump: `dot_pi/agent/settings.json` keeps the old version, so the Pi pin
+drift check fails.
 
 Pi releases after 1.0.0 publish no shrinkwrap, but their `package.json` sets
 exact versions, such as `undici`, `minimatch` and `cross-spawn`. Fix an alert
 in one of them in this order:
 
 1. If a Pi release pins the fixed version, run `chezmoi-bump pi`. It changes
-   both `package.json` files, both lockfiles and `dot_pi/agent/settings.json`
-   in one change.
+   the Pi `package.json`, its lockfile and `dot_pi/agent/settings.json` in one
+   change.
 2. If no Pi release has the fix yet, add an `overrides` entry with the exact
-   fixed version to both Pi `package.json` files. Use the newest patch release
+   fixed version to the Pi `package.json`. Use the newest patch release
    that passes the age rule: a new advisory can already cover an older fixed
-   release. Then regenerate both lockfiles with
+   release. Then regenerate the lockfile with
    `npm install --package-lock-only --ignore-scripts --omit=dev --before <cutoff>`,
    where the cutoff is three days ago. `npm ls` marks the package as
    overridden. `chezmoi-bump pi` keeps the override, so remove it in the first
@@ -129,7 +119,7 @@ entry. With an exact pin, `npm ci` (npm 11.19, Node 24.22) then stops with
 "Missing: <package>@<pinned version> from lock file", and hosts run `npm ci`
 before `npm-lock-install.py`. If a Pi release publishes a shrinkwrap again,
 `npm-lock-install.py --repair` installs the locked archive over the shrinkwrap
-version. The Linux managed npm suites check the installed versions. A Pi
+version. The Linux managed npm suite checks the installed versions. A Pi
 update can bring back an old version, so check the alerts after each Pi
 update. Dependabot alerts and security update proposals must also be enabled
 in GitHub repository settings.
