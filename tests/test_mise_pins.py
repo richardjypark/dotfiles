@@ -199,39 +199,53 @@ class PinPolicyTest(Repository):
 
 
 class RefreshTest(Repository):
-    def test_refresh_moves_tools_within_the_major_version(self):
+    def refresh(self, latest):
         bin_dir = self.temp / "bin"
-        bin_dir.mkdir()
-        log = self.temp / "mise.log"
+        bin_dir.mkdir(exist_ok=True)
+        self.log = self.temp / "mise.log"
+        self.log.write_text("")
         fake = bin_dir / "mise"
         fake.write_text(f"""#!/usr/bin/env bash
-printf '%s|%s|%s\\n' "$MISE_CONFIG_DIR" "$*" "${{MISE_MINIMUM_RELEASE_AGE:-}}" >> "{log}"
+printf '%s|%s|%s\\n' "$MISE_CONFIG_DIR" "$*" "${{MISE_MINIMUM_RELEASE_AGE:-}}" >> "{self.log}"
 case "$1 $2" in
-    "latest node@24") echo 24.23.0 ;;
-    "latest pnpm@10") echo 10.34.9 ;;
-    "latest yarn@1") echo 1.22.21 ;;
+{latest}
     latest*) echo 0.0.0 ;;
     "lock --global") ;;
     *) exit 9 ;;
 esac
 """)
         fake.chmod(0o755)
-        config = self.source / "private_dot_config/mise"
         report = self.temp / "report.json"
         env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "MISE_MINIMUM_RELEASE_AGE": "0d"}
-        result = subprocess.run([sys.executable, str(ROOT / "scripts/refresh-mise-pins.py"), "--config", str(config),
-                                 "--report", str(report)], env=env, capture_output=True, text=True)
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/refresh-mise-pins.py"), "--config",
+                                 str(self.source / "private_dot_config/mise"), "--report", str(report)],
+                                env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(report.read_text()), [
+        return json.loads(report.read_text()), self.log.read_text().splitlines()
+
+    def test_refresh_moves_tools_within_the_major_version(self):
+        config = self.source / "private_dot_config/mise"
+        changes, calls = self.refresh('    "latest node@24") echo 24.23.0 ;;\n'
+                                      '    "latest pnpm@10") echo 10.34.9 ;;\n'
+                                      '    "latest yarn@1") echo 1.22.21 ;;')
+        report_rows = changes
+        self.assertEqual(report_rows, [
             {"name": "node", "current": "24.22.1", "target": "24.23.0"},
             {"name": "pnpm", "current": "10.34.5", "target": "10.34.9"}])
         text = (config / "conf.d/workstation.toml").read_text()
         self.assertIn('node = "24.23.0"', text)
         self.assertIn('yarn = "1.22.22"', text)
-        calls = log.read_text().splitlines()
         self.assertIn("latest aqua:neovim/neovim@0", [call.split("|")[1] for call in calls])
-        self.assertEqual(calls[-1].split("|")[1], "lock --global")
+        self.assertEqual(calls[-1].split("|")[1], "lock --global node pnpm")
         self.assertTrue(all(call.split("|")[0] != str(config) and call.split("|")[2] == "" for call in calls))
+
+    def test_refresh_without_updates_leaves_the_lock_alone(self):
+        config = self.source / "private_dot_config/mise"
+        before = {name: (config / name).read_bytes() for name in ("conf.d/workstation.toml", "mise.lock")}
+        changes, calls = self.refresh("")
+        self.assertEqual(changes, [])
+        self.assertFalse([call for call in calls if call.split("|")[1].startswith("lock")])
+        self.assertEqual({name: (config / name).read_bytes() for name in before}, before)
 
 
 if __name__ == "__main__":

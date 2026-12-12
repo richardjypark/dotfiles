@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Move each managed mise tool to the newest release of its major version that is at least seven days old, then relock."""
+"""Move each managed mise tool to the newest release of its major version that is at least seven days old, then lock the changed tools."""
 
 import argparse
 import json
@@ -53,7 +53,9 @@ def refresh(config):
                     raise SystemExit(f"{name}: cannot find one {tool} line")
                 changes.append({"name": tool, "current": current, "target": target})
             path.write_text(text)
-        mise(work, "lock", "--global")
+        if not changes:
+            return changes
+        mise(work, "lock", "--global", *(change["name"] for change in changes))
         for name in (*FILES, "mise.lock"):
             shutil.copyfile(work / name, config / name)
     return changes
