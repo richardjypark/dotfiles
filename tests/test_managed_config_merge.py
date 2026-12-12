@@ -45,16 +45,10 @@ CASES = (
         tool_path=("hooks", "state", "/tmp/hooks.json:session_start:0:0", "trusted_hash"),
         tool_value="sha256:abc",
     ),
-    MergeCase(
-        source="private_dot_config/mise/modify_config.toml",
-        target=".config/mise/config.toml",
-        managed_path=("tools", "node"),
-        drift_value="1.0.0",
-        tool_text='\n[tools.extra]\nversion = "latest"\n',
-        tool_path=("tools", "extra", "version"),
-        tool_value="latest",
-    ),
 )
+MISE = "private_dot_config/mise/modify_config.toml"
+MISE_FILES = ("private_dot_config/mise/conf.d/dotfiles.toml", "private_dot_config/mise/conf.d/workstation.toml",
+              "private_dot_config/mise/mise.lock")
 
 
 def lookup(config, path):
@@ -106,12 +100,16 @@ class ManagedConfigMergeTest(unittest.TestCase):
                 self.assertEqual(lookup(merged, tool_path), tool_value)
                 self.assertEqual(chezmoi("status"), "")
 
-    def apply_to(self, source_name, target_name, live_text, template_text=None, parse=tomllib.loads):
+    def apply_to(self, source_name, target_name, live_text, template_text=None, parse=tomllib.loads, extra=()):
         """Apply one modify template to a live file; return the parsed result and `chezmoi status`."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            for name in extra:
+                copy = root / "source" / name
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                copy.write_bytes((ROOT / name).read_bytes())
             source = root / "source" / source_name
-            source.parent.mkdir(parents=True)
+            source.parent.mkdir(parents=True, exist_ok=True)
             source.write_text(template_text or (ROOT / source_name).read_text())
             home = root / "home"
             target = home / target_name
@@ -176,7 +174,7 @@ trusted_hash = "sha256:abc"
         self.assertIs(config["features"]["hooks"], True)
         self.assertEqual(status, "")
 
-    def test_mise_removes_auto_trust_settings(self):
+    def test_mise_removes_auto_trust_settings_and_managed_tools(self):
         live = """[settings]
 trusted_config_paths = ["/"]
 yes = true
@@ -184,19 +182,29 @@ experimental = true
 [tools]
 node = "24.14.0"
 claude = "latest"
+"aqua:neovim/neovim" = "0.1.0"
+jq = "1.7.1"
 """
-        config, status = self.apply_to("private_dot_config/mise/modify_config.toml",
-                                       ".config/mise/config.toml", live)
+        config, status = self.apply_to(MISE, ".config/mise/config.toml", live, extra=MISE_FILES)
         self.assertEqual(config["settings"], {"experimental": True})
-        self.assertEqual(config["tools"]["claude"], "latest")
+        self.assertEqual(config["tools"], {"jq": "1.7.1"})
+        self.assertEqual(status, "")
+
+    def test_mise_keeps_a_clean_user_config_byte_for_byte(self):
+        live = '[tools]\njq = "1.7.1" # mine\n'
+        config, status = self.apply_to(MISE, ".config/mise/config.toml", live, parse=str, extra=MISE_FILES)
+        self.assertEqual(config, live)
+        self.assertEqual(status, "")
+
+    def test_mise_starts_an_empty_config(self):
+        config, status = self.apply_to(MISE, ".config/mise/config.toml", "", extra=MISE_FILES)
+        self.assertEqual(config, {"tools": {}})
         self.assertEqual(status, "")
 
     def test_retired_keys_are_deleted(self):
         for source_name, target_name, live, path in (
             ("private_dot_codex/modify_private_config.toml", ".codex/config.toml",
              '[features]\nold_flag = true\nother = 1\n', ("features", "old_flag")),
-            ("private_dot_config/mise/modify_config.toml", ".config/mise/config.toml",
-             '[tools]\nold_tool = "1"\n', ("tools", "old_tool")),
         ):
             with self.subTest(target=target_name):
                 template = (ROOT / source_name).read_text()

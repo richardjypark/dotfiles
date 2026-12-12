@@ -40,7 +40,7 @@ These rules hold even when a request asks otherwise. A rule that names an approv
 
 Plan first, with the workflow in `plans/README.md`, when a change spans subsystems, changes bootstrap, hardening, version pins, externals, or an agent rule (not only its wording), or leaves a design decision open. A small change inside one subsystem with an obvious check needs no plan. Ask for input only when a required decision is unresolved.
 
-The fragile files are `.chezmoidata.toml`, `.chezmoiversion.toml`, and `.chezmoiexternal.toml.tmpl` (pins and externals), `dot_zshrc.tmpl` and `dot_tmux.conf`, the bootstrap and lockdown scripts, `.chezmoiscripts/` with `dot_local/private_lib/chezmoi-helpers.sh`, and the agent docs and client config (`AGENTS.md`, `CLAUDE.md`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `.claude/settings.local.json`, `.claude/hooks/`).
+The fragile files are `.chezmoidata.toml`, `private_dot_config/mise/` (tool pins and `mise.lock`), and `.chezmoiexternal.toml.tmpl` (pins and externals), `dot_zshrc.tmpl` and `dot_tmux.conf`, the bootstrap and lockdown scripts, `.chezmoiscripts/` with `dot_local/private_lib/chezmoi-helpers.sh`, and the agent docs and client config (`AGENTS.md`, `CLAUDE.md`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `.claude/settings.local.json`, `.claude/hooks/`).
 
 ## Validation
 

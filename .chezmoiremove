@@ -70,3 +70,9 @@ autoresearch.checks.sh
 .agents/skills/dotfiles-version-refresh/agents
 .agents/skills/brave-tor-policy-hardening/agents
 .config/nvim/lua/plugins/example.lua
+.local/bin/chezmoi-bump
+.local/bin/chezmoi-check-versions
+.local/bin/czb
+.local/lib/chezmoi/npm.sh
+.local/lib/chezmoi/npm-lock-install.py
+.local/lib/chezmoi/stable-release-eligibility.py

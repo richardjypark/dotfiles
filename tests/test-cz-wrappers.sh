@@ -102,20 +102,14 @@ assert_order() {
 }
 
 reset_test_state() {
-    export JJ_DIFF_SUMMARY_PRE=""
-    export JJ_DIFF_SUMMARY_POST=""
-    export JJ_DIFF_SUMMARY=""
-    export JJ_DIFF_STATUS="0"
-    export CHEZMOI_BUMP_TOUCH="0"
-    export CHEZMOI_BUMP_STATUS="0"
     export BREW_CLEANUP_FAIL="0"
     export CHECK_UPDATES_OUTPUT=""
     export CHECK_UPDATES_STATUS="0"
     export PACMAN_QUERY_STATUS="0"
     export HOMEBREW_NO_AUTO_UPDATE=""
     export EXPECT_VERBOSE="0"
-    export SHASUM_MODE="incremental"
     export OMARCHY_UPDATE_STATUS="0"
+    export MISE_STATUS="0"
     unset WRAPPER_TOOL_PATH
 }
 
@@ -123,27 +117,13 @@ create_fixture() {
     local root="$1"
     local source="$root/source"
 
-    mkdir -p \
-        "$source/.jj" \
-        "$source/dot_local/share/pi-cli" \
-        "$source/.local/share/pi-cli" \
-        "$source/dot_pi/agent" \
-        "$root/.local/lib" \
-        "$root/bin"
+    mkdir -p "$source/.jj" "$root/.local/lib" "$root/bin"
     : > "$root/calls.log"
-    : > "$root/jj-diff-index"
-    : > "$root/shasum.count"
 
     printf '%s\n' "[chezmoi]" > "$source/.chezmoidata.toml"
-    printf '%s\n' "[git]" > "$source/.chezmoiversion.toml"
     printf '%s\n' "[external]" > "$source/.chezmoiexternal.toml.tmpl"
-    printf '{"name":"pi-cli"}\n' > "$source/dot_local/share/pi-cli/package.json"
-    printf '{"name":"pi-cli-lock"}\n' > "$source/dot_local/share/pi-cli/package-lock.json"
-    printf '{"last":1}\n' > "$source/dot_pi/agent/settings.json"
 
     cp "$SCRIPT_ROOT/dot_local/private_lib/chezmoi-update-helpers.sh" "$root/.local/lib/chezmoi-update-helpers.sh"
-    mkdir -p "$root/.local/lib/chezmoi"
-    cp "$SCRIPT_ROOT/dot_local/private_lib/chezmoi/npm.sh" "$root/.local/lib/chezmoi/npm.sh"
 
     cat > "$root/bin/chezmoi" <<'EOF'
 #!/usr/bin/env bash
@@ -325,49 +305,13 @@ exit 0
 EOF
     chmod +x "$root/bin/brew"
 
-    cat > "$root/bin/chezmoi-bump" <<'EOF'
+    cat > "$root/bin/mise" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-log_file="${TEST_CALL_LOG:?missing TEST_CALL_LOG}"
-
-printf 'CMD|chezmoi-bump|args=%s|CHEZMOI_DIR=%s\n' "$*" "${CHEZMOI_DIR-<unset>}" >> "$log_file"
-
-is_dry_run=0
-for arg in "$@"; do
-    [ "$arg" = "--dry-run" ] && is_dry_run=1
-
-done
-
-if [ "$is_dry_run" -eq 0 ] && [ "${CHEZMOI_BUMP_TOUCH:-0}" = "1" ] && [ -n "${CHEZMOI_DIR:-}" ]; then
-    printf 'bumped\n' >> "$CHEZMOI_DIR/.chezmoidata.toml"
-fi
-
-exit "${CHEZMOI_BUMP_STATUS:-0}"
+printf 'CMD|mise|args=%s|PWD=%s\n' "$*" "$PWD" >> "${TEST_CALL_LOG:?}"
+exit "${MISE_STATUS:-0}"
 EOF
-    chmod +x "$root/bin/chezmoi-bump"
-
-    cat > "$root/bin/shasum" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-log_file="${TEST_CALL_LOG:?missing TEST_CALL_LOG}"
-count_file="${SHASUM_COUNT_FILE:-${TEST_CALL_LOG}.shasum-count}"
-
-count="$(cat "$count_file" 2>/dev/null || true)"
-count="${count:-0}"
-count=$((count + 1))
-printf '%s' "$count" > "$count_file"
-
-printf 'CMD|shasum|args=%s\n' "$*" >> "$log_file"
-
-sum="hash-$count"
-if [ "${SHASUM_MODE:-incremental}" = "constant" ]; then
-    sum=hash-constant
-fi
-
-last_arg="${!#}"
-printf '%s  %s\n' "$sum" "$last_arg"
-EOF
-    chmod +x "$root/bin/shasum"
+    chmod +x "$root/bin/mise"
 }
 
 run_wrapper() {
@@ -383,27 +327,17 @@ run_wrapper() {
 
     : > "$LAST_OUT"
     : > "$LAST_CALLS"
-    : > "$fixture/jj-diff-index"
-    : > "$fixture/shasum.count"
 
     if (
         export HOME="$fixture"
         export PATH="$fixture/bin:${WRAPPER_TOOL_PATH:-$ORIGINAL_PATH}"
         export OSTYPE="$ostype"
         export TEST_CALL_LOG="$LAST_CALLS"
-        export STUB_JJ_DIFF_INDEX="$fixture/jj-diff-index"
         export TEST_SOURCE_DIR="$LAST_SOURCE"
-        export JJ_DIFF_INDEX_FILE="$fixture/jj-diff-index"
         export CHEZMOI_SOURCE_DIR=""
         export CHEZMOI_DIR=""
         export CHEZMOI_STUB_SOURCE="$LAST_SOURCE"
-        export CHEZMOI_BUMP_TOUCH="${CHEZMOI_BUMP_TOUCH:-0}"
-        export CHEZMOI_BUMP_STATUS="${CHEZMOI_BUMP_STATUS:-0}"
-        export SHASUM_MODE="${SHASUM_MODE:-incremental}"
-        export JJ_DIFF_SUMMARY_PRE="${JJ_DIFF_SUMMARY_PRE:-}"
-        export JJ_DIFF_SUMMARY_POST="${JJ_DIFF_SUMMARY_POST:-}"
-        export JJ_DIFF_SUMMARY="${JJ_DIFF_SUMMARY:-}"
-        export JJ_DIFF_STATUS="${JJ_DIFF_STATUS:-0}"
+        export MISE_STATUS="${MISE_STATUS:-0}"
         export BREW_CLEANUP_FAIL="${BREW_CLEANUP_FAIL:-0}"
         export HOMEBREW_NO_AUTO_UPDATE="${HOMEBREW_NO_AUTO_UPDATE:-}"
         export EXPECT_VERBOSE="${EXPECT_VERBOSE:-0}"
@@ -425,88 +359,47 @@ run_wrapper() {
 
 assert_czl_full_sequence() {
     local calls="$1"
-    local source="$2"
 
     assert_contains "$calls" "CMD|chezmoi|args=source-path" "czl resolves selected source through helper"
-    assert_contains "$calls" "diff -r @ --summary" "czl checks JJ clean state before mutation"
     assert_contains "$calls" "CMD|sudo|args=-v" "czl refreshes sudo credentials"
     assert_contains "$calls" "CMD|czuf|args=" "czl runs czuf"
+    assert_contains "$calls" "CMD|mise|args=install|PWD=$(dirname "$calls")" "czl installs the locked mise tools from home"
     assert_contains "$calls" "CMD|omarchy|args=update" "czl uses the full Omarchy update path"
     assert_not_contains "$calls" "CMD|pacman|args=-Syu" "czl avoids direct pacman upgrades on Omarchy"
-    assert_contains "$calls" "CMD|chezmoi-bump|args=--all --force" "czl runs pinned bump"
-    assert_contains "$calls" "CMD|chezmoi|args=--source $source apply --refresh-externals --force" "czl applies selected source through chezmoi"
-    assert_contains "$calls" "CHEZMOI_DIR=$source" "bumped/selected source exported"
-    assert_order "$calls" "diff -r @ --summary" "CMD|czuf|args=" "clean-state check occurs before package updates"
+    assert_not_contains "$calls" " apply" "czl leaves the apply to czuf"
+    assert_order "$calls" "CMD|czuf|args=" "CMD|mise|args=install" "czl applies the source before mise installs"
+    assert_order "$calls" "CMD|mise|args=install" "CMD|omarchy|args=update" "czl installs mise tools before system updates"
 }
 
 assert_czm_full_shape() {
     local calls="$1"
-    local source="$2"
 
     assert_contains "$calls" "CMD|chezmoi|args=source-path" "czm resolves selected source through helper"
-    assert_contains "$calls" "diff -r @ --summary" "czm checks JJ clean state before mutation"
     assert_contains "$calls" "CMD|czuf|args=" "czm runs czuf"
     assert_contains "$calls" "CHEZMOI_MACOS_MAINTENANCE_MODE=1" "czm sets mac maintenance mode for czuf"
+    assert_contains "$calls" "CMD|mise|args=install|PWD=$(dirname "$calls")" "czm installs the locked mise tools from home"
     assert_contains "$calls" "CMD|brew|args=update" "czm checks brew update"
     assert_contains "$calls" "CMD|brew|args=upgrade --cask --greedy --yes|" "czm upgrades greedy casks without a confirmation prompt"
     assert_contains "$calls" "CMD|brew|args=upgrade --formula --yes|" "czm upgrades formulae without a confirmation prompt"
+    assert_order "$calls" "CMD|czuf|args=" "CMD|mise|args=install" "czm applies the source before mise installs"
     assert_order "$calls" "CMD|brew|args=update" "CMD|brew|args=upgrade --cask --greedy --yes|" "czm updates Homebrew before cask upgrades"
     assert_order "$calls" "CMD|brew|args=upgrade --cask --greedy --yes|" "CMD|brew|args=upgrade --formula --yes|" "czm upgrades casks before formulae"
-    assert_contains "$calls" "CMD|chezmoi-bump|args=--all --force" "czm runs pinned bump"
-    assert_contains "$calls" "CHEZMOI_DIR=$source" "bumped/selected source exported"
+    assert_not_contains "$calls" " apply" "czm leaves the apply to czuf"
 }
 
-assert_plan_linux_calls() {
+assert_plan_calls() {
     local calls="$1"
 
     assert_contains "$calls" "CMD|jj-sync-trunk|args=--dry-run --no-fetch" "plan invokes dry-run trunk sync"
     assert_contains "$calls" " diff" "plan asks for chezmoi diff"
-    assert_contains "$calls" "CMD|chezmoi-bump|args=--dry-run --all --force" "plan runs dry-run bump"
-
-    if grep -Fq -- "CMD|checkupdates|" "$calls"; then
-        pass "plan checks available updates via checkupdates"
-    elif grep -Fq -- "CMD|pacman|args=-Qu" "$calls"; then
-        pass "plan checks available updates via pacman -Qu"
-    else
-        fail "plan checks package updates via checkupdates or pacman -Qu"
-    fi
-
-    if grep -E "CMD\|chezmoi-bump\|" "$calls" | grep -Ev "--dry-run" >/dev/null 2>&1; then
-        fail "plan never invokes non-dry-run chezmoi-bump"
-    else
-        pass "plan only uses dry-run bump"
-    fi
-
+    assert_not_contains "$calls" "CMD|mise|" "plan does not install mise tools"
     assert_not_contains "$calls" "CMD|czuf|args=" "plan does not run czuf"
     assert_not_contains "$calls" "CMD|sudo|" "plan does not refresh sudo"
     assert_not_contains "$calls" "CMD|pacman|args=-Syu" "plan does not perform pacman upgrade"
     assert_not_contains "$calls" "CMD|brew|args=update" "plan does not run brew update"
     assert_not_contains "$calls" "CMD|brew|args=upgrade" "plan does not run brew upgrade"
     assert_not_contains "$calls" "CMD|brew|args=cleanup" "plan does not run brew cleanup"
-    assert_not_contains "$calls" " apply --refresh-externals --force" "plan does not apply pins"
-}
-
-assert_plan_darwin_calls() {
-    local calls="$1"
-
-    assert_contains "$calls" "CMD|jj-sync-trunk|args=--dry-run --no-fetch" "darwin plan invokes dry-run trunk sync"
-    assert_contains "$calls" " diff" "darwin plan asks for chezmoi diff"
-    assert_contains "$calls" "CMD|chezmoi-bump|args=--dry-run --all --force" "darwin plan runs dry-run bump"
-    assert_contains "$calls" "CMD|brew|args=outdated --formula|HOMEBREW_NO_AUTO_UPDATE=1" "darwin plan calls brew outdated formula"
-    assert_contains "$calls" "CMD|brew|args=outdated --cask --greedy|HOMEBREW_NO_AUTO_UPDATE=1" "darwin plan reports the greedy casks that full mode upgrades"
-
-    if grep -E "CMD\|chezmoi-bump\|" "$calls" | grep -Ev "--dry-run" >/dev/null 2>&1; then
-        fail "darwin plan never invokes non-dry-run chezmoi-bump"
-    else
-        pass "darwin plan only uses dry-run bump"
-    fi
-
-    assert_not_contains "$calls" "CMD|czuf|args=" "darwin plan does not run czuf"
-    assert_not_contains "$calls" "CMD|sudo|" "darwin plan does not refresh sudo"
-    assert_not_contains "$calls" "CMD|brew|args=update" "darwin plan does not run brew update"
-    assert_not_contains "$calls" "CMD|brew|args=upgrade" "darwin plan does not run brew upgrade"
-    assert_not_contains "$calls" "CMD|brew|args=cleanup" "darwin plan does not run brew cleanup"
-    assert_not_contains "$calls" " apply --" "darwin plan does not apply pins"
+    assert_not_contains "$calls" " apply" "plan does not apply"
 }
 
 run_test() {
@@ -529,7 +422,7 @@ run_test() {
 }
 
 
-test_czl_full_noarg_and_bump_pins() {
+test_czl_full_run() {
     local fixture
     new_test_temp_dir fixture
     TEST_FIXTURE_ROOT="$fixture"
@@ -537,63 +430,44 @@ test_czl_full_noarg_and_bump_pins() {
     reset_test_state
 
     run_wrapper "$fixture" czl "linux-gnu"
-    assert_eq "$LAST_STATUS" "0" "czl no-arg exits successfully"
-    assert_czl_full_sequence "$LAST_CALLS" "$LAST_SOURCE"
-
-    run_wrapper "$fixture" czl "linux-gnu" --bump-pins
-    assert_eq "$LAST_STATUS" "0" "czl --bump-pins exits successfully"
-    assert_czl_full_sequence "$LAST_CALLS" "$LAST_SOURCE"
+    assert_eq "$LAST_STATUS" "0" "czl exits successfully"
+    assert_czl_full_sequence "$LAST_CALLS"
 }
 
-test_czl_conflicting_and_unknown_flags() {
-    local fixture
+test_retired_and_unknown_flags() {
+    local fixture wrapper ostype flag
     new_test_temp_dir fixture
     TEST_FIXTURE_ROOT="$fixture"
     create_fixture "$fixture"
     reset_test_state
 
-    run_wrapper "$fixture" czl "linux-gnu" --bogus
-    assert_eq "$LAST_STATUS" "2" "czl unknown flag exits with code 2"
-    assert_not_contains "$LAST_OUT" "Command not found" "unknown flag fails at parser"
-
-    run_wrapper "$fixture" czl "linux-gnu" --system-only --bump-pins
-    assert_eq "$LAST_STATUS" "2" "czl --system-only conflicts with --bump-pins"
+    for wrapper in czl czm; do
+        ostype=linux-gnu
+        [ "$wrapper" = czl ] || ostype=darwin
+        for flag in --bogus --system-only --bump-pins; do
+            run_wrapper "$fixture" "$wrapper" "$ostype" "$flag"
+            assert_eq "$LAST_STATUS" "2" "$wrapper $flag exits with code 2"
+            assert_eq "$(cat "$LAST_CALLS")" "" "$wrapper $flag fails before any command"
+        done
+    done
 }
 
-test_czl_full_rejects_dirty_source() {
+test_mise_failure_stops_followup() {
     local fixture
     new_test_temp_dir fixture
     TEST_FIXTURE_ROOT="$fixture"
     create_fixture "$fixture"
     reset_test_state
-    JJ_DIFF_SUMMARY_PRE="M .chezmoidata.toml"
+    export CZL_PACMAN_LOCK="$fixture/no-lock"
+    export MISE_STATUS=9
 
     run_wrapper "$fixture" czl "linux-gnu"
-    assert_ne "$LAST_STATUS" "0" "czl full rejects dirty source before running mutation"
-    assert_contains "$LAST_CALLS" "diff -r @ --summary" "czl checks diff summary before mutating"
-    assert_contains "$LAST_OUT" "system-only" "dirty source failure suggests --system-only"
+    assert_eq "$LAST_STATUS" "9" "czl stops when mise install fails"
+    assert_not_contains "$LAST_CALLS" "CMD|omarchy|" "failed mise install skips the Omarchy update"
 
-    assert_not_contains "$LAST_CALLS" "CMD|sudo|args=-v" "dirty source failure skips sudo"
-    assert_not_contains "$LAST_CALLS" "CMD|czuf|args=" "dirty source failure skips czuf"
-    assert_not_contains "$LAST_CALLS" "CMD|pacman|args=-Syu --noconfirm" "dirty source failure skips package updates"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi-bump|args=--all --force" "dirty source failure skips bump"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi|args=--source $LAST_SOURCE apply --refresh-externals --force" "dirty source failure skips final apply"
-}
-
-test_czl_system_only_allows_dirty_and_applies() {
-    local fixture
-    new_test_temp_dir fixture
-    TEST_FIXTURE_ROOT="$fixture"
-    create_fixture "$fixture"
-    reset_test_state
-    JJ_DIFF_SUMMARY_PRE="M .chezmoidata.toml"
-
-    run_wrapper "$fixture" czl "linux-gnu" --system-only
-    assert_eq "$LAST_STATUS" "0" "czl --system-only is allowed on dirty source"
-    assert_contains "$LAST_CALLS" "CMD|czuf|args=" "system-only path still converges externals"
-    assert_contains "$LAST_CALLS" "CMD|omarchy|args=update" "system-only still runs the Omarchy update"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi-bump|args=--all --force" "system-only skips pinned-bump"
-    assert_contains "$LAST_CALLS" "CMD|chezmoi|args=--source $LAST_SOURCE apply --refresh-externals --force" "system-only still runs forced selected-source apply"
+    run_wrapper "$fixture" czm "darwin"
+    assert_eq "$LAST_STATUS" "9" "czm stops when mise install fails"
+    assert_not_contains "$LAST_CALLS" "CMD|brew|args=update" "failed mise install skips Homebrew"
 }
 
 test_czl_omarchy_failure_stops_followup() {
@@ -605,10 +479,9 @@ test_czl_omarchy_failure_stops_followup() {
     export CZL_PACMAN_LOCK="$fixture/no-lock"
     export OMARCHY_UPDATE_STATUS=23
 
-    run_wrapper "$fixture" czl "linux-gnu" --system-only
+    run_wrapper "$fixture" czl "linux-gnu"
     assert_eq "$LAST_STATUS" "23" "Omarchy failure preserves its status"
     assert_not_contains "$LAST_CALLS" "CMD|pacman|args=-Syu" "failed Omarchy update does not fall back to pacman"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi|args=--source $LAST_SOURCE apply" "failed Omarchy update stops the final apply"
 }
 
 test_czl_plain_arch_fallback() {
@@ -624,7 +497,7 @@ test_czl_plain_arch_fallback() {
     done
     export WRAPPER_TOOL_PATH="$fixture/bin"
 
-    run_wrapper "$fixture" czl "linux-gnu" --system-only
+    run_wrapper "$fixture" czl "linux-gnu"
     assert_eq "$LAST_STATUS" "0" "plain Arch maintenance still succeeds"
     assert_contains "$LAST_CALLS" "CMD|pacman|args=-Syu --noconfirm" "plain Arch keeps its native updater"
     assert_not_contains "$LAST_CALLS" "CMD|omarchy|" "plain Arch does not call Omarchy"
@@ -639,7 +512,12 @@ test_czl_plan_mode_nonmutating() {
 
     run_wrapper "$fixture" czl "linux-gnu" --plan
     assert_eq "$LAST_STATUS" "0" "czl --plan succeeds"
-    assert_plan_linux_calls "$LAST_CALLS"
+    assert_plan_calls "$LAST_CALLS"
+    if grep -Fq -- "CMD|checkupdates|" "$LAST_CALLS" || grep -Fq -- "CMD|pacman|args=-Qu" "$LAST_CALLS"; then
+        pass "plan checks available Arch updates"
+    else
+        fail "plan checks available Arch updates"
+    fi
 }
 
 test_czl_plan_handles_checkupdates_statuses() {
@@ -650,11 +528,11 @@ test_czl_plan_handles_checkupdates_statuses() {
     reset_test_state
 
     CHECK_UPDATES_STATUS="2"
-    run_wrapper "$fixture" czl "linux-gnu" --plan --system-only
+    run_wrapper "$fixture" czl "linux-gnu" --plan
     assert_eq "$LAST_STATUS" "0" "checkupdates no-update status 2 is nonfatal"
 
     CHECK_UPDATES_STATUS="5"
-    run_wrapper "$fixture" czl "linux-gnu" --plan --system-only
+    run_wrapper "$fixture" czl "linux-gnu" --plan
     assert_eq "$LAST_STATUS" "5" "unexpected checkupdates failure propagates"
 }
 
@@ -672,80 +550,26 @@ test_czl_plan_handles_pacman_query_statuses() {
     ORIGINAL_PATH="$fixture/system-bin"
 
     PACMAN_QUERY_STATUS="1"
-    run_wrapper "$fixture" czl "linux-gnu" --plan --system-only
+    run_wrapper "$fixture" czl "linux-gnu" --plan
     assert_eq "$LAST_STATUS" "0" "pacman -Qu no-update status 1 is nonfatal"
 
     PACMAN_QUERY_STATUS="5"
-    run_wrapper "$fixture" czl "linux-gnu" --plan --system-only
+    run_wrapper "$fixture" czl "linux-gnu" --plan
     assert_eq "$LAST_STATUS" "5" "unexpected pacman -Qu failure propagates"
 
     ORIGINAL_PATH="$saved_original_path"
 }
 
-test_czm_full_noarg_and_bump_pins() {
+test_czm_full_run() {
     local fixture
     new_test_temp_dir fixture
     TEST_FIXTURE_ROOT="$fixture"
     create_fixture "$fixture"
     reset_test_state
-    CHEZMOI_BUMP_TOUCH="1"
 
     run_wrapper "$fixture" czm "darwin"
-    assert_eq "$LAST_STATUS" "0" "czm no-arg exits successfully"
-    assert_czm_full_shape "$LAST_CALLS" "$LAST_SOURCE"
-
-    run_wrapper "$fixture" czm "darwin" --bump-pins
-    assert_eq "$LAST_STATUS" "0" "czm --bump-pins exits successfully"
-    assert_czm_full_shape "$LAST_CALLS" "$LAST_SOURCE"
-}
-
-test_czm_unknown_and_conflict_flags() {
-    local fixture
-    new_test_temp_dir fixture
-    TEST_FIXTURE_ROOT="$fixture"
-    create_fixture "$fixture"
-    reset_test_state
-
-    run_wrapper "$fixture" czm "darwin" --bogus
-    assert_eq "$LAST_STATUS" "2" "czm unknown flag exits with code 2"
-
-    run_wrapper "$fixture" czm "darwin" --system-only --bump-pins
-    assert_eq "$LAST_STATUS" "2" "czm --system-only conflicts with --bump-pins"
-}
-
-test_czm_full_rejects_dirty_source() {
-    local fixture
-    new_test_temp_dir fixture
-    TEST_FIXTURE_ROOT="$fixture"
-    create_fixture "$fixture"
-    reset_test_state
-    JJ_DIFF_SUMMARY_PRE="M dot_local/share/pi-cli/package.json"
-
-    run_wrapper "$fixture" czm "darwin"
-    assert_ne "$LAST_STATUS" "0" "czm full rejects dirty source before mutation"
-    assert_contains "$LAST_CALLS" "diff -r @ --summary" "czm checks JJ summary"
-    assert_contains "$LAST_OUT" "system-only" "czm dirty source failure suggests --system-only"
-    assert_not_contains "$LAST_CALLS" "CMD|czuf|args=" "dirty source failure skips czuf"
-    assert_not_contains "$LAST_CALLS" "CMD|brew|args=update" "dirty source failure skips brew update"
-    assert_not_contains "$LAST_CALLS" "CMD|brew|args=upgrade" "dirty source failure skips brew upgrade"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi-bump|args=--all --force" "dirty source failure skips bump"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi|args=--source $LAST_SOURCE apply" "dirty source failure skips final apply"
-}
-
-test_czm_system_only_allows_dirty_and_skips_bump() {
-    local fixture
-    new_test_temp_dir fixture
-    TEST_FIXTURE_ROOT="$fixture"
-    create_fixture "$fixture"
-    reset_test_state
-    JJ_DIFF_SUMMARY_PRE="M dot_local/share/pi-cli/package.json"
-
-    run_wrapper "$fixture" czm "darwin" --system-only
-    assert_eq "$LAST_STATUS" "0" "czm --system-only is allowed on dirty source"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi-bump|args=--all --force" "czm system-only skips bump"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi|args=--source $LAST_SOURCE apply" "czm system-only skips final apply"
-    assert_contains "$LAST_CALLS" "CMD|brew|args=update" "system-only still performs brew update"
-    assert_contains "$LAST_CALLS" "CMD|brew|args=upgrade" "system-only still performs brew upgrade"
+    assert_eq "$LAST_STATUS" "0" "czm exits successfully"
+    assert_czm_full_shape "$LAST_CALLS"
 }
 
 test_czm_plan_mode_nonmutating() {
@@ -757,52 +581,9 @@ test_czm_plan_mode_nonmutating() {
 
     run_wrapper "$fixture" czm "darwin" --plan
     assert_eq "$LAST_STATUS" "0" "czm --plan succeeds"
-    assert_plan_darwin_calls "$LAST_CALLS"
-}
-
-test_czm_plan_system_only_skips_bump() {
-    local fixture
-    new_test_temp_dir fixture
-    TEST_FIXTURE_ROOT="$fixture"
-    create_fixture "$fixture"
-    reset_test_state
-
-    run_wrapper "$fixture" czm "darwin" --plan --system-only
-    assert_eq "$LAST_STATUS" "0" "czm --plan --system-only succeeds"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi-bump|args=--dry-run --all --force" "system-only disables bump in plan"
-    assert_not_contains "$LAST_CALLS" " apply --" "plan system-only stays non-mutating"
-}
-
-test_czm_no_change_skips_apply_without_shasum() {
-    local fixture
-    new_test_temp_dir fixture
-    TEST_FIXTURE_ROOT="$fixture"
-    create_fixture "$fixture"
-    reset_test_state
-    SHASUM_MODE="constant"
-
-    run_wrapper "$fixture" czm "darwin"
-    assert_eq "$LAST_STATUS" "0" "czm no-change full run exits successfully"
-    assert_not_contains "$LAST_CALLS" "CMD|shasum" "no shasum-based fingerprinting"
-    assert_not_contains "$LAST_CALLS" "CMD|chezmoi|args=--source $LAST_SOURCE apply" "unchanged bump skips final apply"
-    assert_call_count_ge "$LAST_CALLS" "diff -r @ --summary" "2" "czm checks JJ summary after full bump pass"
-}
-
-test_czm_changed_summary_triggers_selected_apply() {
-    local fixture
-    new_test_temp_dir fixture
-    TEST_FIXTURE_ROOT="$fixture"
-    create_fixture "$fixture"
-    reset_test_state
-    JJ_DIFF_SUMMARY_POST="M .chezmoidata.toml"
-
-    run_wrapper "$fixture" czm "darwin"
-    assert_eq "$LAST_STATUS" "0" "czm changed-jj summary full run exits successfully"
-    assert_not_contains "$LAST_CALLS" "CMD|shasum" "changed run uses jj summary, not shasum"
-    assert_contains "$LAST_CALLS" "diff -r @ --summary" "czm checks JJ summary during full maintenance"
-    assert_call_count_ge "$LAST_CALLS" "diff -r @ --summary" "2" "czm checks pre and post-bump JJ summaries"
-    assert_contains "$LAST_CALLS" "CMD|chezmoi|args=--source $LAST_SOURCE apply --force" "changed jj summary triggers selected-source apply"
-    assert_not_contains "$LAST_CALLS" "apply --refresh-externals" "czm final apply uses URL-keyed external cache without forced refresh"
+    assert_plan_calls "$LAST_CALLS"
+    assert_contains "$LAST_CALLS" "CMD|brew|args=outdated --formula|HOMEBREW_NO_AUTO_UPDATE=1" "darwin plan calls brew outdated formula"
+    assert_contains "$LAST_CALLS" "CMD|brew|args=outdated --cask --greedy|HOMEBREW_NO_AUTO_UPDATE=1" "darwin plan reports the greedy casks that full mode upgrades"
 }
 
 test_czm_cleanup_warning_nonfatal() {
@@ -836,23 +617,16 @@ test_verbose_sets_verbosity_context() {
     assert_contains "$LAST_CALLS" "--remote origin|VERBOSE=true" "verbose sets VERBOSE=true for darwin plan"
 }
 
-run_test "czl no-arg and --bump-pins" test_czl_full_noarg_and_bump_pins
-run_test "czl unknown/conflicting flags" test_czl_conflicting_and_unknown_flags
-run_test "czl dirty source rejects before mutation" test_czl_full_rejects_dirty_source
-run_test "czl system-only allows dirty and still applies" test_czl_system_only_allows_dirty_and_applies
+run_test "czl full run" test_czl_full_run
+run_test "retired and unknown flags" test_retired_and_unknown_flags
+run_test "mise failure stops follow-up" test_mise_failure_stops_followup
 run_test "czl Omarchy failure stops follow-up" test_czl_omarchy_failure_stops_followup
 run_test "czl plain Arch fallback" test_czl_plain_arch_fallback
 run_test "czl --plan non-mutating" test_czl_plan_mode_nonmutating
 run_test "czl --plan checkupdates statuses" test_czl_plan_handles_checkupdates_statuses
 run_test "czl --plan pacman query statuses" test_czl_plan_handles_pacman_query_statuses
-run_test "czm no-arg and --bump-pins" test_czm_full_noarg_and_bump_pins
-run_test "czm unknown/conflicting flags" test_czm_unknown_and_conflict_flags
-run_test "czm dirty source rejects before mutation" test_czm_full_rejects_dirty_source
-run_test "czm system-only skips bump on dirty" test_czm_system_only_allows_dirty_and_skips_bump
+run_test "czm full run" test_czm_full_run
 run_test "czm --plan non-mutating" test_czm_plan_mode_nonmutating
-run_test "czm --plan --system-only disables bump" test_czm_plan_system_only_skips_bump
-run_test "czm no-change skips final apply" test_czm_no_change_skips_apply_without_shasum
-run_test "czm changed summary triggers apply" test_czm_changed_summary_triggers_selected_apply
 run_test "czm cleanup warning is nonfatal" test_czm_cleanup_warning_nonfatal
 run_test "--verbose sets VERBOSE=true and trace" test_verbose_sets_verbosity_context
 

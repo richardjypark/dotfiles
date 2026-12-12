@@ -765,3 +765,48 @@ ensure_hermes_tui_prebuilt() {
         ) || return $?
     fi
 }
+
+resolve_npm_cmd() {
+    local candidate resolved
+    if command -v mise >/dev/null 2>&1; then
+        candidate="$(cd "$HOME" && mise which npm 2>/dev/null || true)"
+        if [ -n "$candidate" ] && [ -x "$candidate" ] && "$candidate" -v >/dev/null 2>&1; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    fi
+    if command -v npm >/dev/null 2>&1; then
+        candidate="$(command -v npm)"
+        resolved="$candidate"
+        if command -v readlink >/dev/null 2>&1; then
+            resolved="$(readlink -f "$candidate" 2>/dev/null || printf '%s\n' "$candidate")"
+        fi
+        if [ -x "$resolved" ] && "$resolved" -v >/dev/null 2>&1; then
+            printf '%s\n' "$resolved"
+            return 0
+        fi
+        if [ -x "$candidate" ] && "$candidate" -v >/dev/null 2>&1; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+resolve_node_cmd() {
+    local node_cmd
+
+    node_cmd="$(dirname "$NPM_CMD")/node"
+    if [ -x "$node_cmd" ]; then
+        printf '%s\n' "$node_cmd"
+        return 0
+    fi
+
+    node_cmd="$(command -v node 2>/dev/null || true)"
+    if [ -n "$node_cmd" ] && [ -x "$node_cmd" ]; then
+        printf '%s\n' "$node_cmd"
+        return 0
+    fi
+
+    return 1
+}

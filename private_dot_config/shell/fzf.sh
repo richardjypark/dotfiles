@@ -2,8 +2,6 @@
 # FZF configuration - zsh only
 [ -n "$ZSH_VERSION" ] || return
 
-export FZF_BASE="$HOME/.local/share/fzf"
-
 # Resolve bat command once for all fzf previews.
 __dotfiles_bat_cmd="${DOTFILES_BAT_CMD:-}"
 if [[ -z "$__dotfiles_bat_cmd" ]]; then
@@ -65,8 +63,3 @@ export FZF_DEFAULT_OPTS="
   --bind 'ctrl-/:toggle-preview'
   --ansi
 "
-
-# Load fzf shell integrations from installed files (more portable than process substitution).
-# These scripts restore shell options in a way that can emit harmless zle noise on startup.
-[ -f "$FZF_BASE/shell/key-bindings.zsh" ] && source "$FZF_BASE/shell/key-bindings.zsh" 2>/dev/null
-[ -f "$FZF_BASE/shell/completion.zsh" ] && source "$FZF_BASE/shell/completion.zsh" 2>/dev/null

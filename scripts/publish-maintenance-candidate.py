@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Publish one verified maintenance PR through the repository's guarded push."""
+"""Publish one checked mise pin PR through the repository's guarded push."""
 
 import argparse
-import base64
 import importlib.util
 import json
 import os
@@ -11,7 +10,7 @@ import re
 import subprocess
 import sys
 
-SPEC = importlib.util.spec_from_file_location("candidate", Path(__file__).with_name("check-maintenance-candidate.py"))
+SPEC = importlib.util.spec_from_file_location("candidate", Path(__file__).with_name("check-mise-pins.py"))
 candidate = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(candidate)
 PREFIX = "maintenance/routine-pins/"
@@ -68,13 +67,17 @@ def check_owner(pr, repository, branch, login, expected_head=None):
     return head
 
 
-def check_pr_source(source, base, head, online):
+def identity(repository, base, run, attempt):
+    candidate.require(isinstance(repository, str) and candidate.REPOSITORY.fullmatch(repository), "invalid repository identity")
+    candidate.require(isinstance(base, str) and candidate.COMMIT.fullmatch(base), "invalid candidate base")
+    for value in (run, attempt):
+        candidate.require(isinstance(value, str) and re.fullmatch(r"[1-9]\d{0,19}", value), "invalid workflow run identity")
+
+
+def check_pr_source(source, base, head):
     candidate.git(source, "fetch", "--no-tags", "origin", head)
     common = candidate.git(source, "merge-base", base, head).decode().strip()
-    _, after, changes, contracts = candidate.source_diff(source, common, head, routine=True)
-    candidate.require(changes, "routine pull request has no patch changes")
-    if online:
-        candidate.release_records(changes, after, contracts)
+    candidate.require(candidate.source_diff(source, common, head, routine=True)[2], "routine pull request has no version changes")
 
 
 def inspect(source, repository, base, login):
@@ -85,7 +88,7 @@ def inspect(source, repository, base, login):
         return {"mode": "new", "number": "", "head": ""}
     pr = rows[0]
     head = check_owner(pr, repository, branch, login)
-    check_pr_source(source, base, head, online=True)
+    check_pr_source(source, base, head)
     return {"mode": "existing", "number": str(pr["number"]), "head": head}
 
 
@@ -105,21 +108,22 @@ def request_merge(source, repository, branch, number, head, automatic):
             "--delete-branch", "--match-head-commit", head)
 
 
-def publish(source, repository, base, login, run_id, attempt, bundle=None, existing=None, expected_head=None, automatic=False):
-    candidate.identity(repository, base, run_id, attempt)
+def publish(source, repository, base, login, run_id, attempt, existing=None, expected_head=None, automatic=False):
+    identity(repository, base, run_id, attempt)
     candidate.reference(source, base)
     branch, latest = default_state(source, repository)
     candidate.require(latest == base, "default branch moved; rerun preparation")
     remote = candidate.git(source, "remote", "get-url", "origin").decode().strip()
     candidate.require(remote in (f"https://github.com/{repository}", f"https://github.com/{repository}.git"), "publisher remote must be the selected GitHub repository")
-    candidate.require(not candidate.git(source, "diff", "--name-only", base)
-                      and not candidate.git(source, "ls-files", "--others", "--exclude-standard", "-z"), "publisher requires a clean trusted checkout")
     rows = open_routine_prs(source, repository)
     if existing:
+        candidate.require(not candidate.git(source, "diff", "--name-only", base)
+                          and not candidate.git(source, "ls-files", "--others", "--exclude-standard", "-z"),
+                          "refreshing a routine pull request requires a clean trusted checkout")
         candidate.require(len(rows) == 1 and str(rows[0]["number"]) == existing, "prepared pull request is no longer current")
         pr = rows[0]
         head = check_owner(pr, repository, branch, login, expected_head)
-        check_pr_source(source, base, head, online=False)
+        check_pr_source(source, base, head)
         common = candidate.git(source, "merge-base", base, head).decode().strip()
         if common != base:
             api(source, f"repos/{repository}/pulls/{existing}/update-branch", "PUT", {"expected_head_sha": head})
@@ -128,7 +132,7 @@ def publish(source, repository, base, login, run_id, attempt, bundle=None, exist
         return {"mode": "existing", "number": existing, "head": head}
 
     candidate.require(not rows, "a routine pull request appeared; rerun preparation")
-    after, changes = candidate.validate_bundle(bundle, source, base, repository, run_id, attempt)
+    before, after, changes = candidate.source_diff(source, base)
     candidate.require(changes, "empty candidates cannot create a pull request")
     candidate.require(re.fullmatch(r"[A-Za-z0-9-]+\[bot\]", login or ""), "configure the expected App bot login")
     user = api(source, "users/" + login)
@@ -144,7 +148,7 @@ def publish(source, repository, base, login, run_id, attempt, bundle=None, exist
                           and commit["commit"]["author"]["email"] == email and commit["commit"]["committer"]["email"] == email
                           and [parent["sha"] for parent in commit["parents"]] == [base], "occupied branch is not the expected App transaction")
         candidate.git(source, "fetch", "--no-tags", "origin", head)
-        _, recovered, _, _ = candidate.source_diff(source, base, head, routine=True)
+        recovered = candidate.source_diff(source, base, head, routine=True)[1]
         candidate.require(recovered == after, "occupied branch contents differ from the prepared candidate")
     else:
         candidate.git(source, "config", "--local", "user.name", login)
@@ -158,28 +162,27 @@ def publish(source, repository, base, login, run_id, attempt, bundle=None, exist
         # Create the transaction after setting the App identity. An initial empty
         # change can retain the runner's previous author even after config changes.
         run(source, "jj", "new", base)
-        for path in candidate.PATHS:
-            if candidate.working_file(source, path) != after[path]:
-                (Path(source) / path).write_bytes(after[path])
+        paths = [path for path in candidate.PATHS if after[path] != before[path]]
+        for path in paths:
+            (Path(source) / path).write_bytes(after[path])
         run(source, "jj", "status", "--quiet")
-        paths = [item["path"] for item in bundle["files"]]
-        run(source, "jj", "commit", "-m", "chore: refresh verified tool patches", *paths)
+        run(source, "jj", "commit", "-m", "chore: update mise tools", *paths)
         head = run(source, "jj", "log", "-r", "@-", "--no-graph", "--template", "commit_id").decode().strip()
-        _, committed, _, _ = candidate.source_diff(source, base, head, routine=True)
+        committed = candidate.source_diff(source, base, head, routine=True)[1]
         candidate.require(committed == after, "committed transaction differs from the checked candidate")
         run(source, "jj", "bookmark", "create", name, "-r", "@-")
         run(source, "bash", str(Path(source) / "dot_local/bin/executable_dotfiles-push"), "--bookmark", name, "--remote", "origin")
 
     # Check again after push. A moved default cannot use the stale preparation.
     candidate.require(default_state(source, repository) == (branch, base), "default branch moved after publication; rerun preparation to recover the branch")
-    lines = ["Update verified tool patches within the current release lines.", "", "| Tool | Current | Target | Published |", "| --- | --- | --- | --- |"]
-    for record in bundle["dependencies"]:
-        lines.append(f"| {record['name']} | {record['current']} | {record['target']} | {record['publishedAt']} |")
-    lines.extend(("", "Stable releases are at least seven days old. All four platform hashes were verified.",
+    lines = ["Update the mise tools within their current major versions.", "", "| Tool | Current | Target |", "| --- | --- | --- |"]
+    for change in changes:
+        lines.append(f"| {change['name']} | {change['current']} | {change['target']} |")
+    lines.extend(("", "Each release is at least seven days old. mise.lock holds a sha256 checksum for each changed tool on nine platforms.",
                   f"Base: `{base}`. [Preparation run](https://github.com/{repository}/actions/runs/{run_id}).",
                   "", "Validation: focused preparation checks passed; required PR checks must pass before merge."))
     pr = api(source, f"repos/{repository}/pulls", "POST", {"head": name, "base": branch,
-             "title": "chore: refresh verified tool patches", "body": "\n".join(lines)})
+             "title": "chore: update mise tools", "body": "\n".join(lines)})
     number = str(pr["number"])
     check_owner(pr, repository, branch, login, head)
     request_merge(source, repository, branch, number, head, automatic)
@@ -201,9 +204,8 @@ def main():
         if args.operation == "inspect":
             result = inspect(args.source, args.repository, args.base, args.login)
         else:
-            bundle = candidate.decode_json(base64.b64decode(os.environ.get("MAINTENANCE_CANDIDATE", ""), validate=True)) if not args.existing else None
             result = publish(args.source, args.repository, args.base, args.login, os.environ.get("GITHUB_RUN_ID"),
-                             os.environ.get("GITHUB_RUN_ATTEMPT"), bundle, args.existing, args.expected_head, args.auto_merge)
+                             os.environ.get("GITHUB_RUN_ATTEMPT"), args.existing, args.expected_head, args.auto_merge)
         print(json.dumps(result))
         return 0
     except (OSError, ValueError, KeyError, TypeError) as error:

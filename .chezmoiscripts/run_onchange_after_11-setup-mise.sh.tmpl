@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+{{ includeTemplate "setup/helper-hashes.tmpl" . }}
+set -euo pipefail
+. "$HOME/.local/lib/chezmoi-helpers.sh"
+
+MISE_CONFIG_HASH="{{ include "private_dot_config/mise/conf.d/dotfiles.toml" | sha256sum }}-{{ include "private_dot_config/mise/conf.d/workstation.toml" | sha256sum }}-{{ include "private_dot_config/mise/mise.lock" | sha256sum }}"
+PYTHON_VERSION="{{ .python.version }}"
+RESOLVED_ROLE="{{ includeTemplate "resolved-role" . }}"
+PI_AUTORESEARCH_REPO="github.com/davebcn87/pi-autoresearch"
+PI_AUTORESEARCH_SOURCE="https://$PI_AUTORESEARCH_REPO@703a8f12ce80259d65bec41029c8136ce60686ff"
+
+if ! command -v mise >/dev/null 2>&1; then
+    case "$(uname -s)" in
+        Darwin)
+            if ! command -v brew >/dev/null 2>&1; then
+                eecho "Homebrew is required to install mise on macOS."
+                exit 1
+            fi
+            brew install mise
+            ;;
+        Linux)
+            if command -v pacman >/dev/null 2>&1; then
+                run_privileged pacman -S --noconfirm --needed mise
+            elif command -v apt-get >/dev/null 2>&1; then
+                if ! require_trust_for_remote_installer "mise extrepo repository"; then
+                    [ "$RESOLVED_ROLE" = server ] && exit 0
+                    exit 1
+                fi
+                run_privileged apt-get install -y extrepo
+                run_privileged extrepo enable mise
+                run_privileged apt-get update
+                run_privileged apt-get install -y mise
+            else
+                eecho "Install mise with this system's package manager, then rerun chezmoi apply."
+                exit 1
+            fi
+            ;;
+        *)
+            eecho "Unsupported operating system for mise setup."
+            exit 1
+            ;;
+    esac
+fi
+if ! command -v mise >/dev/null 2>&1; then
+    eecho "mise installation did not put mise on PATH. Rerun chezmoi apply after fixing PATH."
+    exit 1
+fi
+
+cd "$HOME"
+if ! missing="$(mise ls --missing --no-header 2>/dev/null)" || [ -n "$missing" ]; then
+    require_trust_for_remote_download "the tool releases in ~/.config/mise/mise.lock" || exit 1
+fi
+vecho "Installing the locked mise tools ($MISE_CONFIG_HASH)..."
+run_quiet mise install
+mise reshim
+missing="$(mise ls --missing --no-header 2>/dev/null || true)"
+if [ -n "$missing" ]; then
+    eecho "mise did not install every configured tool:"
+    eecho "$missing"
+    exit 1
+fi
+
+if ! mise exec -- uv python find --managed-python "$PYTHON_VERSION" >/dev/null 2>&1; then
+    require_trust_for_remote_download "Python $PYTHON_VERSION through uv" || exit 1
+    run_quiet mise exec -- uv python install "$PYTHON_VERSION"
+fi
+
+if mise which pi >/dev/null 2>&1; then
+    pi_sources="$(mise exec -- pi list 2>/dev/null | awk -v repo="$PI_AUTORESEARCH_REPO" '/^  [^ ]/ && index($0, repo) { sub(/^  /, ""); print }')"
+    while IFS= read -r source; do
+        if [ -n "$source" ] && [ "$source" != "$PI_AUTORESEARCH_SOURCE" ]; then
+            run_quiet mise exec -- pi remove "$source"
+        fi
+    done <<< "$pi_sources"
+    if ! grep -Fqx "$PI_AUTORESEARCH_SOURCE" <<< "$pi_sources"; then
+        require_trust_for_remote_installer "$PI_AUTORESEARCH_SOURCE" || exit 1
+        run_quiet mise exec -- pi install "$PI_AUTORESEARCH_SOURCE"
+    fi
+fi
+
+for name in jj nvim starship uv codex codex-code-mode-host fzf pi claude node npm npx corepack yarn pnpm; do
+    link="$HOME/.local/bin/$name"
+    if [ -L "$link" ]; then
+        case "$(readlink "$link")" in
+            "$HOME/.local/neovim/"*|"$HOME/.local/share/fzf/"*|"$HOME/.local/share/pi-cli/"*|"$HOME/.local/share/mise/installs/"*|"$HOME/.nvm/"*|"$HOME/.codex/packages/"*|/opt/homebrew/*|/usr/local/*)
+                rm "$link"
+                ;;
+        esac
+    elif [ -f "$link" ]; then
+        case "$name" in
+            jj|starship|uv|codex) rm "$link" ;;
+        esac
+    fi
+done
+if [ -L "$HOME/.bun/bin/bun" ]; then
+    case "$(readlink "$HOME/.bun/bin/bun")" in
+        /opt/homebrew/*|/usr/local/*) rm "$HOME/.bun/bin/bun" ;;
+    esac
+fi
+if mise which npm >/dev/null 2>&1 && mise exec -- npm ls -g --depth=0 @anthropic-ai/claude-code >/dev/null 2>&1; then
+    run_quiet mise exec -- npm uninstall -g @anthropic-ai/claude-code
+fi
+rm -rf "$HOME/.local/neovim" "$HOME/.local/share/pi-cli" "$HOME/.local/share/fzf"
+mise reshim
+
+prune_unused_node_versions() {
+    local prunable version install_dir link
+    if ! prunable="$(mise ls --prunable --no-header node 2>/dev/null)"; then
+        vecho "Keeping old Node versions: mise could not list unused versions."
+        return 0
+    fi
+    [ -n "$prunable" ] || return 0
+    while read -r _ version _; do
+        [ -n "$version" ] || continue
+        if ! install_dir="$(mise where "node@$version" 2>/dev/null)" || [ -z "$install_dir" ]; then
+            vecho "Keeping old Node versions: mise could not locate node@$version."
+            return 0
+        fi
+        for link in "$HOME/.local/bin/"*; do
+            [ -L "$link" ] || continue
+            case "$(readlink "$link")" in
+                "$install_dir"/*)
+                    vecho "Keeping old Node versions: $link still uses $install_dir."
+                    return 0
+                    ;;
+            esac
+        done
+    done <<< "$prunable"
+    if ! run_quiet mise prune --yes --tools node; then
+        eecho "Warning: mise could not remove unused Node versions. Run 'mise prune node' to see why."
+    fi
+}
+prune_unused_node_versions
+
+vecho "mise setup complete: $(mise --version)"

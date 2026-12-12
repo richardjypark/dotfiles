@@ -60,8 +60,6 @@ jobs:
             args+=(--routine)
           fi
           python3 scripts/check-mise-pins.py "${args[@]}"
-          python3 scripts/check-package-lock-changes.py --base "$base" --head "$PR_HEAD" \
-            --online --summary "$GITHUB_STEP_SUMMARY"
       - name: Record the final candidate status
         if: always()
         env:

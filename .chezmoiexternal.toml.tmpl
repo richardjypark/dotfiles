@@ -25,13 +25,3 @@ exact = true
 stripComponents = 1
 refreshPeriod = "168h"
 exclude = ["*/.editorconfig", "*/.gitattributes", "*/.github", "*/.gitignore"]
-
-
-[".local/share/fzf"]
-type = "git-repo"
-url = "https://github.com/junegunn/fzf.git"
-exact = true
-refreshPeriod = "168h"
-clone.args = ["--depth=1", "--branch", "v0.75.0"]
-# Pull the pinned tag, not the default branch; a newer pinned tag fast-forwards.
-pull.args = ["--ff-only", "--quiet", "origin", "refs/tags/v0.75.0"]

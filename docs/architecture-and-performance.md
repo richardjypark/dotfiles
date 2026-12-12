@@ -39,11 +39,7 @@ Fast subsequent runs rely on:
 - state-file short-circuiting
 - pinned artifacts with checksum verification
 - local download cache reuse (`~/.cache/chezmoi-downloads`)
-- optional parallel prefetch (`run_onchange_before_02-prefetch-assets.sh.tmpl`)
-
-Tuning note:
-
-- `CHEZMOI_PREFETCH_JOBS` defaults to `4`; use roughly `min(cores, 8)` on modern machines to balance throughput and API/network pressure.
+- mise's install cache and lock checksums for the mise tools
 
 ## Validation Checklist
 
@@ -53,10 +49,10 @@ Use focused tests while editing. Before completing a task, run the aggregate non
 ./tests/all
 ```
 
-The local command does not install packages or use the network. It reports managed npm suites as skipped when their dependencies are absent. Skipped suites are not passes and must be included in the result summary. CI installs the committed npm dependencies and uses required mode:
+The local command does not install packages. It reports a suite as skipped when its tool is absent. Skipped suites are not passes and must be included in the result summary. CI installs every tool and uses required mode:
 
 ```bash
-REQUIRE_MANAGED_NPM_TESTS=1 ./tests/all
+REQUIRE_ALL_TESTS=1 REQUIRE_LINT_TOOLS=1 ./tests/all
 ```
 
 The suites run in parallel, one per CPU core by default, and the report lists them in a fixed order with each suite's duration. Set `TESTS_JOBS=1` to run them one at a time, for example to find a suite that fails only when another suite runs beside it.

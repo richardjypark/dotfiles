@@ -16,10 +16,9 @@ SHELL_TESTS = (
     "tests/all",
     "tests/syntax",
     "tests/lint-shell",
-    "tests/test-cz-maintenance.sh",
     "tests/test-chezmoi-update-helpers.sh",
     "tests/test-cz-wrappers.sh",
-    "tests/test-mise-migration.sh",
+    "tests/test-mise-roles.sh",
     "tests/test-syntax-startup.sh",
 )
 

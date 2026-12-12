@@ -175,15 +175,15 @@ class RoleAndOverrideTest(unittest.TestCase):
             config = Path(directory) / "chezmoi.toml"
             config.write_text('[data]\nrole = "server"\nprofile = "standard"\n')
             command = ["chezmoi", "--source", str(ROOT), "--config", str(config)]
-            script = (ROOT / ".chezmoiscripts/run_onchange_after_36-setup-codex.sh.tmpl").read_text()
+            script = (ROOT / ".chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl").read_text()
             env = {**os.environ, "CHEZMOI_ROLE": "", "CHEZMOI_PROFILE": ""}
             server = subprocess.run(command + ["execute-template"], input=script, text=True,
                                     capture_output=True, check=True, env=env).stdout
-            self.assertIn('if [ "server" = "server" ]; then', server)
+            self.assertIn('RESOLVED_ROLE="server"', server)
             env["CHEZMOI_ROLE"] = "workstation"
             workstation = subprocess.run(command + ["execute-template"], input=script, text=True,
                                          capture_output=True, check=True, env=env).stdout
-            self.assertIn('if [ "workstation" = "server" ]; then', workstation)
+            self.assertIn('RESOLVED_ROLE="workstation"', workstation)
             self.assertNotEqual(server, workstation)
             env["CHEZMOI_ROLE"] = "invalid"
             result = subprocess.run(command + ["execute-template"], input=script, text=True,

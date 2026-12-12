@@ -50,7 +50,7 @@ check_template() {
     local profile role
 
     if ! command -v chezmoi >/dev/null 2>&1; then
-        if [ "${REQUIRE_MANAGED_NPM_TESTS:-0}" = "1" ]; then
+        if [ "${REQUIRE_ALL_TESTS:-0}" = "1" ]; then
             fail "$file (chezmoi is required)"
         else
             skip "$file (chezmoi is not installed)"

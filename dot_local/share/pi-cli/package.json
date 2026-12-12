@@ -1,9 +1,0 @@
-{
-  "name": "pi-cli-managed",
-  "private": true,
-  "version": "0.1.0",
-  "description": "Machine-local managed pi CLI install built from a committed lockfile",
-  "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.8.0"
-  }
-}

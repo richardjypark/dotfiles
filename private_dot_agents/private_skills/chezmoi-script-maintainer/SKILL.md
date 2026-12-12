@@ -10,7 +10,7 @@ Read `references/script-patterns.md` first.
 ## Rules
 
 - Match the names and order of adjacent scripts: `run_onchange_before_*` for prerequisites, `run_onchange_after_*` for most setup, `run_after_*` only for the few steps that must run on every apply.
-- Use `#!/usr/bin/env bash` and `set -euo pipefail`, then source `$HOME/.local/lib/chezmoi-helpers.sh`. It loads `chezmoi/core.sh`, `artifacts.sh`, and `npm.sh`, which set `VERBOSE`, `STATE_DIR`, `vecho`, and `eecho`. Do not define them again.
+- Use `#!/usr/bin/env bash` and `set -euo pipefail`, then source `$HOME/.local/lib/chezmoi-helpers.sh`. It loads `chezmoi/core.sh` and `artifacts.sh`, which set `VERBOSE`, `STATE_DIR`, `vecho`, and `eecho`. Do not define them again.
 - Keep scripts idempotent: a repeated `chezmoi apply` skips expensive work. Check fast (command exists, version matches) before you run an installer.
 - Track one-time work with `should_skip_state` and `mark_state`. `should_skip_state` honors a forced update; use `state_exists` only when a forced update must not rerun the step.
 - Gate remote installers and downloads with `require_trust_for_remote_installer` or `require_trust_for_remote_download` (`TRUST_ON_FIRST_USE_INSTALLERS=1`).

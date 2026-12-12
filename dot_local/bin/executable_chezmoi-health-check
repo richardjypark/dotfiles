@@ -59,16 +59,7 @@ CHEZMOI_SOURCE_DIR="${CHEZMOI_SOURCE_DIR:-$(chezmoi source-path 2>/dev/null || t
 if [ -z "$CHEZMOI_SOURCE_DIR" ]; then
     CHEZMOI_SOURCE_DIR="$HOME/.local/share/chezmoi"
 fi
-CHEZMOI_VERSION_FILE="$CHEZMOI_SOURCE_DIR/.chezmoiversion.toml"
 CHEZMOI_DATA_FILE="$CHEZMOI_SOURCE_DIR/.chezmoidata.toml"
-
-get_pinned_version() {
-    local key="$1"
-    if [ ! -f "$CHEZMOI_VERSION_FILE" ]; then
-        return 1
-    fi
-    sed -n "s/^${key} = \"\\([^\"]*\\)\"/\\1/p" "$CHEZMOI_VERSION_FILE" | head -1
-}
 
 get_toml_section_value() {
     local file="$1"
@@ -247,7 +238,7 @@ else
     check_warn "~/.local/bin missing from PATH (managed cz* commands may be unavailable in this shell)"
 fi
 
-for tool in czu czuf czl czm czclean czb czvc chezmoi-rerun-script chezmoi-bump chezmoi-check-versions; do
+for tool in czu czuf czl czm czclean czvc chezmoi-rerun-script; do
     if is_installed "$tool"; then
         check_pass "$tool: $(command -v "$tool")"
     else
@@ -258,25 +249,25 @@ done
 vecho ""
 vecho "--- Development Tools ---"
 
-if command -v mise >/dev/null 2>&1; then
-    MISE_NODE_PATH="$(mise which node 2>/dev/null || true)"
-    if [ -n "$MISE_NODE_PATH" ] && [ -x "$MISE_NODE_PATH" ]; then
-        PATH="$(dirname "$MISE_NODE_PATH"):$PATH"
-        export PATH
-        hash -r 2>/dev/null || true
-    fi
-fi
-
-if is_installed fzf; then
-    FZF_VERSION=$(fzf --version 2>/dev/null | awk '{print $1}' || echo "unknown")
-    FZF_PINNED="$(get_pinned_version "fzf" || true)"
-    if [ -n "$FZF_PINNED" ] && [ "$FZF_VERSION" != "$FZF_PINNED" ]; then
-        check_warn "fzf: $FZF_VERSION (pinned: $FZF_PINNED)"
+if is_installed mise; then
+    check_pass "mise: $(mise --version 2>/dev/null || echo unknown)"
+    MISE_MISSING="$(cd "$HOME" && mise ls --missing --no-header 2>/dev/null || true)"
+    if [ -n "$MISE_MISSING" ]; then
+        check_fail "mise tools are missing; run czm, czl, or 'mise install' in ~"
+        printf '%s\n' "$MISE_MISSING"
     else
-        check_pass "fzf: $FZF_VERSION"
+        check_pass "mise tools: every configured version is installed"
     fi
+    for tool in jj nvim starship uv fzf node codex claude bun pi; do
+        (cd "$HOME" && mise which "$tool" >/dev/null 2>&1) || continue
+        TOOL_PATH="$(command -v "$tool" 2>/dev/null || true)"
+        case "$TOOL_PATH" in
+            ""|"${MISE_DATA_DIR:-$HOME/.local/share/mise}"/*) ;;
+            *) check_warn "$tool resolves to $TOOL_PATH, not mise; remove that copy" ;;
+        esac
+    done
 else
-    check_warn "fzf not installed"
+    check_fail "mise not installed"
 fi
 
 if is_installed bat; then
@@ -306,22 +297,6 @@ else
     check_warn "eza/exa not installed"
 fi
 
-if is_installed nvim; then
-    NVIM_VERSION="$(nvim --version 2>/dev/null | head -1 || echo "unknown")"
-    NVIM_PINNED="$(get_pinned_version "neovim" || true)"
-    check_tool_version_against_pin "neovim" "$NVIM_VERSION" "$NVIM_PINNED"
-else
-    check_warn "neovim not installed"
-fi
-
-if is_installed starship; then
-    STARSHIP_VERSION="$(starship --version 2>/dev/null | head -1 || echo "unknown")"
-    STARSHIP_PINNED="$(get_pinned_version "starship" || true)"
-    check_tool_version_against_pin "starship" "$STARSHIP_VERSION" "$STARSHIP_PINNED"
-else
-    check_warn "starship not installed"
-fi
-
 if is_installed go; then
     GO_VERSION="$(go version 2>/dev/null || echo "unknown")"
     GO_PINNED="$(get_pinned_data_value "pinned.go" "version" || true)"
@@ -330,80 +305,12 @@ else
     check_warn "go not installed"
 fi
 
-if is_installed mise; then
-    check_pass "mise: $(mise --version 2>/dev/null || echo unknown)"
-    if mise exec -- node --version >/dev/null 2>&1; then
-        check_pass "Node.js: $(mise exec -- node --version)"
-    else
-        check_warn "Node.js is not installed for the active mise configuration"
-    fi
-else
-    check_warn "mise not installed"
-fi
-
-if is_installed uv; then
-    UV_VERSION=$(uv --version 2>/dev/null | awk '{print $2}' || echo "unknown")
-    UV_PINNED="$(get_pinned_version "uv" || true)"
-    check_tool_version_against_pin "uv" "$UV_VERSION" "$UV_PINNED"
-else
-    check_warn "uv not installed"
-fi
-
-if is_installed jj; then
-    JJ_VERSION=$(jj version 2>/dev/null | awk '{print $2}' || echo "unknown")
-    JJ_PINNED="$(get_pinned_version "jj" || true)"
-    check_tool_version_against_pin "jj" "$JJ_VERSION" "$JJ_PINNED"
-else
-    check_warn "jj not installed"
-fi
-
-if is_installed claude; then
-    CLAUDE_VERSION="$(claude --version 2>/dev/null | head -1 || echo "unknown")"
-    CLAUDE_PINNED="$(get_pinned_version "claude_code_npm" || true)"
-    if [ -z "$CLAUDE_PINNED" ]; then
-        CLAUDE_PINNED="$(get_pinned_data_value "pinned.claude" "npm_version" || true)"
-    fi
-    check_tool_version_against_pin "Claude Code" "$CLAUDE_VERSION" "$CLAUDE_PINNED"
-else
-    check_warn "Claude Code not installed"
-fi
-
-if is_installed codex; then
-    CODEX_VERSION="$(codex --version 2>/dev/null | awk '{print $NF}' || echo "unknown")"
-    CODEX_PINNED="$(get_pinned_version "codex" || true)"
-    check_tool_version_against_pin "Codex CLI" "$CODEX_VERSION" "$CODEX_PINNED"
-else
-    check_warn "Codex CLI not installed"
-fi
-
-if is_installed bun; then
-    BUN_VERSION=$(bun --version 2>/dev/null || echo "unknown")
-    BUN_PINNED="$(get_pinned_version "bun" || true)"
-    check_tool_version_against_pin "bun" "$BUN_VERSION" "$BUN_PINNED"
-else
-    check_warn "bun not installed"
-fi
-
 if is_installed tailscale; then
     TAILSCALE_VERSION="$(tailscale version 2>/dev/null | awk 'NR==1{print $1}' || echo "unknown")"
-    TAILSCALE_PINNED="$(get_pinned_version "tailscale" || true)"
+    TAILSCALE_PINNED="$(get_pinned_data_value "pinned.tailscale" "version" || true)"
     check_tool_version_against_pin "tailscale" "$TAILSCALE_VERSION" "$TAILSCALE_PINNED"
 else
     check_warn "tailscale not installed"
-fi
-
-if is_installed pnpm; then
-    PNPM_VERSION=$(pnpm --version 2>/dev/null || echo "unknown")
-    check_pass "pnpm: $PNPM_VERSION"
-else
-    check_warn "pnpm not installed"
-fi
-
-if is_installed yarn; then
-    YARN_VERSION=$(yarn --version 2>/dev/null || echo "unknown")
-    check_pass "yarn: $YARN_VERSION"
-else
-    check_warn "yarn not installed"
 fi
 
 if is_installed tmux; then

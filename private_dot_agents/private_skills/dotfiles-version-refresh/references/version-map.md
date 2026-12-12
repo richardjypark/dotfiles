@@ -2,25 +2,33 @@
 
 Use this map to propagate version bumps safely.
 
-## Pins That `chezmoi-bump` Owns
+## Pins That mise Owns
 
-`chezmoi-bump --help` lists these dependencies. The tool updates their values in `.chezmoidata.toml` `[pinned.*]`, `.chezmoiversion.toml` `[versions]`, `.chezmoiexternal.toml.tmpl`, and the Pi package and settings files together. Use the tool; do not edit these values by hand.
+`private_dot_config/mise/conf.d/dotfiles.toml` (every host) and `conf.d/workstation.toml` (workstations) pin exact versions. `private_dot_config/mise/mise.lock` holds a sha256 checksum for each tool on nine platforms. The daily workflow runs `scripts/refresh-mise-pins.py` and updates both. After a manual version edit, run these commands from the source root with the sandbox off (mise needs TLS):
+
+```bash
+env $(env | awk -F= '/^MISE_/{print "-u " $1}') MISE_CONFIG_DIR="$PWD/private_dot_config/mise" MISE_LOCKFILE_AUTO_PRUNE=true mise lock --global <tool>...
+python3 scripts/check-mise-pins.py --source . --base master
+```
+
+Name only the tools you changed, so the other entries stay byte-identical. Do not pass `--platform` to `mise lock`: `mise install` adds the missing default platforms, and the managed lock then drifts.
 
 ## Pins That Need Manual Edits
 
 - `.chezmoidata.toml`
   - `python.version`
-  - `[pinned.go]`, with `.chezmoiversion.toml` `versions.go`
+  - `[pinned.go]`
+  - `[pinned.chezmoi]` (the prerequisites minimum and the CI install) and `[pinned.tailscale]`, each with its release SHA-256 values
   - `[pinned.hermes_agent]` `version`, `ref`, `repo_url`, `branch`, and `extras`
   - `[pinned.antigravity_cli]` `version`, `build`, `linux_x86_64_sha256`, and `linux_arm64_sha256` (Linux only; macOS follows the Homebrew cask `antigravity-cli`). Read `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json` and `linux_arm64.json`: each `url` holds `<version>-<build>`. Download both tarballs, confirm each SHA-512 equals the manifest `sha512`, then pin the SHA-256 of each file.
 - `.chezmoiexternal.toml.tmpl`
-  - Oh My Zsh archive commit URL
-- `private_dot_config/mise/modify_config.toml`
-  - Global Node and package-manager defaults for managed agent tools.
-  - Project-specific Erlang, Elixir, Node, and package-manager versions belong in each project's `mise.toml`.
+  - Oh My Zsh archive commit URL and the zsh-syntax-highlighting and zsh-autosuggestions tags
+- `pi-autoresearch` commit
+  - `PI_AUTORESEARCH_SOURCE` in `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl` and the `packages` entry in `dot_pi/agent/settings.json`.
+- Project-specific Erlang, Elixir, Node, and package-manager versions belong in each project's `mise.toml`.
 - `.github/workflows/*.yml`
-  - `go-version` follows the `[pinned.go]` minor line, and `node-version` follows the mise Node pin. `tests/test_ci_versions.py` checks both.
-  - PyYAML in `managed-npm-safety.yml` has no updater. Bump `PYYAML_VERSION` and `PYYAML_SHA256` together; take the sdist SHA256 from the PyPI JSON API (`https://pypi.org/pypi/PyYAML/<version>/json`).
+  - `go-version` follows the `[pinned.go]` minor line, and every workflow uses one `jdx/mise-action` commit. `tests/test_ci_versions.py` checks both.
+  - PyYAML in `repository-validation.yml` has no updater. Bump `PYYAML_VERSION` and `PYYAML_SHA256` together; take the sdist SHA256 from the PyPI JSON API (`https://pypi.org/pypi/PyYAML/<version>/json`).
 - `.github/tools/shell-test-debs.sha256`
   - The zsh, zsh-common, and ripgrep packages for the Linux CI job (Ubuntu 24.04, amd64), as `<sha256>  <file>` lines. Take each hash from the signed index with `apt-cache show <package>=<version>` on Ubuntu 24.04 amd64. A changed list changes the cache key, so the next run downloads and checks the new files.
 - `dot_local/bin/executable_dotfiles-secret-scan`
@@ -32,12 +40,10 @@ Use this map to propagate version bumps safely.
 
 ## Script Touchpoints
 
-- `.chezmoiscripts/run_onchange_after_20-setup-fzf.sh.tmpl`
-  - Keep version extraction logic compatible with the external pin format.
-- `.chezmoiscripts/run_after_30-setup-mise.sh.tmpl`
-  - Keep global agent Node installation aligned with `private_dot_config/mise/modify_config.toml`.
-- `.chezmoiscripts/run_onchange_after_25-setup-uv.sh.tmpl`
-  - Keep Python setup aligned with `.chezmoidata.toml`.
+- `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl`
+  - Installs the locked mise tools, Python from `python.version`, and the pinned `pi-autoresearch` commit. Its hash covers the two `conf.d` files and `mise.lock`, so a pin change reruns it.
+- `private_dot_config/mise/modify_config.toml`
+  - Removes the pinned tools from `~/.config/mise/config.toml`. It reads their names from `conf.d`, so a new pin needs no edit here.
 - `.chezmoiscripts/run_onchange_after_36-setup-antigravity-cli.sh.tmpl`
   - Keep the release URL layout (`<version>-<build>/linux-x64|linux-arm/…`) aligned with `[pinned.antigravity_cli]`.
 - `.chezmoiscripts/run_onchange_after_29-setup-ibkr-data-deps.sh.tmpl`

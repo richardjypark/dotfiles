@@ -4,15 +4,13 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: czm [--system-only | --bump-pins] [--plan] [--verbose]
+Usage: czm [--plan] [--verbose]
 
-Run macOS Homebrew maintenance and converge the chezmoi-managed tools.
-No arguments preserves full maintenance, including stable-pin bumps.
+Sync and apply the dotfiles, install the locked mise tools, and upgrade
+Homebrew. The daily workflow updates the tool versions in the dotfiles source.
 
-  --system-only  Update Homebrew without changing or re-applying source pins.
-  --bump-pins    Explicitly request full maintenance (the current default).
-  --plan         Report planned work without installing, applying, fetching, or rebasing.
-  --verbose      Show synchronization and command details.
+  --plan     Report planned work without installing, applying, fetching, or rebasing.
+  --verbose  Show synchronization and command details.
 EOF
 }
 
@@ -46,17 +44,8 @@ if [ "$CZ_MAINTENANCE_PLAN" = "true" ]; then
     HOMEBREW_NO_AUTO_UPDATE=1 maintenance_run brew outdated --formula
     HOMEBREW_NO_AUTO_UPDATE=1 maintenance_run brew outdated --cask --greedy
 
-    if [ "$CZ_MAINTENANCE_SYSTEM_ONLY" = "false" ]; then
-        echo "==> [plan] Checking stable-pin updates without mutating source..."
-        maintenance_run chezmoi-bump --dry-run --all --force
-    fi
-
     echo "==> czm plan complete (network reads and cache writes may have occurred)."
     exit 0
-fi
-
-if [ "$CZ_MAINTENANCE_SYSTEM_ONLY" = "false" ]; then
-    require_clean_chezmoi_source_for_bump czm
 fi
 
 if command -v sudo >/dev/null 2>&1; then
@@ -71,35 +60,13 @@ fi
 echo "==> Synchronizing and applying current chezmoi source..."
 CHEZMOI_MACOS_MAINTENANCE_MODE=1 maintenance_run czuf
 
+echo "==> Installing the locked mise tools..."
+(cd "$HOME" && maintenance_run mise install)
+
 echo "==> Updating Homebrew casks and formulae..."
 maintenance_run brew update
-# --yes skips Homebrew's default confirmation; it does not answer sudo or macOS prompts.
-# Casks run first so pkg installers start sooner after the sudo refresh above.
 maintenance_run brew upgrade --cask --greedy --yes
 maintenance_run brew upgrade --formula --yes
-
-if [ "$CZ_MAINTENANCE_SYSTEM_ONLY" = "false" ]; then
-    echo "==> Updating stable source pins atomically..."
-    maintenance_run chezmoi-bump --all --force
-
-    source_change_status=0
-    if chezmoi_source_has_changes; then
-        echo "==> Re-applying changed stable pins..."
-        # Externals are cached by URL, so a bumped pin downloads without a forced refresh.
-        TRUST_ON_FIRST_USE_INSTALLERS=1 CHEZMOI_FORCE_UPDATE=1 BREW_CLEANUP=false \
-            run_with_optional_output_sanitizer \
-            run_chezmoi_with_source apply --force
-    else
-        source_change_status=$?
-        if [ "$source_change_status" -gt 1 ]; then
-            echo "czm: failed to inspect source changes after pin bump." >&2
-            exit "$source_change_status"
-        fi
-        echo "==> No pin changes detected; skipping final chezmoi apply."
-    fi
-else
-    echo "==> System-only mode: skipping stable-pin update and final apply."
-fi
 
 echo "==> Running Homebrew cleanup..."
 if ! maintenance_run brew cleanup; then

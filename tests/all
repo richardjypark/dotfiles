@@ -23,7 +23,6 @@ PASS_COUNT=0
 FAIL_COUNT=0
 SKIP_COUNT=0
 FAILED_SUITES=""
-REQUIRE_MANAGED_NPM_TESTS="${REQUIRE_MANAGED_NPM_TESTS:-0}"
 REQUIRE_ALL_TESTS="${REQUIRE_ALL_TESTS:-0}"
 TESTS_JOBS="${TESTS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 case "$TESTS_JOBS" in
@@ -126,44 +125,6 @@ run_lint_suite() {
     run_suite "$name" bash "$script"
 }
 
-managed_npm_available() {
-    [ -d "$1/node_modules" ]
-}
-
-run_managed_npm_suite() {
-    local name="$1"
-    local project_dir="$2"
-    local suite_fn="$3"
-
-    if ! managed_npm_available "$project_dir"; then
-        if [ "$REQUIRE_MANAGED_NPM_TESTS" = "1" ]; then
-            known_suite "$name (dependencies are not installed)" fail
-        else
-            known_suite "$name (dependencies are not installed)" skip
-        fi
-        return
-    fi
-
-    run_suite "$name" "$suite_fn"
-}
-
-verify_npm_lock() {
-    local install="npm ci --ignore-scripts --no-fund --no-audit"
-    python3 "$REPO_ROOT/dot_local/private_lib/chezmoi/npm-lock-install.py" "$PWD" && return 0
-    printf '[HINT] node_modules does not match package-lock.json. Reinstall it, then run again:\n' >&2
-    printf '  (cd %q && %s)\n' "$PWD" "$install" >&2
-    printf '  In the Claude Code sandbox, add: --cache "$TMPDIR/npm-cache"\n' >&2
-    return 1
-}
-
-check_pi_cli() {
-    (
-        cd "$REPO_ROOT/dot_local/share/pi-cli"
-        verify_npm_lock || exit $?
-        ./node_modules/.bin/pi --version
-    )
-}
-
 if ! python3 -c 'import yaml' >/dev/null 2>&1; then
     if yaml_path="$(bash "$REPO_ROOT/tests/lib/pyyaml-path.sh")"; then
         export PYTHONPATH="$yaml_path${PYTHONPATH:+:$PYTHONPATH}"
@@ -183,21 +144,17 @@ run_suite "Antigravity status line" python3 "$REPO_ROOT/tests/test_antigravity_s
 run_suite "access guard behavior" python3 "$REPO_ROOT/tests/test_access_guards.py"
 run_host_neutral_suite run_lint_suite "ShellCheck" shellcheck "$REPO_ROOT/tests/lint-shell"
 run_host_neutral_suite run_lint_suite "actionlint" actionlint "$REPO_ROOT/tests/lint-actions"
-run_suite "maintenance behavior" bash "$REPO_ROOT/tests/test-cz-maintenance.sh"
-run_suite "chezmoi-bump checksum hand-off" python3 "$REPO_ROOT/tests/test_chezmoi_bump_checksums.py"
 run_suite "safe daily update policy" python3 "$REPO_ROOT/tests/test_safe_daily_updates.py"
 run_suite "mise pin policy" python3 "$REPO_ROOT/tests/test_mise_pins.py"
 run_host_neutral_suite run_suite "maintenance candidate and publisher" python3 "$REPO_ROOT/tests/test_maintenance_publisher.py"
-run_host_neutral_suite run_suite "package lock change policy" python3 "$REPO_ROOT/tests/test_package_lock_changes.py"
 run_host_neutral_suite run_suite "Dependabot auto-merge rules" python3 "$REPO_ROOT/tests/test_dependabot_auto_merge.py"
 run_host_neutral_suite run_suite "outdated pull request cleanup" python3 "$REPO_ROOT/tests/test_close_outdated_prs.py"
 run_suite "production alert agent poller" python3 "$REPO_ROOT/tests/test_r2_alert_agent.py"
 run_host_neutral_suite run_suite "CI tool versions" python3 "$REPO_ROOT/tests/test_ci_versions.py"
 run_suite "update-helper behavior" bash "$REPO_ROOT/tests/test-chezmoi-update-helpers.sh"
-run_suite "mise migration behavior" bash "$REPO_ROOT/tests/test-mise-migration.sh"
+run_suite "mise role layout" bash "$REPO_ROOT/tests/test-mise-roles.sh"
 run_suite "setup recovery behavior" python3 "$REPO_ROOT/tests/test_setup_recovery.py"
 run_suite "shared helper modules" python3 "$REPO_ROOT/tests/test_helper_modules.py"
-run_suite "installed npm lock verification" python3 "$REPO_ROOT/tests/test_npm_lock_install.py"
 run_suite "native installer recovery" python3 "$REPO_ROOT/tests/test_native_installers.py"
 run_suite "maintenance wrapper behavior" bash "$REPO_ROOT/tests/test-cz-wrappers.sh"
 run_suite "background update checks" bash "$REPO_ROOT/tests/test-background-updates.sh"
@@ -210,11 +167,6 @@ run_suite "agent instruction policy" python3 "$REPO_ROOT/tests/test_agent_instru
 run_host_neutral_suite run_suite "comment ratchet" python3 "$REPO_ROOT/tests/test_comment_ratchet.py"
 run_suite "managed package layout" python3 "$REPO_ROOT/tests/test_managed_package_layout.py"
 
-run_managed_npm_suite \
-    "managed Pi CLI" \
-    "$REPO_ROOT/dot_local/share/pi-cli" \
-    check_pi_cli
-
 report_suites
 
 printf '\nValidation summary: %s passed, %s failed, %s skipped\n' \
@@ -226,7 +178,7 @@ if [ "$FAIL_COUNT" -ne 0 ]; then
     printf 'Failed suites: %s\n' "$FAILED_SUITES"
     exit 1
 fi
-if [ "$SKIP_COUNT" -ne 0 ] && { [ "$REQUIRE_ALL_TESTS" = "1" ] || [ "$REQUIRE_MANAGED_NPM_TESTS" = "1" ]; }; then
+if [ "$SKIP_COUNT" -ne 0 ] && [ "$REQUIRE_ALL_TESTS" = "1" ]; then
     printf 'Required validation is incomplete: %s suite(s) skipped\n' "$SKIP_COUNT" >&2
     exit 1
 fi
