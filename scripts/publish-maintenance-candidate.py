@@ -178,7 +178,7 @@ def publish(source, repository, base, login, run_id, attempt, existing=None, exp
     lines = ["Update the mise tools within their current major versions.", "", "| Tool | Current | Target |", "| --- | --- | --- |"]
     for change in changes:
         lines.append(f"| {change['name']} | {change['current']} | {change['target']} |")
-    lines.extend(("", "Each release is at least seven days old. mise.lock holds sha256 checksums for four platforms.",
+    lines.extend(("", "Each release is at least seven days old. mise.lock holds a sha256 checksum for each changed tool on nine platforms.",
                   f"Base: `{base}`. [Preparation run](https://github.com/{repository}/actions/runs/{run_id}).",
                   "", "Validation: focused preparation checks passed; required PR checks must pass before merge."))
     pr = api(source, f"repos/{repository}/pulls", "POST", {"head": name, "base": branch,
