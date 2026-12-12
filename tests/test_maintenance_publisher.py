@@ -31,6 +31,9 @@ pins_test = load("pins_fixture", ROOT / "tests/test_mise_pins.py")
 REPO = "owner/dotfiles"
 LOGIN = "maintenance-test[bot]"
 RUN = "123"
+REAL_JJ = shutil.which("jj")
+if REAL_JJ and shutil.which("mise"):
+    REAL_JJ = subprocess.run(["mise", "which", "jj"], capture_output=True, text=True).stdout.strip() or REAL_JJ
 
 
 class Fixture(unittest.TestCase):
@@ -146,10 +149,10 @@ class PublisherTests(Fixture):
             self.assertEqual(api.call_args.args[2:], ("PUT", {"expected_head_sha": self.base}))
             self.assertFalse(any("push" in call.args or "reset" in call.args for call in git.call_args_list))
 
-    @unittest.skipUnless(shutil.which("jj"), "jj is required for the real publication transaction")
+    @unittest.skipUnless(REAL_JJ, "jj is required for the real publication transaction")
     def test_real_jj_guarded_push_pr_creation_and_failed_pr_recovery(self):
         self.write_candidate()
-        real_jj = shutil.which("jj")
+        real_jj = REAL_JJ
         trace = self.temp / "trace"
         self.tool("jj", '#!/bin/sh\nif [ "$1" = git ] && [ "$2" = push ]; then printf "push\\n" >> "$PUBLISH_TRACE"; exit 0; fi\nexec ' + shlex.quote(real_jj) + ' "$@"\n')
         self.tool("gitleaks", '#!/bin/sh\nprintf "scan\\n" >> "$PUBLISH_TRACE"\n')

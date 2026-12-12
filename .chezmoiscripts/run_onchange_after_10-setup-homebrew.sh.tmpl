@@ -55,20 +55,9 @@ ESSENTIAL_PACKAGES=(
     "gh"
 )
 
-OPTIONAL_PACKAGES=(
-    "tmux"
-    "fzf"
-    "jq"
-    "ripgrep"
-    "bat"
-    "git-delta"
-    "eza"
-    "fd"
-)
-
 if should_skip_state "homebrew-setup"; then
     refresh_brew_formulae_cache
-    if is_installed brew && check_packages_installed "${ESSENTIAL_PACKAGES[@]}" && [[ "${INSTALL_OPTIONAL_BREW_PACKAGES:-false}" != "true" ]]; then
+    if is_installed brew && check_packages_installed "${ESSENTIAL_PACKAGES[@]}"; then
         vecho "Homebrew setup already completed (state tracked)"
         exit 0
     fi
@@ -85,24 +74,6 @@ else
     brew update --quiet 2>/dev/null || brew update
 
     for pkg in "${ESSENTIAL_PACKAGES[@]}"; do
-        if ! brew_formula_installed "$pkg"; then
-            eecho "Installing $pkg..."
-            brew install "$pkg" --quiet 2>/dev/null || brew install "$pkg"
-            refresh_brew_formulae_cache
-        else
-            vecho "$pkg is already installed"
-        fi
-    done
-fi
-
-if [[ "${INSTALL_OPTIONAL_BREW_PACKAGES:-false}" == "true" ]]; then
-    eecho "Installing optional development tools..."
-    for pkg in "${OPTIONAL_PACKAGES[@]}"; do
-        if is_installed "$pkg" && ! brew_formula_installed "$pkg"; then
-            vecho "Skipping $pkg (already installed via other means)"
-            continue
-        fi
-
         if ! brew_formula_installed "$pkg"; then
             eecho "Installing $pkg..."
             brew install "$pkg" --quiet 2>/dev/null || brew install "$pkg"
