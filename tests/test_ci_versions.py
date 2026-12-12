@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep CI Go and Node versions on the repository's own pins."""
+"""Keep CI Go on the repository's pin and every job on one mise-action release."""
 
 from pathlib import Path
 import re
@@ -22,13 +22,12 @@ class CiVersionTest(unittest.TestCase):
         self.assertTrue(values)
         self.assertEqual({value for _, value in values}, {minor}, values)
 
-    def test_workflows_use_the_pinned_mise_node(self):
-        mise = (ROOT / "private_dot_config/mise/modify_config.toml").read_text()
-        pinned = re.findall(r'(?m)^node = "([0-9.]+)"$', mise)
-        self.assertEqual(len(pinned), 1)
-        values = workflow_values("node-version")
-        self.assertTrue(values)
-        self.assertEqual({value for _, value in values}, set(pinned), values)
+    def test_workflows_share_one_mise_action_commit(self):
+        uses = [line.strip() for path in (ROOT / ".github/workflows").glob("*.yml")
+                for line in path.read_text().splitlines() if "jdx/mise-action@" in line]
+        self.assertGreaterEqual(len(uses), 3)
+        self.assertEqual(len(set(uses)), 1, uses)
+        self.assertRegex(uses[0], r"jdx/mise-action@[0-9a-f]{40} # v\d")
 
 
 if __name__ == "__main__":

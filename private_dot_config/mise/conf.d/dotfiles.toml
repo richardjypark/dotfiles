@@ -1,0 +1,10 @@
+[settings]
+minimum_release_age = "7d"
+lockfile_auto_prune = false
+
+[tools]
+"aqua:neovim/neovim" = "0.13.0"
+fzf = "0.75.0"
+jj = "0.48.0"
+starship = "1.28.0"
+uv = "0.13.14"

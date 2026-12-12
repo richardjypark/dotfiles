@@ -96,9 +96,6 @@ private_hosts.yml
 /.claude/skills
 /.claude/workflows
 
-# Generated managed Pi dependencies.
-/dot_local/share/pi-cli/node_modules/
-
 # Generated files that clones can keep after the OpenRouter and Pi
 # maintenance agents were removed.
 /dot_local/share/openrouter-agent/

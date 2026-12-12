@@ -18,7 +18,6 @@ class ManagedPackageLayoutTest(unittest.TestCase):
             .read_text(encoding="utf-8")
             .splitlines()
         }
-        self.assertIn(".local/share/pi-cli/node_modules", ignore_lines)
         self.assertIn(".local/share/openrouter-agent", ignore_lines)
         self.assertIn(".local/share/pi-maintenance-agent", ignore_lines)
 

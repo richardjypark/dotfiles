@@ -12,8 +12,6 @@ mkdir -p "$UPDATE_TEST_ROOT/bin" "$UPDATE_TEST_ROOT/repo/.jj" \
     "$UPDATE_TEST_ROOT/home/.local/share/omarchy" "$UPDATE_TEST_ROOT/backups"
 cp "$SCRIPT_ROOT/dot_local/private_lib/chezmoi-update-helpers.sh" \
     "$UPDATE_TEST_ROOT/home/.local/lib/chezmoi-update-helpers.sh"
-cp "$SCRIPT_ROOT/dot_local/private_lib/chezmoi/npm.sh" \
-    "$UPDATE_TEST_ROOT/home/.local/lib/chezmoi/npm.sh"
 printf 'profile = "omarchy"\n' > "$UPDATE_TEST_ROOT/repo/.chezmoidata.toml"
 cp "$UPDATE_TEST_ROOT/repo/.chezmoidata.toml" "$UPDATE_TEST_ROOT/other/.chezmoidata.toml"
 

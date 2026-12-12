@@ -1,45 +1,37 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /*
-  Merge only the managed tools below into ~/.config/mise/config.toml. Other
-  tools stay, for example `claude = "latest"` from the Omarchy claude wrapper,
-  and the file is printed unchanged when the managed keys already match.
-  A new file gets the managed text with its comments.
+  conf.d/*.toml own the managed tools, and mise.lock pins them with checksums.
+  ~/.config/mise/config.toml stays yours, but a tool named there wins over
+  conf.d, so apply removes every managed tool from it.
 
   Safety: remove settings.trusted_config_paths and settings.yes = true. Both
   make mise trust project config files without a prompt, and project config
   can run code (hooks, tasks, env scripts). Use `mise trust <path>` instead.
 
-  To stop managing a key, move its dotted path to $retired so apply also
-  deletes it from existing files. Keys that contain dots are not supported.
-
   Invalid TOML fails closed: apply stops, names the file, and does not change
-  it, so tool state and any secrets in it stay. To recover, move the file
-  away (for example to config.toml.bad) and run chezmoi apply again.
-  A file that apply changes is written again without its comments.
+  it. A file that apply changes is written again without its comments.
 */ -}}
-{{- $retired := list -}}
-{{- $managed := `# Defaults for managed agent tools. Project mise.toml files override these.
-# Python remains under uv. Elixir and Erlang are selected by each project.
-[tools]
-node = "24.22.1"
-pnpm = "10.34.5"
-yarn = "1.22.22"
-` -}}
+{{- $managed := list -}}
+{{- range list "dotfiles.toml" "workstation.toml" -}}
+{{-   $managed = concat $managed (keys (fromToml (include (printf "private_dot_config/mise/conf.d/%s" .))).tools) -}}
+{{- end -}}
 {{- if not (.chezmoi.stdin | trim) -}}
-{{-   $managed -}}
-{{- else -}}
+[tools]
+{{ else -}}
 {{-   $config := fromToml .chezmoi.stdin -}}
 {{-   $before := toJson $config -}}
-{{-   range $retired }}{{ $_ := deleteValueAtPath . $config }}{{ end -}}
+{{-   $tools := get $config "tools" -}}
+{{-   if kindIs "map" $tools -}}
+{{-     range $managed }}{{ $_ := unset $tools . }}{{ end -}}
+{{-   end -}}
 {{-   $settings := get $config "settings" -}}
 {{-   if kindIs "map" $settings -}}
 {{-     $_ := unset $settings "trusted_config_paths" -}}
 {{-     if eq (toString (get $settings "yes")) "true" }}{{ $_ := unset $settings "yes" }}{{ end -}}
 {{-   end -}}
-{{-   $merged := mergeOverwrite $config (fromToml $managed) -}}
-{{-   if eq $before (toJson $merged) -}}
+{{-   if eq $before (toJson $config) -}}
 {{-     .chezmoi.stdin -}}
 {{-   else -}}
-{{-     toToml $merged -}}
+{{-     toToml $config -}}
 {{-   end -}}
 {{- end -}}

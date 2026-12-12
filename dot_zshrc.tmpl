@@ -134,6 +134,9 @@ _dotfiles_cached_init() {
 if (( $+commands[starship] )); then
     _dotfiles_cached_init "$HOME/.cache/starship-init.zsh" starship init zsh
 fi
+if (( $+commands[fzf] )); then
+    _dotfiles_cached_init "$HOME/.cache/fzf-init.zsh" fzf --zsh 2>/dev/null
+fi
 
 [[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "starship init"
 

@@ -9,9 +9,9 @@ Read `references/version-map.md` first: it lists the pins that need manual edits
 
 ## Workflow
 
-1. Check what is outdated with `chezmoi-bump --check` (or `czvc`). For the routine policy (stable releases at least seven days old), run `chezmoi-bump --automatic --all --check`.
-2. For the dependencies that `chezmoi-bump --help` lists, use the tool; do not edit their pins by hand. It updates every pin location and checksum, verifies the result, and rolls back on failure. Preview with `chezmoi-bump --dry-run <dep>`. Apply with `chezmoi-bump <dep>` (or `czb <dep>`); `--all` bumps every outdated dependency.
-3. For other pins (Hermes Agent, Python, Go, Oh My Zsh, mise Node), edit every location in `references/version-map.md` by hand.
+1. mise owns the cross-platform tools in `private_dot_config/mise/conf.d/`. The daily `safe-daily-updates` workflow moves each one to the newest release in its major version that is at least seven days old and opens a pull request. `czvc` lists newer releases.
+2. For a major version or an urgent fix, edit the exact version in `conf.d/`, then regenerate `mise.lock` and check it with the commands in `references/version-map.md`.
+3. For the other pins (Hermes Agent, Python, Go, chezmoi, Tailscale, the Antigravity CLI, the zsh externals, and the `pi-autoresearch` commit), edit every location in `references/version-map.md` by hand.
 4. Keep versions pinned and deterministic, and keep `refreshPeriod` values aligned with the current policy. Update `README.md` when user-visible behavior or commands change.
 
 ## Hermes Agent

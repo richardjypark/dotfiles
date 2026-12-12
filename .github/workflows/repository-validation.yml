@@ -27,11 +27,6 @@ jobs:
         os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-26"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
-    env:
-      npm_config_ignore_scripts: true
-      npm_config_fund: false
-      npm_config_audit: false
-      npm_config_replace_registry_host: always
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,12 +42,20 @@ jobs:
           yaml_path="$(bash tests/lib/pyyaml-path.sh "$RUNNER_TEMP/pyyaml")"
           printf 'PYTHONPATH=%s\n' "$yaml_path" >> "$GITHUB_ENV"
 
-      - name: Install verified jj for publication tests
+      - name: Install signature-checked mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false
+          cache: false
+          minimum_release_age: 7d
+
+      - name: Install jj from mise.lock for publication tests
         shell: bash
+        env:
+          MISE_CONFIG_DIR: ${{ github.workspace }}/private_dot_config/mise
         run: |
-          python3 scripts/check-maintenance-candidate.py install-jj --base "$GITHUB_SHA" \
-            --destination "$RUNNER_TEMP/maintenance-tools"
-          printf '%s\n' "$RUNNER_TEMP/maintenance-tools" >> "$GITHUB_PATH"
+          mise install --locked jj
+          dirname "$(mise which jj)" >> "$GITHUB_PATH"
 
       - name: Resolve pinned chezmoi artifact
         id: chezmoi
@@ -106,13 +109,6 @@ jobs:
           tar -xzf "$archive_path" -C "$install_dir" chezmoi
           printf '%s\n' "$install_dir" >> "$GITHUB_PATH"
 
-      - name: Set up Node.js
-        if: runner.os == 'Linux'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24.22.1
-          cache: npm
-          cache-dependency-path: dot_local/share/pi-cli/package-lock.json
 
       # The Ubuntu mirror is slow and uneven, so the packages are cached. A
       # cached package installs only if it matches the SHA256 committed in
@@ -161,18 +157,9 @@ jobs:
           (cd .github/tools && GOBIN="$RUNNER_TEMP/actionlint-bin" go install github.com/rhysd/actionlint/cmd/actionlint)
           printf '%s\n' "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
 
-      - name: Install managed Pi CLI dependencies
-        if: runner.os == 'Linux'
-        working-directory: dot_local/share/pi-cli
-        run: |
-          source "$GITHUB_WORKSPACE/dot_local/private_lib/chezmoi-helpers.sh"
-          NPM_CMD="$(command -v npm)"
-          export NPM_CMD
-          TRUST_ON_FIRST_USE_INSTALLERS=1 run_managed_npm_ci "$PWD"
-
       - name: Run full validation
         if: runner.os == 'Linux'
-        run: REQUIRE_MANAGED_NPM_TESTS=1 REQUIRE_LINT_TOOLS=1 ./tests/all
+        run: REQUIRE_ALL_TESTS=1 REQUIRE_LINT_TOOLS=1 ./tests/all
 
       - name: Run portable core validation
         if: runner.os == 'macOS'

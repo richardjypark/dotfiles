@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
+{{ includeTemplate "setup/helper-hashes.tmpl" . }}
 set -euo pipefail
 . "$HOME/.local/lib/chezmoi-helpers.sh"
 
+MISE_CONFIG_HASH="{{ include "private_dot_config/mise/conf.d/dotfiles.toml" | sha256sum }}-{{ include "private_dot_config/mise/conf.d/workstation.toml" | sha256sum }}-{{ include "private_dot_config/mise/mise.lock" | sha256sum }}"
+PYTHON_VERSION="{{ .python.version }}"
 RESOLVED_ROLE="{{ includeTemplate "resolved-role" . }}"
+PI_AUTORESEARCH_REPO="github.com/davebcn87/pi-autoresearch"
+PI_AUTORESEARCH_SOURCE="https://$PI_AUTORESEARCH_REPO@703a8f12ce80259d65bec41029c8136ce60686ff"
+
 if ! command -v mise >/dev/null 2>&1; then
     case "$(uname -s)" in
         Darwin)
@@ -17,6 +23,7 @@ if ! command -v mise >/dev/null 2>&1; then
                 run_privileged pacman -S --noconfirm --needed mise
             elif command -v apt-get >/dev/null 2>&1; then
                 if ! require_trust_for_remote_installer "mise extrepo repository"; then
+                    [ "$RESOLVED_ROLE" = server ] && exit 0
                     exit 1
                 fi
                 run_privileged apt-get install -y extrepo
@@ -34,42 +41,60 @@ if ! command -v mise >/dev/null 2>&1; then
             ;;
     esac
 fi
-
 if ! command -v mise >/dev/null 2>&1; then
     eecho "mise installation did not put mise on PATH. Rerun chezmoi apply after fixing PATH."
     exit 1
 fi
 
 cd "$HOME"
-if [ "$RESOLVED_ROLE" = server ]; then
-    node_version="$(sed -n 's/^[[:space:]]*node[[:space:]]*=[[:space:]]*"\([0-9.]*\)".*/\1/p' "$HOME/.config/mise/config.toml" | head -1)"
-    if [ -z "$node_version" ]; then
-        eecho "Error: the managed mise config has no pinned Node version."
-        exit 1
-    fi
-    mise install "node@$node_version"
-else
-    mise install
-fi
+vecho "Installing the locked mise tools ($MISE_CONFIG_HASH)..."
+run_quiet mise install
 mise reshim
-tools=(node npm)
-if [ "$RESOLVED_ROLE" != server ]; then tools+=(pnpm yarn); fi
-for tool in "${tools[@]}"; do
-    if ! mise exec -- "$tool" --version >/dev/null 2>&1; then
-        eecho "mise could not run the configured $tool version."
-        exit 1
-    fi
-done
+missing="$(mise ls --missing --no-header 2>/dev/null || true)"
+if [ -n "$missing" ]; then
+    eecho "mise did not install every configured tool:"
+    eecho "$missing"
+    exit 1
+fi
 
-for tool in node npm npx corepack yarn pnpm; do
-    link="$HOME/.local/bin/$tool"
+run_quiet mise exec -- uv python install "$PYTHON_VERSION"
+
+if mise which pi >/dev/null 2>&1; then
+    pi_sources="$(mise exec -- pi list 2>/dev/null | awk -v repo="$PI_AUTORESEARCH_REPO" '/^  [^ ]/ && index($0, repo) { sub(/^  /, ""); print }')"
+    while IFS= read -r source; do
+        if [ -n "$source" ] && [ "$source" != "$PI_AUTORESEARCH_SOURCE" ]; then
+            run_quiet mise exec -- pi remove "$source"
+        fi
+    done <<< "$pi_sources"
+    if ! grep -Fqx "$PI_AUTORESEARCH_SOURCE" <<< "$pi_sources"; then
+        run_quiet mise exec -- pi install "$PI_AUTORESEARCH_SOURCE"
+    fi
+fi
+
+for name in jj nvim starship uv codex codex-code-mode-host fzf pi claude node npm npx corepack yarn pnpm; do
+    link="$HOME/.local/bin/$name"
     if [ -L "$link" ]; then
-        target="$(readlink "$link")"
-        case "$target" in
-            "$HOME/.nvm/"*) rm "$link" ;;
+        case "$(readlink "$link")" in
+            "$HOME/.local/neovim/"*|"$HOME/.local/share/fzf/"*|"$HOME/.local/share/pi-cli/"*|"$HOME/.local/share/mise/installs/"*|"$HOME/.nvm/"*|"$HOME/.codex/packages/"*|/opt/homebrew/*|/usr/local/*)
+                rm "$link"
+                ;;
+        esac
+    elif [ -f "$link" ]; then
+        case "$name" in
+            jj|starship|uv|codex) rm "$link" ;;
         esac
     fi
 done
+if [ -L "$HOME/.bun/bin/bun" ]; then
+    case "$(readlink "$HOME/.bun/bin/bun")" in
+        /opt/homebrew/*|/usr/local/*) rm "$HOME/.bun/bin/bun" ;;
+    esac
+fi
+if mise which npm >/dev/null 2>&1 && mise exec -- npm ls -g --depth=0 @anthropic-ai/claude-code >/dev/null 2>&1; then
+    run_quiet mise exec -- npm uninstall -g @anthropic-ai/claude-code
+fi
+rm -rf "$HOME/.local/neovim" "$HOME/.local/share/pi-cli" "$HOME/.local/share/fzf"
+mise reshim
 
 prune_unused_node_versions() {
     local prunable version install_dir link

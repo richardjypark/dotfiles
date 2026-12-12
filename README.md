@@ -71,13 +71,22 @@ role and `profile=omarchy`. Later plain applies use those saved values.
 Nonempty `CHEZMOI_ROLE` and `CHEZMOI_PROFILE` values override them for one run;
 `standard` explicitly keeps the regular shell targets on a host with Omarchy.
 
-Workstation project runtimes use mise for Node and Elixir/Erlang; uv still owns
+mise is the one installer for the cross-platform command-line tools. Every
+host gets jj, Neovim, Starship, uv, and fzf
+(`private_dot_config/mise/conf.d/dotfiles.toml`). Workstations also get Node,
+pnpm, yarn, Bun, Codex, Claude Code, and Pi (`conf.d/workstation.toml`).
+`private_dot_config/mise/mise.lock` holds a sha256 checksum for each tool on
+nine platforms, and mise refuses a download that does not match. Omarchy keeps
+its own Starship. Put a personal global tool in a project `mise.toml`: a tool
+added with `mise use -g` changes the managed lock, and chezmoi then reports
+drift.
+
+Projects choose their own Node and Elixir/Erlang versions with mise; uv owns
 Python. See [developer platforms](docs/developer-platforms.md) for the
 mixed-monorepo example, package sets, lint checks, and the optional free
-Colima path. Servers skip project runtime setup by default. A server with an
-enabled JavaScript agent installs the pinned Node runtime without the
-workstation pnpm and yarn installs. Each apply deletes Node versions that no
-mise config selects, unless a `~/.local/bin` link still uses one.
+Colima path. Servers skip the workstation tools unless Pi or the Hermes TUI is
+enabled. Each apply deletes Node versions that no mise config selects, unless a
+`~/.local/bin` link still uses one.
 
 Interactive shells keep a reachable inherited SSH agent, including forwarded
 agents with no loaded keys. macOS uses the session agent when available; Linux
@@ -98,15 +107,14 @@ available if `chezmoi-health-check` reports policy drift.
 | --- | --- | --- |
 | `chezmoi update` | Pulls latest dotfiles from upstream and applies them. | Standard sync from repo changes. |
 | `czu [--reviewed]` | Resolves one source workspace, syncs and rebases through `jj-sync-trunk`, then applies it. `--reviewed` requires a clean current change and a tree matching the merged remote default, rejects conflicts, and records success only after apply and health checks. Saved local profile data takes priority over Omarchy host detection. | Use `TRUST_ON_FIRST_USE_INSTALLERS=1 czu --reviewed` for merged updates after deployment of the command. Plain `czu` retains local development behavior. Set `CHEZMOI_SOURCE_DIR=/absolute/workspace` to select another source. |
-| `czuf` | Same selected-source/trunk flow as `czu`, plus `TRUST_ON_FIRST_USE_INSTALLERS=1 CHEZMOI_FORCE_UPDATE=1` and `chezmoi apply --refresh-externals --force`. It does not run broad package-manager upgrades or bump source pins. | Full refresh when pinned tools/externals changed or state needs rebuilding. On macOS, use `czm` for one-command app + pin maintenance. |
-| `czl [--system-only \| --bump-pins] [--plan] [--verbose]` | Omarchy/Arch maintenance. No arguments preserve the full workflow: clean-source gate, `czuf`, `omarchy update` on Omarchy (native pacman on other Arch hosts), atomic `chezmoi-bump --all`, and final forced selected-source apply. `--system-only` skips source-pin mutation but keeps the Arch convergence apply. | Explicit full maintenance. Use `--plan` for a preview or `--system-only` when the current JJ change is intentionally dirty. For routine merged updates on Omarchy, use `dotfiles-update`. |
+| `czuf` | Same selected-source/trunk flow as `czu`, plus `TRUST_ON_FIRST_USE_INSTALLERS=1 CHEZMOI_FORCE_UPDATE=1` and `chezmoi apply --refresh-externals --force`. It does not run broad package-manager upgrades or change pins. | Full refresh when pinned tools/externals changed or state needs rebuilding. On macOS, use `czm` for apps and tools in one command. |
+| `czl [--plan] [--verbose]` | Omarchy/Arch maintenance: `czuf`, `mise install`, then `omarchy update` on Omarchy (native pacman on other Arch hosts). It does not change pins. | Full maintenance. Use `--plan` for a preview. For routine merged updates on Omarchy, use `dotfiles-update`. |
 | `dotfiles-update` | Saves a private history bundle outside the source repo, runs interactive `omarchy update`, then runs `TRUST_ON_FIRST_USE_INSTALLERS=1 czu --reviewed`. Requires `OMARCHY_PATH` and clean source that matches the cached remote trunk before any installation; describes a blank current JJ change for the backup. | One command for Omarchy packages and merged dotfiles. Defer Omarchy's reboot prompt until the command finishes. |
-| `dotfiles-update-check` | Checks the live remote default HEAD, Arch packages, optional AUR packages, and supported seven-day dependency pins. Saves a private report and shows a desktop notification when action is needed or checks fail. Does not install or change source. | Background checks on Linux Omarchy workstations, or a manual update report. |
+| `dotfiles-update-check` | Checks the live remote default HEAD, Arch packages, and optional AUR packages. Saves a private report and shows a desktop notification when action is needed or checks fail. Does not install or change source. | Background checks on Linux Omarchy workstations, or a manual update report. |
 | `quickshell-log-prune` | Deletes the `$XDG_RUNTIME_DIR/quickshell/by-id/` folders and logs of Quickshell instances that `qs list --all` does not report as live and that are older than 10 minutes. Deletes nothing when `qs list` fails. | Runs hourly from `quickshell-log-prune.timer` on Linux Omarchy workstations, so old shell logs cannot fill the small runtime tmpfs. |
-| `czm [--system-only \| --bump-pins] [--plan] [--verbose]` | macOS maintenance. No arguments preserve the full Homebrew + atomic pin-bump workflow. The final selected-source apply runs only when the clean-source bump leaves a JJ diff; Homebrew cleanup runs last and is warning-only. `--system-only` skips source-pin mutation and the final pin apply. | Daily macOS maintenance. Use `--plan` for a non-installing preview or `--system-only` when the current JJ change is intentionally dirty. |
+| `czm [--plan] [--verbose]` | macOS maintenance: `czuf`, `mise install`, `brew update`, then greedy cask and formula upgrades. Homebrew cleanup runs last and is warning-only. It does not change pins. | Daily macOS maintenance. Use `--plan` for a non-installing preview. |
 | `czclean` | Managed wrapper command in `~/.local/bin/czclean`: manual storage cleanup helper. Defaults to dry-run; run `czclean --yes` for conservative cache cleanup, add `--claude`, `--claude-history`, `--docker`, `--docker-volumes`, `--chezmoi-cache`, or `--aggressive` only when you intentionally want those extra cleanup scopes. | Reclaim package-manager, temporary, and opt-in tool cache bloat safely. |
-| `czvc` | Managed wrapper command in `~/.local/bin/czvc`: runs `chezmoi-check-versions`, which reports each pinned external as `eligible`, `too_new`, `major_review`, `current`, or `unsupported` under the seven-day stable-release rule, and exits non-zero when API/network errors make results incomplete. | Check pinned versions against upstream releases. |
-| `czb` | Runs `chezmoi-bump` with fail-closed transaction checks. `chezmoi-bump --all` snapshots all managed pin/lock targets, serializes source mutation with a portable private lock, and restores the invocation-start state if any later dependency or catchable signal fails. | Bump pinned dependency versions safely. Pi resolves to the newest release satisfying `CHEZMOI_NPM_MIN_VERSION_AGE_DAYS`. |
+| `czvc` | Runs `mise outdated` from your home directory. The daily GitHub workflow, not this command, changes the pins. | See which mise tools have newer releases. |
 | `chezmoi-health-check` | Managed helper in `~/.local/bin/chezmoi-health-check`: audits key tool installs, config files, bootstrap security defaults, and agent configuration safety/routing checks. | Run after bootstrap/apply or when debugging local drift. |
 | `dotfiles-secret-scan` | Managed helper in `~/.local/bin/dotfiles-secret-scan`: runs redacted gitleaks scans over full Git history, the current worktree, or staged Git changes. It installs the pinned gitleaks version into the user cache when needed and Go is available. | Check for leaked secrets, personal access tokens, private keys, and credential-like values before publishing dotfiles changes. |
 | `dotfiles-push --bookmark NAME [--remote NAME] [--dry-run]` | Checks private source paths, outgoing commit emails, and secrets before pushing one exact JJ bookmark. | Publish this repository. See [secrets management](docs/secrets-management.md) to activate Git hooks and the repository's guarded `jj push` alias on each machine. |
@@ -118,11 +126,9 @@ Aliases in `~/.config/shell/alias.sh` are convenience shortcuts only.
 Repo-managed `jj fetch` is intentionally quiet (`jj git fetch --quiet`); run raw `jj git fetch` when you want rebase/abandon diagnostics.
 
 Maintenance mode contract:
-- GitHub maintenance runs daily. Each run reports six-tool patch candidates; when `DOTFILES_MAINTENANCE_PUBLISH=true`, publication uses a scoped App and the protected PR path. See [maintenance automation](docs/maintenance-automation.md) for setup, tests and activation gates.
-- No-argument `czl`/`czm` remains full maintenance for compatibility; `--bump-pins` makes that intent explicit.
-- Full pin-bump mode requires a clean current JJ working-copy change before sudo, package upgrades, or source mutation. `--system-only` permits a dirty current change because it does not run `chezmoi-bump`.
-- `--plan` performs no fetch/rebase/config write, package installation, tracked-source mutation, or home-directory apply. It may perform network reads and cache writes while checking remote trunk, package updates, and upstream pin versions.
-- `--verbose` exports `VERBOSE=true` and prints command/synchronization details. Unknown or conflicting mode flags exit with status 2.
+- Only the daily GitHub workflow changes pins. It moves each mise tool to the newest release in the same major version that is at least seven days old. When `DOTFILES_MAINTENANCE_PUBLISH=true`, it opens one pull request through a scoped App and the protected PR path. See [maintenance automation](docs/maintenance-automation.md) for setup, tests and activation gates.
+- `--plan` performs no fetch/rebase/config write, package installation, tracked-source mutation, or home-directory apply. It may perform network reads and cache writes while checking remote trunk and package updates.
+- `--verbose` exports `VERBOSE=true` and prints command/synchronization details. Unknown flags exit with status 2.
 - `CHEZMOI_SOURCE_DIR` (or the backward-compatible `CHEZMOI_DIR`) must name an absolute validated JJ workspace root. If unset, wrappers use `chezmoi source-path`; they no longer silently fall back to a conventional directory.
 
 ### Background checks on Omarchy
@@ -144,8 +150,8 @@ its first prompt; the merged dotfiles step can still run in that case. A real
 update failure stops the command. Local or unmerged source work stops it before
 the system update. A shell without `OMARCHY_PATH` stops it before any change;
 `~/.zshenv` loads Omarchy's environment when a shell does not have it, for
-example in a Herdr server that started over SSH. Dependency pin candidates require the existing review and
-PR process; this command installs pins already merged into the default branch.
+example in a Herdr server that started over SSH. Pin updates arrive as pull requests from the daily
+workflow; this command installs pins already merged into the default branch.
 
 Read the last report or check the timer with:
 
@@ -155,10 +161,9 @@ systemctl --user list-timers dotfiles-update-check.timer
 journalctl --user -u dotfiles-update-check.service
 ```
 
-Native packages and Omarchy's mise updates use Omarchy's policy. The seven-day
-rule applies to the supported source-pin scan. Manual-only pins and incomplete
-checks are named in the report. A missing desktop notification service does not
-prevent the report from being saved.
+Native packages use Omarchy's policy. Incomplete checks are named in the
+report. A missing desktop notification service does not prevent the report from
+being saved.
 
 To stop the checks on this host, run:
 
@@ -195,15 +200,6 @@ Shell preview behavior:
 - Interactive shell aliases map `diff` to `delta` when installed.
 - Git pager and interactive patch diff filtering prefer `delta` and fall back to `less`/plain output when missing.
 
-`chezmoi-bump` safety/debug flags:
-- `--automatic --all` applies the fixed routine policy: only stable releases published at least seven full days ago, with every required platform asset and checksum, strict verification, rollback, and the public npm registry. It reports major and `0.x` minor updates for review instead of applying them, and lists Claude Code, Tailscale, Codex, and the zsh plugins as manual. Add `--check` for a report without downloads or source writes.
-- Add `--patch-only` to automatic mode for the first six-tool group. It selects patches within the current major/minor line before it considers newer release lines. Pi and fzf remain manual in this group. An incomplete supported scan fails.
-- `--inventory` prints dependency contracts as JSON without network access or edits. `--report-out /absolute/path` writes automatic discovery JSON outside the source tree.
-- `--manifest-out <path>` writes the computed transaction manifest (multi-dep runs emit one file per dep).
-- `--no-strict` relaxes post-apply verification (strict is default).
-- `--no-rollback` keeps single-dependency mutations on failure for debugging. `--all` remains invocation-atomic and restores all managed source targets even when this per-dependency debug flag is set.
-- The `--all` source lock lives under `${XDG_STATE_HOME:-$HOME/.local/state}/chezmoi-maintenance/chezmoi-bump`; ambiguous stale locks are reported with owner metadata and are never auto-removed.
-
 ## Role + Profile Matrix
 
 | Dimension | Value | Effect |
@@ -215,8 +211,8 @@ Shell preview behavior:
 
 | Optional tool | Server default | Opt-in marker | Runtime |
 | --- | --- | --- | --- |
-| Pi CLI | Skip | `~/.config/dotfiles/pi-cli.enabled` on a supported Omarchy host | Pinned Node through mise |
-| Hermes TUI | Skip | `~/.config/dotfiles/hermes-agent.enabled` | Pinned Node for the local TUI build |
+| Pi CLI and the other workstation mise tools | Skip | `~/.config/dotfiles/pi-cli.enabled` | mise |
+| Hermes TUI | Skip | `~/.config/dotfiles/hermes-agent.enabled` | Node from the workstation mise tools |
 | Private skills | Same as workstation | `~/.config/dotfiles/private-skills.repos`: one `<git-url> [<checkout-dir>]` per line | Git; clones to `~/.local/share/private-skills/<repo>` by default, links each `skills/<name>/` into `~/.agents/skills/`, pulls only on a forced update (`czuf`) |
 
 Examples:
@@ -297,7 +293,7 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 | Target | Source | Kept |
 | --- | --- | --- |
 | `~/.codex/config.toml` | `private_dot_codex/modify_private_config.toml` | Hook trust records, TUI notices, other projects |
-| `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Other tools, such as `claude = "latest"` |
+| `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Tools that `conf.d` does not pin, such as `jq`; a pinned tool, such as Omarchy's `claude = "latest"`, is removed |
 | `~/.pi/agent/settings.json` | `dot_pi/agent/settings.json`, merged by `run_after_98-pi-local-overrides` | Keys such as `theme` (the `packages` list stays managed) |
 | `~/.claude/settings.json` | `private_dot_claude/modify_private_settings.json` | All keys; the tracked defaults are used only for a new file |
 | `~/.gemini/antigravity-cli/settings.json` | `dot_gemini/antigravity-cli/modify_private_settings.json` | All keys other than the managed `statusLine` (`command`, `type`, `stack_with_default`) |
@@ -318,12 +314,8 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 - An invalid TOML or JSON file stops `chezmoi apply` with an error that names
   the file and does not change it. Move the file away (for example to
   `config.toml.bad`) and apply again.
-- Known gap: Omarchy's `~/.local/bin/claude` wrapper (from
-  `omarchy-mise-install`) runs the latest Claude Code with
-  `MISE_MINIMUM_RELEASE_AGE=0`, so it skips the repo's seven-day release gate.
-  The repo pin is not used yet because the gated pin (2.1.278) does not
-  support the Opus 5.5 default; pin the wrapper once the gate moves the pin to
-  2.1.283 or newer.
+- Omarchy's `~/.local/bin/claude` wrapper stays, but the mise shims come
+  before `~/.local/bin` on `PATH`, so `claude` runs the pinned release.
 
 ### Antigravity CLI (Google)
 
@@ -425,21 +417,12 @@ leaves the local checkout and `~/.hermes/` data in place for manual review/remov
 
 ## Pi CLI
 
-On macOS and Omarchy hosts, `chezmoi apply` installs the managed local `pi` CLI from a committed lockfile and ensures the `pi-autoresearch` package is present from a pinned git commit for that user profile.
+On workstations, mise installs the pinned `pi` release binary, and `chezmoi apply` installs the `pi-autoresearch` package from a pinned git commit.
 The scheduled `pi-maintenance-agent` is retired and its source is removed. It applied, committed, and pushed `master` directly, and only one automatic writer may exist.
 
 - On every Linux host with user systemd, `chezmoi apply` still stops and disables `pi-maintenance-agent.timer` and `pi-maintenance-agent.service` if they exist. Apply fails if a unit stays active or enabled, and it warns when user systemd is unavailable.
 - Apply no longer manages the old units or `~/.local/share/pi-maintenance-agent`. Remove them, the `pi-maintenance-agent.enabled` marker, and `pi-maintenance-agent.env` by hand on hosts that had them.
-- Routine dependency proposals moved to `.github/workflows/safe-daily-updates.yml`. It runs daily and on manual dispatch from the default branch, reports six-tool patch candidates with `chezmoi-bump --automatic --all --patch-only --check`, and publishes one pull request through a scoped App only when publication is opted in.
-
-Managed npm installs for the Pi CLI use the committed lockfile, `npm ci`, and `--ignore-scripts`. Lockfile or state drift forces a fresh `npm ci` even when the pinned `pi` version is unchanged. `pi-autoresearch` comes from a pinned git commit. Manual runs delay the public npm registry path with `CHEZMOI_NPM_MIN_VERSION_AGE_DAYS=3` and check every versioned package in each committed lockfile; automatic mode fixes the delay at seven days and requires the public registry. `chezmoi-bump pi` regenerates the committed Pi lockfile against the newest npm version that satisfies the delay.
-
-After installation, the helper checks actual package versions against the lock.
-If a published npm shrinkwrap installs an older transitive dependency, the helper
-replaces it from the exact locked public registry archive after it verifies the
-SHA integrity and package manifest. Downloads still require explicit installer
-trust. A mismatch stops setup before it records success. CI checks the installed
-versions too; a lockfile edit alone is not proof that a security fix was installed.
+- Routine dependency proposals moved to `.github/workflows/safe-daily-updates.yml`. It runs daily and on manual dispatch from the default branch, updates the mise pins, and publishes one pull request through a scoped App only when publication is opted in.
 
 ## Script Contract
 
@@ -451,7 +434,7 @@ Setup scripts under `.chezmoiscripts/` are expected to:
 4. Use state markers under `~/.cache/chezmoi-state`.
 5. Gate remote installers/downloads behind `TRUST_ON_FIRST_USE_INSTALLERS=1`.
 
-The compatibility helper loads small `core`, `artifacts`, and `npm` modules
+The compatibility helper loads small `core` and `artifacts` modules
 from `~/.local/lib/chezmoi/`. A failed quiet command prints its captured error
 and keeps its exit status. A state marker is written only after a tool passes
 its readiness check. Release installers stage and check a new binary before

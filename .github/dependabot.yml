@@ -26,11 +26,3 @@ updates:
         patterns: ['*']
     commit-message:
       prefix: chore(ci)
-  # Pi versions are coordinated by chezmoi-bump; keep security proposals active.
-  - package-ecosystem: npm
-    directory: /dot_local/share/pi-cli
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 0
-    commit-message:
-      prefix: chore

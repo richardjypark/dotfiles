@@ -24,11 +24,9 @@ examples/
 packages/
 ansible/
 scripts/check-public-files.py
-scripts/check-maintenance-candidate.py
 scripts/check-mise-pins.py
 scripts/refresh-mise-pins.py
 scripts/publish-maintenance-candidate.py
-scripts/check-package-lock-changes.py
 scripts/close-outdated-prs.py
 scripts/dependabot-auto-merge.py
 scripts/comment-ratchet.py
@@ -75,23 +73,16 @@ logs/*
 {{ $role := includeTemplate "resolved-role" . }}
 {{ $server_node_opt_in := or (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-cli.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-maintenance-agent.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "openrouter-agent.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "hermes-agent.enabled")) }}
 {{ if eq $role "server" }}
-# Project runtimes are not needed on production servers.
+# Servers get only the base mise tools unless an agent marker needs Node.
 {{ if not $server_node_opt_in }}
-.chezmoiscripts/30-setup-mise.sh
-.config/mise
+.config/mise/conf.d/workstation.toml
 {{ end }}
-
-# Bun - not needed on prod
-.chezmoiscripts/27-setup-bun.sh
 
 # Homebrew - macOS only
 .chezmoiscripts/10-setup-homebrew.sh
 
 # Ansible - not needed on prod (we run ansible from local)
 .chezmoiscripts/28-setup-ansible.sh
-
-# Claude Code - not needed on prod servers
-.chezmoiscripts/35-setup-claude-code.sh
 {{ end }}
 
 # Preserve Omarchy defaults while still managing this repo.
@@ -107,6 +98,9 @@ logs/*
 {{ $force_raw := or (index . "force_zsh_login") (env "CHEZMOI_FORCE_ZSH_LOGIN") }}
 {{ $force_str := lower (printf "%v" $force_raw) }}
 {{ $force_zsh := or (eq $force_str "true") (eq $force_str "1") (eq $force_str "yes") }}
+{{ if ne $profile "omarchy" }}
+.config/mise/conf.d/omarchy.toml
+{{ end }}
 {{ if eq $profile "omarchy" }}
 # Keep Omarchy's terminal defaults, but manage .zshrc so Ghostty starts Herdr
 # instead of the old tmux setup. Manage .zshenv with it: .zshrc activates mise
@@ -117,7 +111,6 @@ logs/*
 
 # Skip shell-stack setup scripts that assume this repo owns defaults
 .chezmoiscripts/01-setup-omz.sh
-.chezmoiscripts/12-setup-starship.sh
 {{ if not $force_zsh }}
 .chezmoiscripts/31-change-shell.sh
 {{ end }}
@@ -138,8 +131,6 @@ logs/*
 .config/systemd/user/r2-alert-agent.timer
 {{ end }}
 
-# Generated managed Pi dependencies are never chezmoi-managed.
-.local/share/pi-cli/node_modules
 # Clones can still hold generated files of the removed OpenRouter and Pi
 # maintenance agents. Never render them.
 .local/share/openrouter-agent

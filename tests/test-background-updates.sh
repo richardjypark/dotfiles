@@ -66,8 +66,6 @@ elif name == "git":
         print("a" * 40)
     elif args[2:] == ["status", "--porcelain", "--untracked-files=normal"]:
         print(env.get("STUB_DIRTY_SOURCE", ""))
-    elif args[2:] == ["show", "a" * 40 + ":dot_local/private_lib/chezmoi/stable-release-eligibility.py"]:
-        sys.stdout.write("print('verified')\n")
     else:
         raise AssertionError("Unexpected Git command: " + repr(args))
 elif name == "checkupdates":
@@ -78,26 +76,6 @@ elif name == "yay":
     assert args == ["-Qua"], args
     print(env.get("STUB_AUR_OUTPUT", ""))
     sys.exit(int(env.get("STUB_AUR_CODE", "0")))
-elif name == "chezmoi-bump":
-    if args == ["--inventory"]:
-        print(json.dumps([{"name": "uv"}, {"name": "codex"}]))
-        sys.exit(0)
-    assert args[:4] == ["--automatic", "--all", "--check", "--report-out"], args
-    if env.get("STUB_PIN_FAILURE"):
-        print("Release metadata is unavailable", file=sys.stderr)
-        sys.exit(1)
-    target = Path(args[4])
-    if env.get("STUB_PIN_INVALID"):
-        target.write_text("invalid JSON")
-    else:
-        rows = [{"name": "uv", "state": env.get("STUB_PIN_STATE", "current")},
-                {"name": "codex", "state": "manual"}]
-        if env.get("STUB_PIN_PARTIAL"):
-            rows = rows[:1]
-        if env.get("STUB_PIN_DUPLICATE"):
-            rows = [rows[0], rows[0]]
-        target.write_text(json.dumps({"schema": 1, "dependencies": rows}))
-    print("Supported pin metadata scan finished")
 elif name == "notify-send":
     sys.exit(int(env.get("STUB_NOTIFY_CODE", "0")))
 else:
@@ -111,7 +89,7 @@ loader = importlib.machinery.SourceFileLoader("update_checker", path)
 spec = importlib.util.spec_from_loader(loader.name, loader)
 module = importlib.util.module_from_spec(spec)
 loader.exec_module(module)
-for name in ("COMMAND_TIMEOUT", "PIN_TIMEOUT", "LOCAL_TIMEOUT", "REMOTE_TIMEOUT", "AUR_TIMEOUT"):
+for name in ("COMMAND_TIMEOUT", "LOCAL_TIMEOUT", "REMOTE_TIMEOUT", "AUR_TIMEOUT"):
     setattr(module, name, float(bound))
 sys.argv = ["dotfiles-update-check", *sys.argv[3:]]
 raise SystemExit(module.main())
@@ -125,13 +103,10 @@ class BackgroundUpdates(unittest.TestCase):
         self.source = self.case / "source"
         self.source.mkdir()
         (self.source / ".chezmoidata.toml").write_text("[pinned]\n")
-        self.helper = self.source / "dot_local/private_lib/chezmoi/stable-release-eligibility.py"
-        self.helper.parent.mkdir(parents=True)
-        self.helper.write_text("print('verified')\n")
         self.bin = self.case / "bin"
         self.bin.mkdir()
         (self.bin / "python3").symlink_to(sys.executable)
-        for command in ("git", "jj", "chezmoi", "checkupdates", "yay", "chezmoi-bump", "notify-send",
+        for command in ("git", "jj", "chezmoi", "checkupdates", "yay", "notify-send",
                         "sudo", "pacman", "omarchy", "mise", "czu", "czuf", "jj-sync-trunk"):
             path = self.bin / command
             path.write_text(stub)
@@ -165,7 +140,6 @@ class BackgroundUpdates(unittest.TestCase):
         text = self.report.read_text()
         self.assertIn("Source parent matches remote HEAD", text)
         self.assertIn("No official Arch package updates", text)
-        self.assertIn("Manual-only dependencies were not checked: codex", text)
         self.assertFalse(self.notifications())
         self.assertEqual(stat.S_IMODE(self.state.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(self.report.stat().st_mode), 0o600)
@@ -174,19 +148,16 @@ class BackgroundUpdates(unittest.TestCase):
             self.assertEqual(event["optionalLocks"], "0")
             self.assertIn("BatchMode=yes", event["ssh"])
             self.assertTrue(event["checkDb"].startswith(str(self.state) + "/"))
-            self.assertIn(event["command"], {"git", "jj", "checkupdates", "yay", "chezmoi-bump"})
-        self.assertFalse(list(self.state.glob(".pin-check-*")))
+            self.assertIn(event["command"], {"git", "jj", "checkupdates", "yay"})
 
     def test_updates_notify_with_install_command_and_report(self):
         self.env.update(STUB_REMOTE_HEAD="b" * 40, STUB_ARCH_CODE="0",
-                        STUB_ARCH_OUTPUT="package 1 -> 2", STUB_AUR_OUTPUT="aur-package 1 -> 2",
-                        STUB_PIN_STATE="eligible")
+                        STUB_ARCH_OUTPUT="package 1 -> 2", STUB_AUR_OUTPUT="aur-package 1 -> 2")
         result = self.run_check()
         self.assertEqual(result.returncode, 0, result.stderr)
         text = self.report.read_text()
         self.assertIn("Remote source differs", text)
         self.assertIn("package 1 -> 2", text)
-        self.assertIn("Pin proposals require review", text)
         self.assertEqual(len(self.notifications()), 1)
         body = self.notifications()[0]["args"][-1]
         self.assertIn("Run: dotfiles-update", body)
@@ -198,7 +169,7 @@ class BackgroundUpdates(unittest.TestCase):
         self.assertIn("Local source has pending changes", self.report.read_text())
         self.assertEqual(len(self.notifications()), 1)
         jj = [event for event in self.events() if event["command"] == "jj"]
-        self.assertEqual(len(jj), 2)
+        self.assertEqual(len(jj), 1)
         self.assertTrue(all("--ignore-working-copy" in event["args"] for event in jj))
 
     def test_optional_aur_check_is_reported_when_unavailable(self):
@@ -213,7 +184,6 @@ class BackgroundUpdates(unittest.TestCase):
         self.assertIn("SSH connection failed", self.report.read_text())
         self.assertIn("Public HTTPS connection failed", self.report.read_text())
         self.assertIn("Check incomplete", self.notifications()[0]["args"][-1])
-        self.assertIn("chezmoi-bump", [event["command"] for event in self.events()])
 
     def test_ssh_failure_uses_read_only_public_https(self):
         self.env["STUB_REMOTE_FAILURE"] = "1"
@@ -246,45 +216,6 @@ class BackgroundUpdates(unittest.TestCase):
         self.assertIn("[ERROR] AUR packages", self.report.read_text())
         self.assertIn("yay exited with status 2", self.report.read_text())
 
-    def test_pin_error_replaces_previous_success_report(self):
-        self.assertEqual(self.run_check().returncode, 0)
-        self.env["STUB_PIN_FAILURE"] = "1"
-        self.assertEqual(self.run_check().returncode, 1)
-        self.assertIn("[ERROR] Seven-day supported pin scan", self.report.read_text())
-        self.assertIn("Release metadata is unavailable", self.report.read_text())
-        self.assertFalse(list(self.state.glob(".pin-check-*")))
-
-    def test_invalid_pin_report_fails(self):
-        self.env["STUB_PIN_INVALID"] = "1"
-        self.assertEqual(self.run_check().returncode, 1)
-        self.assertIn("Cannot read the complete pin report", self.report.read_text())
-
-    def test_incomplete_pin_report_fails(self):
-        self.env["STUB_PIN_PARTIAL"] = "1"
-        self.assertEqual(self.run_check().returncode, 1)
-        self.assertIn("does not cover the dependency inventory exactly once", self.report.read_text())
-
-    def test_duplicate_pin_report_fails(self):
-        self.env["STUB_PIN_DUPLICATE"] = "1"
-        self.assertEqual(self.run_check().returncode, 1)
-        self.assertIn("does not cover the dependency inventory exactly once", self.report.read_text())
-
-    def test_unmerged_helper_is_not_executed(self):
-        self.helper.write_text("raise RuntimeError('Unmerged helper must not run')\n")
-        self.assertEqual(self.run_check().returncode, 1)
-        self.assertIn("source pin helper differs from merged trunk", self.report.read_text())
-        self.assertNotIn("chezmoi-bump", [event["command"] for event in self.events()])
-
-    def test_major_pin_review_needs_attention(self):
-        self.env["STUB_PIN_STATE"] = "major_review"
-        self.assertEqual(self.run_check().returncode, 0)
-        self.assertEqual(len(self.notifications()), 1)
-
-    def test_too_new_pins_do_not_request_installation(self):
-        self.env["STUB_PIN_STATE"] = "too_new"
-        self.assertEqual(self.run_check().returncode, 0)
-        self.assertFalse(self.notifications())
-
     def test_source_path_fallback_and_legacy_override(self):
         self.env.pop("CHEZMOI_SOURCE_DIR")
         self.assertEqual(self.run_check().returncode, 0)
@@ -300,7 +231,6 @@ class BackgroundUpdates(unittest.TestCase):
         self.env["CHEZMOI_DIR"] = str(other)
         self.assertEqual(self.run_check().returncode, 1)
         self.assertIn("CHEZMOI_SOURCE_DIR and CHEZMOI_DIR conflict", self.report.read_text())
-        self.assertNotIn("chezmoi-bump", [event["command"] for event in self.events()])
 
     def test_relative_source_is_rejected(self):
         self.env["CHEZMOI_SOURCE_DIR"] = "source"

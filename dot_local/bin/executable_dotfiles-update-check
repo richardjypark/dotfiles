@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Report updates without fetching, applying, installing, or changing source pins."""
+"""Report updates without fetching, applying, or installing."""
 
-import json
 import os
 import re
 import shutil
@@ -14,7 +13,6 @@ from pathlib import Path
 
 
 COMMAND_TIMEOUT = 120
-PIN_TIMEOUT = 300
 LOCAL_TIMEOUT = 10
 REMOTE_TIMEOUT = 30
 AUR_TIMEOUT = 90
@@ -143,58 +141,6 @@ def aur_check(env):
     return bool(output), output or "No AUR package updates"
 
 
-def pin_check(source, state, env):
-    helper = "dot_local/private_lib/chezmoi/stable-release-eligibility.py"
-    revision = checked(
-        ["jj", "--ignore-working-copy", "-R", str(source), "log", "-r", "trunk()",
-         "--no-graph", "--template", "commit_id"], env, LOCAL_TIMEOUT,
-    )
-    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", revision):
-        raise CheckFailure("Cannot identify the cached merged trunk for the pin helper")
-    approved = checked(["git", "-C", str(source), "show", f"{revision}:{helper}"], env, LOCAL_TIMEOUT, binary=True)
-    try:
-        if (source / helper).read_bytes() != approved:
-            raise CheckFailure("The source pin helper differs from merged trunk; review and merge the helper change before scanning")
-    except OSError as error:
-        raise CheckFailure(f"Cannot read the merged source pin helper: {error}") from error
-    try:
-        inventory = json.loads(checked(["chezmoi-bump", "--inventory"], env, LOCAL_TIMEOUT))
-        expected = [row["name"] for row in inventory]
-        if not expected or any(not isinstance(name, str) or not name for name in expected) or len(set(expected)) != len(expected):
-            raise ValueError("Incomplete dependency inventory")
-    except (ValueError, TypeError, KeyError) as error:
-        raise CheckFailure(f"Cannot read the complete dependency inventory: {error}") from error
-    descriptor, filename = tempfile.mkstemp(prefix=".pin-check-", suffix=".json", dir=state)
-    os.close(descriptor)
-    report = Path(filename)
-    try:
-        output = checked(
-            ["chezmoi-bump", "--automatic", "--all", "--check", "--report-out", filename],
-            env, PIN_TIMEOUT,
-        )
-        try:
-            data = json.loads(report.read_text())
-            rows = data["dependencies"]
-            allowed = {"eligible", "current", "too_new", "major_review", "review", "manual"}
-            if (data.get("schema") != 1 or not isinstance(rows, list) or not rows
-                    or any(not isinstance(row, dict) or not row.get("name")
-                           or row.get("state") not in allowed for row in rows)):
-                raise ValueError("Incomplete pin report")
-            names = [row["name"] for row in rows]
-            if len(names) != len(expected) or set(names) != set(expected):
-                raise ValueError("Pin report does not cover the dependency inventory exactly once")
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            raise CheckFailure(f"Cannot read the complete pin report: {error}") from error
-        action = any(row["state"] in {"eligible", "major_review", "review"} for row in rows)
-        manual = [row["name"] for row in rows if row["state"] == "manual"]
-        details = output + "\nPin proposals require review and a merged pull request."
-        if manual:
-            details += "\nManual-only dependencies were not checked: " + ", ".join(manual)
-        return action, details
-    finally:
-        report.unlink(missing_ok=True)
-
-
 def save_report(state, text):
     descriptor, filename = tempfile.mkstemp(prefix=".update-check-", dir=state)
     temporary = Path(filename)
@@ -218,7 +164,7 @@ def notify(title, body, env):
 
 def main():
     if sys.argv[1:] in (["--help"], ["-h"]):
-        print("Usage: dotfiles-update-check\nCheck remote source, Arch, AUR and supported seven-day pins.\nWrites a private report; does not install updates. Install with dotfiles-update.")
+        print("Usage: dotfiles-update-check\nCheck remote source, Arch, and AUR updates.\nWrites a private report; does not install updates. Install with dotfiles-update.")
         return 0
     if len(sys.argv) != 1:
         print("Usage: dotfiles-update-check", file=sys.stderr)
@@ -260,9 +206,8 @@ def main():
     checks = [("Official Arch packages", lambda: native_check(env)), ("AUR packages", lambda: aur_check(env))]
     if source is not None:
         checks.insert(0, ("Remote dotfiles HEAD", lambda: remote_check(source, env)))
-        checks.append(("Seven-day supported pin scan", lambda: pin_check(source, state, env)))
     else:
-        sections.append("Remote HEAD and pin checks were not run because source validation failed.")
+        sections.append("The remote HEAD check was not run because source validation failed.")
     for name, check in checks:
         try:
             action, details = check()
@@ -275,10 +220,10 @@ def main():
     if failures:
         summary = "Check incomplete: " + ", ".join(failures)
     elif needs_action:
-        summary = "Updates or source-pin review are available."
+        summary = "Updates are available."
     else:
-        summary = "Supported checks complete; no available updates were found. See skipped and manual-only dependencies."
-    sections.append(summary + "\nInstall system and merged dotfiles updates: dotfiles-update\nThis check did not install, apply, fetch, or change source pins.")
+        summary = "Checks complete; no updates were found."
+    sections.append(summary + "\nInstall system and merged dotfiles updates: dotfiles-update\nThis check did not install, apply, or fetch.")
     try:
         report = save_report(state, "\n\n".join(sections) + "\n")
     except OSError as error:

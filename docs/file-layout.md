@@ -55,9 +55,7 @@ for the complete naming and execution rules.
 | `private_dot_config/systemd/user/r2-alert-agent.{service,timer}` | `~/.config/systemd/user/` | 120 s oneshot poll units |
 | `.chezmoiscripts/run_onchange_after_93-setup-r2-alert-agent.sh.tmpl` | Executed during apply; no managed file target | Enables the poll timer only while the opt-in marker exists |
 | `dot_local/private_lib/chezmoi-helpers.sh` | `~/.local/lib/chezmoi-helpers.sh` | Managed shared script library |
-| `dot_local/private_lib/chezmoi/{core,artifacts,npm}.sh` | `~/.local/lib/chezmoi/` | Managed helper modules |
-| `dot_local/private_lib/chezmoi/stable-release-eligibility.py` | `~/.local/lib/chezmoi/stable-release-eligibility.py` | Managed release eligibility helper |
-| `dot_local/private_lib/chezmoi/npm-lock-install.py` | `~/.local/lib/chezmoi/npm-lock-install.py` | Checks installed npm versions and verifies shrinkwrap repairs |
+| `dot_local/private_lib/chezmoi/{core,artifacts}.sh` | `~/.local/lib/chezmoi/` | Managed helper modules |
 | `dot_local/private_lib/chezmoi/hermes/` | `~/.local/lib/chezmoi/hermes/` | Managed Hermes modules |
 | `.chezmoitemplates/setup/helper-hashes.tmpl` | Source-only rendering input | Helper change detection for run-onchange scripts |
 | `.chezmoitemplates/resolved-role`, `.chezmoitemplates/resolved-profile` | Source-only rendering inputs | Shared role and profile selection |
@@ -72,9 +70,12 @@ for the complete naming and execution rules.
 | `scripts/bootstrap-omarchy.sh` | `~/scripts/bootstrap-omarchy.sh` | Managed bootstrap entry point |
 | `scripts/set-chezmoi-local-data.py` | `~/scripts/set-chezmoi-local-data.py` | Saves machine-local role and profile before apply |
 | `bootstrap-vps.sh` | `~/bootstrap-vps.sh` | Managed bootstrap entry point |
-| `dot_local/share/pi-cli/package.json` | `~/.local/share/pi-cli/package.json` | Managed embedded application |
+| `private_dot_config/mise/conf.d/{dotfiles,workstation,omarchy}.toml` | `~/.config/mise/conf.d/` | mise tool pins: every host, workstations (and servers with Pi or the Hermes TUI), and Omarchy's Starship exclusion |
+| `private_dot_config/mise/mise.lock` | `~/.config/mise/mise.lock` | sha256 checksums for every mise tool on nine platforms |
+| `private_dot_config/mise/modify_config.toml` | `~/.config/mise/config.toml` | Removes the pinned tools and unsafe settings; keeps other user tools |
+| `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl` | Executed during apply; no managed file target | Installs mise and the locked tools, then removes the old tool copies |
 
-The generated Pi dependency tree is never managed. Clones can still hold
+Clones can still hold
 generated files of the removed OpenRouter and Pi maintenance agents;
 `.chezmoiignore` keeps them out of `$HOME`.
 
@@ -88,8 +89,7 @@ These paths remain in the source repository and do not render into `$HOME`:
 | `.github/` | Repo-only CI rule in `.chezmoiignore` |
 | `.githooks/` and `.gitleaksignore` | Repo-only guardrail rules |
 | `scripts/check-public-files.py` | Repo-only publication policy check |
-| `scripts/check-maintenance-candidate.py`, `scripts/publish-maintenance-candidate.py` | Repo-only maintenance preparation, verification and publication |
-| `scripts/check-package-lock-changes.py` | Repo-only npm lockfile policy check for pull requests |
+| `scripts/refresh-mise-pins.py`, `scripts/check-mise-pins.py`, `scripts/publish-maintenance-candidate.py` | Repo-only mise pin refresh, policy check and publication |
 | `tests/` | Repo-only test rule |
 | `examples/`, `packages/`, and `ansible/` | Repo-only examples and package/Ansible rules |
 | Dated `plans/*.md` | `plans/[0-9]*.md` rule |
@@ -100,20 +100,14 @@ These paths remain in the source repository and do not render into `$HOME`:
 `plans/README.md` is an exception to the dated-plan rule and is managed. The
 scratch research and plan files are repository-only.
 
-`.chezmoiversion.toml` is currently a repository control file, not a managed
-home target. Some repository readers still use it. Its separate migration is a
-high-risk version-source task; do not delete it as part of layout cleanup.
-
 ## Top-Level Ownership
 
 ### Chezmoi control data
 
-- `.chezmoidata.toml`: canonical template data and most tool pins.
+- `.chezmoidata.toml`: canonical template data and the pins that mise does not own.
 - `.chezmoiexternal.toml.tmpl`: external target definitions.
 - `.chezmoiignore`: host/profile inclusion and repository-only exclusions.
 - `.chezmoiremove`: explicit target removals.
-- `.chezmoiversion.toml`: legacy repository version manifest until its planned
-  reader/writer migration is complete.
 
 ### Managed home source
 
@@ -137,17 +131,10 @@ high-risk version-source task; do not delete it as part of layout cleanup.
 - `private_dot_codex/` and `private_dot_claude/`: client-specific rendering and
   configuration.
 
-### Embedded applications
-
-- `dot_local/share/pi-cli/`: managed Pi CLI package wrapper.
-
-Each embedded application keeps its own package manifest and lockfile. Generated
-dependencies and builds are not source files.
-
 ## Canonical Change Rules
 
 1. Edit this source repository, not a rendered target in `$HOME`.
-2. Use `.chezmoidata.toml` for shared template values and current canonical pins.
+2. Use `private_dot_config/mise/conf.d/` for mise tool pins and `.chezmoidata.toml` for shared template values and the other pins.
 3. Use `private_dot_agents/private_skills/` for shared skill changes.
 4. Use `AGENTS.md` for common agent policy and `ARCHITECTURE.md` for system facts.
 5. Use `README.md` for user operations even though it is repository-only.

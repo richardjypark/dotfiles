@@ -46,16 +46,14 @@ fi
 ## Existing Files to Reuse
 
 - Shared helper entry point: `dot_local/private_lib/chezmoi-helpers.sh`
-- Helper modules: `dot_local/private_lib/chezmoi/` (`core.sh`, `artifacts.sh`, `npm.sh`, `hermes/`)
+- Helper modules: `dot_local/private_lib/chezmoi/` (`core.sh`, `artifacts.sh`, `hermes/`)
 - Helper hash list: `.chezmoitemplates/setup/helper-hashes.tmpl`
 - Prereq package installs: `.chezmoiscripts/run_onchange_before_00-prerequisites.sh.tmpl`
-- Role-gated tool setup: `.chezmoiscripts/run_onchange_after_36-setup-codex.sh.tmpl`
+- Cross-platform command-line tools: add them to `private_dot_config/mise/conf.d/` and regenerate `mise.lock`; do not write a new installer script.
+- Role-gated tool setup: `.chezmoiscripts/run_onchange_after_36-setup-antigravity-cli.sh.tmpl`
 - Installer trust gate examples:
-  - `.chezmoiscripts/run_onchange_after_35-setup-claude-code.sh.tmpl`
+  - `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl`
   - `.chezmoiscripts/run_onchange_after_37-setup-tailscale.sh.tmpl`
-- Templated script examples:
-  - `.chezmoiscripts/run_onchange_after_25-setup-uv.sh.tmpl`
-  - `.chezmoiscripts/run_after_30-setup-mise.sh.tmpl`
 
 ## Order and Naming
 

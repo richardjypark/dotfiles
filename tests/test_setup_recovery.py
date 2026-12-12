@@ -76,7 +76,6 @@ class SetupFixture(unittest.TestCase):
 class SetupRecoveryTest(SetupFixture):
     @classmethod
     def setUpClass(cls):
-        cls.claude = render("run_onchange_after_35-setup-claude-code.sh.tmpl")
         cls.hermes = render("run_after_39-setup-hermes-agent.sh.tmpl")
 
     def setUp(self):
@@ -101,26 +100,6 @@ case "$1" in
     *) exit 2 ;;
 esac
 ''')
-
-    def broken_claude(self):
-        old = self.home / ".nvm/versions/node/old/bin/claude"
-        executable(old, '#!/bin/sh\necho "999.0.0 misleading output"\nexit 1\n')
-        (self.bin / "claude").symlink_to(old)
-        return old
-
-    def test_broken_claude_is_repaired_and_repeat_is_noop(self):
-        self.broken_claude()
-        self.env["TRUST_ON_FIRST_USE_INSTALLERS"] = "1"
-        result = self.run_bash(self.claude)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((self.bin / "claude").resolve(), self.prefix / "bin/claude")
-        self.assertEqual(len(list(self.state.glob("claude-code-*.done"))), 1)
-        # The postinstall links the native binary; approve it before npm enforces allowScripts.
-        self.assertIn("--allow-scripts=@anthropic-ai/claude-code", (self.home / "install-called").read_text())
-        (self.home / "install-called").unlink()
-        result = self.run_bash(self.claude)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertFalse((self.home / "install-called").exists())
 
     def test_hermes_entrypoint_skips_disabled_install(self):
         result = self.run_bash(self.hermes)
@@ -173,82 +152,6 @@ esac
         self.assertEqual(repeated.returncode, 0, repeated.stdout + repeated.stderr)
         self.assertEqual((self.home / "uv.log").read_text().splitlines(), ["sync", "sync"])
 
-    def test_broken_claude_still_requires_trust(self):
-        old = self.broken_claude()
-        result = self.run_bash(self.claude)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("explicit trust", result.stdout)
-        self.assertEqual((self.bin / "claude").resolve(), old)
-        self.assertFalse((self.home / "install-called").exists())
-
-    def test_force_repair_with_existing_state(self):
-        self.broken_claude()
-        pin = self.claude.split('PINNED_CLAUDE_NPM_VERSION="', 1)[1].split('"', 1)[0]
-        self.state.mkdir()
-        (self.state / f"claude-code-setup-{pin}.done").touch()
-        self.env.update(TRUST_ON_FIRST_USE_INSTALLERS="1", CHEZMOI_FORCE_UPDATE="1")
-        result = self.run_bash(self.claude)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((self.bin / "claude").resolve(), self.prefix / "bin/claude")
-
-    def test_npm_local_prefix_does_not_create_self_link(self):
-        self.broken_claude()
-        self.env.update(TRUST_ON_FIRST_USE_INSTALLERS="1",
-                        TEST_PREFIX=str(self.home / ".local"))
-        result = self.run_bash(self.claude)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.run_bash('claude --version').returncode, 0)
-
-    def test_working_npm_copy_repairs_link_without_download(self):
-        self.broken_claude()
-        executable(self.prefix / "bin/claude", '#!/bin/sh\necho "999.0.0 (Claude Code)"\n')
-        result = self.run_bash(self.claude)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((self.bin / "claude").resolve(), self.prefix / "bin/claude")
-        self.assertFalse((self.home / "install-called").exists())
-
-    def test_newer_claude_on_path_does_not_hide_stale_link(self):
-        other = self.base / "other/bin"
-        executable(other / "claude", '#!/bin/sh\necho "999.0.0 (Claude Code)"\n')
-        old = self.home / ".local/share/mise/installs/node/old/bin/claude"
-        executable(old, '#!/bin/sh\necho "0.0.1 (Claude Code)"\n')
-        (self.bin / "claude").symlink_to(old)
-        self.env["PATH"] = f"{other}:{self.env['PATH']}"
-        result = self.run_bash(self.claude)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("0.0.1 is below pinned", result.stdout)
-        self.assertFalse((self.home / "install-called").exists())
-        self.assertEqual((self.bin / "claude").resolve(), old)
-        self.assertFalse(list(self.state.glob("claude-code-*.done")))
-
-        self.env.update(TRUST_ON_FIRST_USE_INSTALLERS="1", CHEZMOI_FORCE_UPDATE="1")
-        result = self.run_bash(self.claude)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue((self.home / "install-called").exists())
-        self.assertEqual((self.bin / "claude").resolve(), self.prefix / "bin/claude")
-        self.assertEqual(len(list(self.state.glob("claude-code-*.done"))), 1)
-
-    def test_trusted_update_without_force_upgrades_stale_link(self):
-        # dotfiles-update runs a trusted reviewed apply without force update.
-        old = self.home / ".local/share/mise/installs/node/old/bin/claude"
-        executable(old, '#!/bin/sh\necho "0.0.1 (Claude Code)"\n')
-        (self.bin / "claude").symlink_to(old)
-        self.env["TRUST_ON_FIRST_USE_INSTALLERS"] = "1"
-        result = self.run_bash(self.claude)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue((self.home / "install-called").exists())
-        self.assertEqual((self.bin / "claude").resolve(), self.prefix / "bin/claude")
-        self.assertEqual(len(list(self.state.glob("claude-code-*.done"))), 1)
-
-    def test_install_failure_is_visible_and_preserves_old_link(self):
-        old = self.broken_claude()
-        self.env.update(TRUST_ON_FIRST_USE_INSTALLERS="1", TEST_INSTALL_FAIL="1")
-        result = self.run_bash(self.claude)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("fixture npm install error", result.stderr)
-        self.assertEqual((self.bin / "claude").resolve(), old)
-        self.assertFalse(list(self.state.glob("claude-code-*.done")))
-
     def test_tui_install_uses_ci_and_reports_npm_errors(self):
         self.env.update(INSTALL_DIR=str(self.home), TUI_DIR=str(self.home),
                         HERMES_TUI_BY_DEFAULT="true")
@@ -259,13 +162,13 @@ exit 1
 ''')
         result = self.run_bash('''set -euo pipefail
 eecho() { echo "$@"; }
-resolve_npm_cmd() { printf '%s\n' "$HOME/.local/bin/npm"; }
-resolve_node_cmd() { echo /usr/bin/node; }
 tui_npm_deps_ready() { return 1; }
 require_trust_for_remote_download() { return 0; }
 set +u
 . "''' + str(ROOT / 'dot_local/private_lib/chezmoi/hermes/tui.sh') + '''"
 set -u
+resolve_npm_cmd() { printf '%s\n' "$HOME/.local/bin/npm"; }
+resolve_node_cmd() { echo /usr/bin/node; }
 ensure_hermes_tui_prebuilt
 ''')
         self.assertNotEqual(result.returncode, 0)
@@ -292,14 +195,14 @@ esac
         script = f'''set -euo pipefail
 eecho() {{ echo "$@"; }}
 run_quiet() {{ "$@"; }}
-resolve_npm_cmd() {{ printf '%s\\n' "$HOME/.local/bin/npm"; }}
-resolve_node_cmd() {{ echo /usr/bin/node; }}
 tui_npm_deps_ready() {{ [ -f "$HOME/deps.ready" ]; }}
 tui_build_fresh() {{ [ -f "$HOME/build.ready" ]; }}
 require_trust_for_remote_download() {{ return 0; }}
 set +u
 . "{ROOT}/dot_local/private_lib/chezmoi/hermes/tui.sh"
 set -u
+resolve_npm_cmd() {{ printf '%s\\n' "$HOME/.local/bin/npm"; }}
+resolve_node_cmd() {{ echo /usr/bin/node; }}
 tui_npm_deps_ready() {{ [ -f "$HOME/deps.ready" ]; }}
 tui_build_fresh() {{ [ -f "$HOME/build.ready" ]; }}
 ensure_hermes_tui_prebuilt
@@ -553,10 +456,10 @@ hermes_current_ref() {{ echo fixture; }}
         self.assertNotIn('"cli"', extras)
 
 
-class MiseNodePruneTest(SetupFixture):
+class MiseSetupTest(SetupFixture):
     @classmethod
     def setUpClass(cls):
-        cls.mise_setup = render("run_after_30-setup-mise.sh.tmpl")
+        cls.mise_setup = render("run_onchange_after_11-setup-mise.sh.tmpl")
 
     def setUp(self):
         super().setUp()
@@ -581,15 +484,17 @@ case "$*" in
             exit 1
         fi
         ;;
-    install|"install node@"*|reshim|"exec -- "*|--version) ;;
+    "ls --missing --no-header") printf '%s' "${TEST_MISSING:-}" ;;
+    "which "*) exit 1 ;;
+    install|reshim|"exec -- "*|--version) ;;
     *) echo "unexpected mise call: $*" >&2; exit 2 ;;
 esac
 ''')
 
-    def link_claude_into(self, version):
-        target = self.installs / version / "bin/claude"
-        executable(target, '#!/bin/sh\necho "999.0.0 (Claude Code)"\n')
-        (self.bin / "claude").symlink_to(target)
+    def link_tool_into(self, version, name="user-tool"):
+        target = self.installs / version / "bin" / name
+        executable(target, '#!/bin/sh\necho fixture\n')
+        (self.bin / name).symlink_to(target)
         return target
 
     def run_setup(self):
@@ -598,15 +503,39 @@ esac
         return result
 
     def test_unused_node_versions_are_pruned(self):
-        self.link_claude_into("24.22.1")
+        self.link_tool_into("24.22.1")
         self.run_setup()
         self.assertEqual((self.home / "prune-called").read_text(), "prune --yes --tools node\n")
 
     def test_old_node_version_with_a_link_is_kept(self):
-        target = self.link_claude_into("24.21.0")
+        target = self.link_tool_into("24.21.0")
         self.run_setup()
         self.assertFalse((self.home / "prune-called").exists())
-        self.assertEqual((self.bin / "claude").resolve(), target)
+        self.assertEqual((self.bin / "user-tool").resolve(), target)
+
+    def test_legacy_copies_are_removed_and_other_commands_are_kept(self):
+        self.env["TEST_PRUNABLE"] = ""
+        executable(self.bin / "jj", "#!/bin/sh\n")
+        executable(self.bin / "chezmoi", "#!/bin/sh\n")
+        executable(self.home / ".local/neovim/bin/nvim", "#!/bin/sh\n")
+        (self.bin / "nvim").symlink_to(self.home / ".local/neovim/bin/nvim")
+        (self.bin / "uv").symlink_to("/opt/homebrew/bin/uv")
+        self.link_tool_into("24.21.0", "claude")
+        (self.bin / "pi").symlink_to("/elsewhere/pi")
+        self.run_setup()
+        for name in ("jj", "nvim", "uv", "claude"):
+            self.assertFalse((self.bin / name).is_symlink() or (self.bin / name).exists(), name)
+        self.assertFalse((self.home / ".local/neovim").exists())
+        self.assertTrue((self.bin / "chezmoi").exists())
+        self.assertTrue((self.bin / "pi").is_symlink())
+
+    def test_missing_tools_fail_before_removing_old_copies(self):
+        executable(self.bin / "jj", "#!/bin/sh\n")
+        self.env["TEST_MISSING"] = "jj  0.48.0  ~/.config/mise/conf.d/dotfiles.toml"
+        result = self.run_bash(self.mise_setup)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not install every configured tool", result.stdout + result.stderr)
+        self.assertTrue((self.bin / "jj").exists())
 
     def test_nothing_to_prune_or_unknown_list_skips_prune(self):
         self.env["TEST_PRUNABLE"] = ""

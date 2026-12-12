@@ -67,8 +67,6 @@ alias jf='jj fetch'                               # like gf
 alias jp='jj push'                                # respects repository publication checks
 
 # Chezmoi helper commands are defined in ~/.config/shell/chezmoi.sh
-alias czvc='chezmoi-check-versions'               # Check pinned dependency versions
-alias czb='chezmoi-bump'                          # Bump pinned dependency versions
 
 # Legacy git aliases (keep for non-jj repos)
 alias gaa="git add -A"

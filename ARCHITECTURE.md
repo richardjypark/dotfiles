@@ -23,7 +23,7 @@ exclusions, and canonical ownership rules.
 
 ### Template Data and Externals
 
-- Key files: `.chezmoidata.toml`, `.chezmoiversion.toml`, `.chezmoiexternal.toml.tmpl`
+- Key files: `.chezmoidata.toml`, `private_dot_config/mise/conf.d/`, `private_dot_config/mise/mise.lock`, `.chezmoiexternal.toml.tmpl`
 - Responsibility: version pins, template inputs, external dependency revisions
 - Constraints: keep pins deterministic and refresh behavior consistent with installer logic; tracked externals use a weekly `168h` refresh unless a specific source requires another policy
 
@@ -48,7 +48,7 @@ exclusions, and canonical ownership rules.
 ## Dependency Direction
 
 - Data/version files feed templates and scripts; prefer updating them before duplicating constants elsewhere.
-- `dot_local/private_lib/chezmoi-helpers.sh` is the compatibility entry point for setup scripts. It loads `chezmoi/core.sh`, `chezmoi/artifacts.sh`, and `chezmoi/npm.sh` relative to its own path. Hermes has install, config, gateway, and TUI modules under `chezmoi/hermes/`.
+- `dot_local/private_lib/chezmoi-helpers.sh` is the compatibility entry point for setup scripts. It loads `chezmoi/core.sh` and `chezmoi/artifacts.sh` relative to its own path. Hermes has install, config, gateway, and TUI modules under `chezmoi/hermes/`.
 - `run_onchange` templates include helper checksums. A helper edit changes their rendered content and makes chezmoi rerun them. `run_after` scripts run on each apply. Before-scripts use the selected source helper; after-scripts use the deployed helper.
 - Install state is not proof of readiness. Scripts check the command and required files before they skip work. Quiet failures keep the command status and show bounded diagnostic output.
 - Runtime docs (`README.md`, `docs/`) explain user workflows; agent docs (`AGENTS.md`, skills, `plans/README.md`) explain implementation workflows.
@@ -63,9 +63,9 @@ exclusions, and canonical ownership rules.
 | Version pins or externals | pin files, relevant setup scripts, `dotfiles-version-refresh` | template render checks, then `chezmoi apply --dry-run --refresh-externals` |
 | Shell or tmux behavior | `dot_zshrc.tmpl`, `dot_tmux.conf`, relevant `private_dot_config/*` files | `chezmoi diff`; after an approved apply, `zsh -n ~/.zshrc` or `tmux source-file ~/.tmux.conf` |
 | Agent docs, skills, or Codex/Claude config | `AGENTS.md`, `CLAUDE.md`, `docs/tooling-and-skills.md`, `.claude/settings.local.json`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/` | link and reference review, `tests/test_agent_instructions.py`, then `chezmoi diff` |
-| Test or CI behavior | `tests/`, `.github/workflows/`, relevant production callers | focused test while editing, then `./tests/all`; CI requires managed npm suites |
+| Test or CI behavior | `tests/`, `.github/workflows/`, relevant production callers | focused test while editing, then `./tests/all`; CI requires every suite |
 
-`./tests/all` does not install packages in its default local mode, and it reports managed npm suites as skipped when dependencies are absent. Some suites query the npm registry, and a cold chezmoi cache downloads the externals, so a run without network access fails those suites. CI sets `REQUIRE_MANAGED_NPM_TESTS=1`, so a skipped managed npm suite fails the job.
+`./tests/all` does not install packages in its default local mode, and it reports a suite as skipped when its tool is absent. A cold chezmoi cache downloads the externals, so a run without network access fails those suites. CI sets `REQUIRE_ALL_TESTS=1`, so a skipped suite fails the job.
 
 ## Deep Dives
 
