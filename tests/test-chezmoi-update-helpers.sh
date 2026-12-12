@@ -11,7 +11,7 @@ PASS_COUNT=0
 FAIL_COUNT=0
 SKIP_COUNT=0
 TEST_FIXTURE_ROOT=""
-REAL_JJ="$(command -v jj 2>/dev/null || true)"
+REAL_JJ="$(mise which jj 2>/dev/null || command -v jj 2>/dev/null || true)"
 REAL_GIT="$(command -v git 2>/dev/null || true)"
 
 pass() {
