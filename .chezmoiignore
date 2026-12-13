@@ -30,6 +30,7 @@ scripts/publish-maintenance-candidate.py
 scripts/close-outdated-prs.py
 scripts/dependabot-auto-merge.py
 scripts/comment-ratchet.py
+scripts/check-gitleaks-rules.py
 
 # Ignore compiled zsh files
 *.zwc

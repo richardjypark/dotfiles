@@ -1,0 +1,47 @@
+title = "dotfiles gitleaks rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "tailscale-key"
+description = "Tailscale auth, API, OAuth client, SCIM or webhook key"
+regex = '''\btskey-(?:auth|api|client|scim|webhook)-[0-9A-Za-z]{6,}-[0-9A-Za-z]{16,}\b'''
+keywords = ["tskey-"]
+
+[[rules]]
+id = "openrouter-api-key"
+description = "OpenRouter API key"
+regex = '''\bsk-or-v1-[0-9a-f]{64}\b'''
+keywords = ["sk-or-v1-"]
+
+[[rules]]
+id = "tailnet-hostname"
+description = "Private Tailscale MagicDNS name"
+regex = '''(?i)\b(?:[a-z0-9-]+\.)+ts\.net\b'''
+keywords = [".ts.net"]
+
+[[rules.allowlists]]
+description = "Documentation placeholders"
+regexTarget = "match"
+regexes = [
+    '''(?i)\b(?:example|your-?tailnet|tailnet-?name|my-?tailnet|x{3,})\.ts\.net\b''',
+    '''(?i)\b(?:example|host|hostname|machine|device|node|your-?host)\.(?:example|your-?tailnet|tailnet-?name|my-?tailnet|tail-?x+|x{3,})\.ts\.net\b''',
+]
+
+[[rules]]
+id = "credential-url"
+description = "URL with a password in its user information"
+regex = '''(?i)\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@'"`<>]{1,64}:([^\s/@'"`]{3,128})@[^\s/'"`]+'''
+secretGroup = 1
+keywords = ["://"]
+
+[[rules.allowlists]]
+description = "Password placeholders"
+regexTarget = "secret"
+regexes = [
+    '''(?i)^(?:password|passwd|pass|pwd|secret|changeme|example|redacted|token|x{3,}|\*{3,}|\.{3,})$''',
+    '''^\$\{?[A-Za-z_][A-Za-z0-9_]*\}?$''',
+    '''^<[^>]*>$''',
+    '''^%[A-Za-z_][A-Za-z0-9_]*%$''',
+]

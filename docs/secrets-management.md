@@ -20,6 +20,16 @@ GITHUB_TOKEN=ghp_xxxxx
 
 ## Automated Secret Scanning
 
+`.gitleaks.toml` keeps every default gitleaks rule (`[extend] useDefault =
+true`) and adds four: `tailscale-key`, `openrouter-api-key`,
+`tailnet-hostname` (private `*.ts.net` names) and `credential-url` (a URL with
+a password). Each rule has an allow list for documentation placeholders.
+`scripts/check-gitleaks-rules.py` builds samples at run time and proves with
+the real gitleaks that each rule finds its samples and ignores the
+placeholders; the `gitleaks` CI job runs it before each scan.
+`tests/test_gitleaks_rules.py` checks the same without gitleaks. Do not turn
+off a default rule; make a rule narrower instead.
+
 This repo checks both file names and secret values:
 
 1. **CI trigger:** `.github/workflows/secret-scan.yml` scans the full Git
