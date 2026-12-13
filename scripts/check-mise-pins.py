@@ -91,6 +91,37 @@ def host(entry, key):
     return urllib.parse.urlsplit(entry[key]["url"]).hostname
 
 
+def versioned(value, current, target):
+    if isinstance(value, str):
+        return value.replace(current, target)
+    if isinstance(value, list):
+        return [versioned(item, current, target) for item in value]
+    return value
+
+
+def asset_api(old, new):
+    return (isinstance(old, str) and isinstance(new, str) and "/" in old and "/" in new
+            and new.rsplit("/", 1)[0] == old.rsplit("/", 1)[0] and new.rsplit("/", 1)[1].isdigit())
+
+
+def same_source(name, old_entry, new_entry, current, target):
+    for key in sorted(set(old_entry) | set(new_entry)):
+        if not key.startswith("platforms."):
+            require(key in old_entry and key in new_entry and new_entry[key] == versioned(old_entry[key], current, target),
+                    f"{name}: mise.lock {key} may change only the version")
+            continue
+        old_row, new_row = old_entry[key], new_entry[key]
+        require(set(old_row) <= set(new_row) <= set(old_row) | {"provenance"}, f"{name}: mise.lock {key} changed its fields")
+        for field in sorted(new_row):
+            if field == "checksum" or (field == "provenance" and field not in old_row):
+                continue
+            if field == "url_api":
+                require(asset_api(old_row[field], new_row[field]), f"{name}: mise.lock {key} url_api must stay in the same release repository")
+                continue
+            require(new_row[field] == versioned(old_row[field], current, target),
+                    f"{name}: mise.lock {key} {field} may change only the version")
+
+
 def routine_changes(before, after):
     old_tools, old_settings, old_lock = parse(before)
     new_tools, new_settings, new_lock = parse(after)
@@ -108,6 +139,7 @@ def routine_changes(before, after):
         require(new_entry["backend"] == old_entry["backend"] and platforms(new_entry) == platforms(old_entry)
                 and all(host(new_entry, key) == host(old_entry, key) for key in platforms(old_entry)),
                 f"{name}: a routine update must keep the backend, the platforms, and the download hosts")
+        same_source(name, old_entry, new_entry, current, target)
         changes.append({"name": name, "current": current, "target": target})
     for path in PATHS[:2]:
         expected = before[path].decode()

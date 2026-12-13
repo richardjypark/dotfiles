@@ -111,9 +111,13 @@ true.
 Preparation uses read permissions. `scripts/check-mise-pins.py` permits only
 changes to the tool versions in the two config files and the matching
 `mise.lock` entries. A changed tool must move forward in the same major version
-and keep its backend, its platforms and the download host of each platform. The
-lock entries of unchanged tools, the settings, comments and all other source
-paths must stay unchanged.
+and keep its backend, its platforms and the download host of each platform. In
+its lock entry, only the version text can change, except for three fields: each
+checksum can change, each `url_api` can get a new asset ID in the same release
+repository, and a platform can get a new `provenance` field. Thus a download URL
+cannot move to a different repository on the same host. The lock entries of
+unchanged tools, the settings, comments and all other source paths must stay
+unchanged.
 
 The publish job does not trust output from the prepare job. It checks out the
 same base, runs the refresh again and checks the result before it mints the App
