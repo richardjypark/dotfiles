@@ -76,10 +76,16 @@ host gets jj, Neovim, ripgrep, Starship, uv, and fzf
 (`private_dot_config/mise/conf.d/dotfiles.toml`). Workstations also get Node,
 pnpm, yarn, Bun, Codex, Claude Code, and Pi (`conf.d/workstation.toml`).
 `private_dot_config/mise/mise.lock` holds a sha256 checksum for each tool on
-nine platforms, and mise refuses a download that does not match. Omarchy keeps
-its own Starship. Put a personal global tool in a project `mise.toml`: a tool
-added with `mise use -g` changes the managed lock, and chezmoi then reports
-drift. Do not `chezmoi re-add` that lock: this repo is public.
+nine platforms, and mise refuses a download that does not match. Global tools
+run in locked mode (`locked = true`, `locked_scopes = ["global"]` in
+`conf.d/dotfiles.toml`): `mise install` takes each version and download URL
+only from `mise.lock`, never from the GitHub API, and fails for a global tool
+that has no lock entry. Those are the URLs that `dependency-policy` checks.
+Project tools are not affected. Locked scopes need mise 2026.9.1 or later; an
+older mise also locks project tools. Omarchy keeps its own Starship. Put a
+personal global tool in a project `mise.toml`: a tool added with `mise use -g`
+changes the managed lock, and chezmoi then reports drift. Do not
+`chezmoi re-add` that lock: this repo is public.
 
 Projects choose their own Node and Elixir/Erlang versions with mise; uv owns
 Python. See [developer platforms](docs/developer-platforms.md) for the

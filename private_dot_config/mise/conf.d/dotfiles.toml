@@ -1,6 +1,8 @@
 [settings]
 minimum_release_age = "7d"
 lockfile_auto_prune = false
+locked = true
+locked_scopes = ["global"]
 
 [tools]
 "aqua:neovim/neovim" = "0.13.0"
