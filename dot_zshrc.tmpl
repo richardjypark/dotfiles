@@ -135,9 +135,17 @@ _dotfiles_cached_init() {
     [[ -s "$cache" ]] && source "$cache"
 }
 
-# Initialize Starship prompt (cached for performance)
+# Initialize Starship prompt (cached for performance).
+# Resolve starship through PATH at prompt time so moving or upgrading the binary
+# does not break prompts in already-open shells.
 if (( $+commands[starship] )); then
     _dotfiles_cached_init "$HOME/.cache/starship-init.zsh" starship init zsh
+    if [[ "${PROMPT:-}" == '$('*' prompt '* ]]; then
+        PROMPT="\$(command starship prompt ${PROMPT#* prompt }"
+    fi
+    if [[ "${RPROMPT:-}" == '$('*' prompt --right '* ]]; then
+        RPROMPT="\$(command starship prompt --right ${RPROMPT#* prompt --right }"
+    fi
 fi
 if (( $+commands[fzf] )); then
     _dotfiles_cached_init "$HOME/.cache/fzf-init.zsh" fzf --zsh 2>/dev/null

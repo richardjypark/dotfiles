@@ -100,7 +100,7 @@ echo "==> Installing the locked mise tools..."
 
 if command -v omarchy >/dev/null 2>&1; then
     echo "==> Updating Omarchy and system packages..."
-    maintenance_run omarchy update
+    MISE_QUIET=1 maintenance_run omarchy update
 else
     echo "==> Updating Arch packages..."
     maintenance_run sudo pacman -Syu --noconfirm

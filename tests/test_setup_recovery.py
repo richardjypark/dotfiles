@@ -485,7 +485,12 @@ case "$*" in
         fi
         ;;
     "ls --missing --no-header") printf '%s' "${TEST_MISSING:-}" ;;
-    "which "*) exit 1 ;;
+    "which "*)
+        case " ${TEST_MISE_WHICH:-} " in
+            *" ${2} "*) ;;
+            *) exit 1 ;;
+        esac
+        ;;
     install|reshim|"exec -- "*|--version) ;;
     *) echo "unexpected mise call: $*" >&2; exit 2 ;;
 esac
@@ -516,6 +521,7 @@ esac
     def test_legacy_copies_are_removed_and_other_commands_are_kept(self):
         self.env["TEST_PRUNABLE"] = ""
         executable(self.bin / "jj", "#!/bin/sh\n")
+        executable(self.bin / "uvx", "#!/bin/sh\n")
         executable(self.bin / "chezmoi", "#!/bin/sh\n")
         executable(self.home / ".local/neovim/bin/nvim", "#!/bin/sh\n")
         (self.bin / "nvim").symlink_to(self.home / ".local/neovim/bin/nvim")
@@ -523,11 +529,44 @@ esac
         self.link_tool_into("24.21.0", "claude")
         (self.bin / "pi").symlink_to("/elsewhere/pi")
         self.run_setup()
-        for name in ("jj", "nvim", "uv", "claude"):
+        for name in ("jj", "nvim", "uv", "uvx", "claude"):
             self.assertFalse((self.bin / name).is_symlink() or (self.bin / name).exists(), name)
         self.assertFalse((self.home / ".local/neovim").exists())
         self.assertTrue((self.bin / "chezmoi").exists())
         self.assertTrue((self.bin / "pi").is_symlink())
+
+    def test_legacy_bun_copies_are_removed_only_when_mise_manages_bun(self):
+        self.env["TEST_PRUNABLE"] = ""
+        bun_dir = self.home / ".bun/bin"
+        bun = bun_dir / "bun"
+        bunx = bun_dir / "bunx"
+        other = bun_dir / "other-pkg"
+        executable(bun, "#!/bin/sh\n")
+        bunx.symlink_to(bun)
+        executable(other, "#!/bin/sh\n")
+
+        self.run_setup()
+        self.assertTrue(bun.exists())
+        self.assertTrue(bunx.is_symlink())
+        self.assertTrue(other.exists())
+
+        self.env["TEST_MISE_WHICH"] = "bun"
+        self.run_setup()
+        self.assertFalse(bun.exists() or bun.is_symlink())
+        self.assertFalse(bunx.exists() or bunx.is_symlink())
+        self.assertTrue(other.exists())
+
+        bun.symlink_to("/opt/homebrew/bin/bun")
+        bunx.symlink_to("./bun")
+        self.run_setup()
+        self.assertFalse(bun.is_symlink())
+        self.assertFalse(bunx.is_symlink())
+
+        bun.symlink_to("/elsewhere/bun")
+        bunx.symlink_to("/elsewhere/bunx")
+        self.run_setup()
+        self.assertTrue(bun.is_symlink())
+        self.assertTrue(bunx.is_symlink())
 
     def test_missing_tools_fail_before_removing_old_copies(self):
         executable(self.bin / "jj", "#!/bin/sh\n")

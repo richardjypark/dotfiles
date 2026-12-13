@@ -67,7 +67,7 @@ STUB
 cat > "$UPDATE_TEST_ROOT/bin/omarchy" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-printf 'omarchy %s\n' "$*" >> "$UPDATE_CALL_LOG"
+printf 'omarchy %s mise_quiet=%s\n' "$*" "${MISE_QUIET:-}" >> "$UPDATE_CALL_LOG"
 [ "$*" = update ] || exit 90
 if [ "${UPDATE_CANCELED:-0}" = 1 ]; then printf 'Update cancelled\n'; fi
 exit "${UPDATE_OMARCHY_STATUS:-0}"
@@ -75,9 +75,9 @@ STUB
 cat > "$UPDATE_TEST_ROOT/bin/czu" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-printf 'czu %s source=%s legacy=%s profile=%s trust=%s force=%s\n' \
+printf 'czu %s source=%s legacy=%s profile=%s trust=%s force=%s mise_quiet=%s\n' \
     "$*" "$CHEZMOI_SOURCE_DIR" "$CHEZMOI_DIR" "$CHEZMOI_PROFILE" \
-    "${TRUST_ON_FIRST_USE_INSTALLERS:-}" "${CHEZMOI_FORCE_UPDATE:-}" >> "$UPDATE_CALL_LOG"
+    "${TRUST_ON_FIRST_USE_INSTALLERS:-}" "${CHEZMOI_FORCE_UPDATE:-}" "${MISE_QUIET:-}" >> "$UPDATE_CALL_LOG"
 exit "${UPDATE_CZU_STATUS:-0}"
 STUB
 cat > "$UPDATE_TEST_ROOT/bin/id" <<'STUB'
@@ -100,7 +100,7 @@ reset_case() {
     unset UPDATE_DIRTY UPDATE_DESCRIPTION UPDATE_BACKUP_STATUS UPDATE_OMARCHY_STATUS UPDATE_DESCRIBE_STATUS
     unset UPDATE_UNMERGED UPDATE_CONFLICTS
     unset UPDATE_CZU_STATUS UPDATE_CANCELED UPDATE_USER_ID UPDATE_SAVED_PROFILE
-    unset CHEZMOI_SOURCE_DIR CHEZMOI_DIR CHEZMOI_PROFILE CHEZMOI_FORCE_UPDATE
+    unset CHEZMOI_SOURCE_DIR CHEZMOI_DIR CHEZMOI_PROFILE CHEZMOI_FORCE_UPDATE MISE_QUIET
     export TMPDIR="$UPDATE_TEST_ROOT/backups"
     export OMARCHY_PATH=/usr/share/omarchy
 }
@@ -201,7 +201,8 @@ run_update
 [ "$UPDATE_STATUS" -eq 0 ]
 assert_contains "$UPDATE_CALL_LOG" "chezmoi --source $UPDATE_TEST_ROOT/other data --format=json" 'saved profile uses selected source'
 assert_contains "$UPDATE_CALL_LOG" "git -C $UPDATE_TEST_ROOT/other bundle create" 'backup uses selected source'
-assert_contains "$UPDATE_CALL_LOG" "czu --reviewed source=$UPDATE_TEST_ROOT/other legacy=$UPDATE_TEST_ROOT/other profile=omarchy trust=1 force=" 'apply has selected source, trust, and no force'
+assert_contains "$UPDATE_CALL_LOG" "omarchy update mise_quiet=1" 'omarchy update runs with MISE_QUIET=1'
+assert_contains "$UPDATE_CALL_LOG" "czu --reviewed source=$UPDATE_TEST_ROOT/other legacy=$UPDATE_TEST_ROOT/other profile=omarchy trust=1 force= mise_quiet=" 'apply has selected source, trust, no force, and no MISE_QUIET'
 python3 - "$UPDATE_CALL_LOG" "$UPDATE_BUNDLE_PATH" "$UPDATE_TEST_ROOT/other" <<'PY'
 import stat, sys
 from pathlib import Path

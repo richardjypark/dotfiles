@@ -67,9 +67,10 @@ class ZshStartupTest(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, result.stderr)
                         self.assertEqual(result.stderr, "")
                         entries = result.stdout.strip().split(":")
-                        self.assertEqual(entries[0], str(home / ".bun/bin"))
-                        self.assertIn(str(shims), entries)
+                        self.assertEqual(entries[0], str(shims))
                         self.assertEqual(entries.count(str(shims)), 1)
+                        self.assertLess(entries.index(str(shims)), entries.index(str(home / ".local/bin")))
+                        self.assertLess(entries.index(str(home / ".local/bin")), entries.index(str(home / ".bun/bin")))
 
     def test_zshrc_init_cache_survives_a_failed_generator(self):
         rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
@@ -88,7 +89,7 @@ class ZshStartupTest(unittest.TestCase):
             starship.chmod(0o755)
             cache = home / ".cache/starship-init.zsh"
             env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "ZSH_TEST_MODE": "1",
-                   "NOTMUX": "1", "PATH": f"{bin_dir}:/usr/bin:/bin"}
+                   "NOTMUX": "1", "TERM": "xterm-256color", "PATH": f"{bin_dir}:/usr/bin:/bin"}
             for name in ("ZSH_PROFILE_STARTUP", "DOTFILES_MISE_BIN"):
                 env.pop(name, None)
 
@@ -101,14 +102,14 @@ class ZshStartupTest(unittest.TestCase):
                 return result.stdout.splitlines()[-1]
 
             self.assertEqual(start("fail"), "mark=")
-            self.assertEqual(list(cache.parent.iterdir()), [])
+            self.assertEqual(list(cache.parent.glob(f"{cache.name}*")), [])
             cache.write_text("")
             self.assertEqual(start("one"), "mark=one")
             self.assertEqual(start("two"), "mark=one")
             newer = cache.stat().st_mtime + 10
             os.utime(starship, (newer, newer))
             self.assertEqual(start("fail"), "mark=one")
-            self.assertEqual([path.name for path in cache.parent.iterdir()], [cache.name])
+            self.assertEqual([path.name for path in cache.parent.glob(f"{cache.name}*")], [cache.name])
             self.assertEqual(start("three"), "mark=three")
 
     def test_zshrc_init_cache_regenerates_when_binary_path_or_target_changes(self):
@@ -164,6 +165,57 @@ class ZshStartupTest(unittest.TestCase):
             self.assertEqual(start(links, "f"), "mark=two-f")
             self.assertEqual(start(links, "g"), "mark=two-f")
 
+    def test_zshrc_starship_prompt_recovers_after_original_binary_is_removed(self):
+        rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
+                                  input=(ROOT / "dot_zshrc.tmpl").read_text(),
+                                  text=True, capture_output=True, check=True).stdout
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = root / "home"
+            bin_one = root / "bin-one"
+            bin_two = root / "bin-two"
+            for path in (home, bin_one, bin_two):
+                path.mkdir()
+            zshrc = root / "zshrc"
+            zshrc.write_text(rendered)
+            first = bin_one / "starship"
+            second = bin_two / "starship"
+            first.write_text(
+                '#!/bin/sh\n'
+                'if [ "$1" = init ] && [ "$2" = zsh ]; then\n'
+                '  printf "setopt promptsubst\\n"\n'
+                f'  printf "PROMPT=\x27\\$(\x27%s\x27 prompt --status=0)\x27\\n" "{first}"\n'
+                f'  printf "RPROMPT=\x27\\$(\x27%s\x27 prompt --right --status=0)\x27\\n" "{first}"\n'
+                '  exit 0\n'
+                'fi\n'
+                'echo "one:$*"\n'
+            )
+            second.write_text('#!/bin/sh\necho "two:$*"\n')
+            first.chmod(0o755)
+            second.chmod(0o755)
+            env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "ZSH_TEST_MODE": "1",
+                   "NOTMUX": "1", "PATH": f"{bin_one}:{bin_two}:/usr/bin:/bin"}
+            for name in ("ZSH_PROFILE_STARTUP", "DOTFILES_MISE_BIN"):
+                env.pop(name, None)
+            script = (
+                f'setopt hashcmds; source "{zshrc}"; '
+                'print -P -- "L1=$PROMPT"; print -P -- "R1=$RPROMPT"; '
+                f'rm -f "{first}"; '
+                'print -P -- "L2=$PROMPT"; print -P -- "R2=$RPROMPT"'
+            )
+            result = subprocess.run(["zsh", "-fc", script], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(
+                result.stdout.splitlines()[-4:],
+                [
+                    "L1=one:prompt --status=0",
+                    "R1=one:prompt --right --status=0",
+                    "L2=two:prompt --status=0",
+                    "R2=two:prompt --right --status=0",
+                ],
+            )
+
     def test_zshrc_lazy_loads_jj_completion_through_cached_init(self):
         rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
                                   input=(ROOT / "dot_zshrc.tmpl").read_text(),
@@ -188,7 +240,7 @@ class ZshStartupTest(unittest.TestCase):
             jj.chmod(0o755)
             cache = home / ".cache/jj-completion.zsh"
             env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "ZSH_TEST_MODE": "1",
-                   "NOTMUX": "1", "PATH": f"{bin_dir}:/usr/bin:/bin"}
+                   "NOTMUX": "1", "TERM": "xterm-256color", "PATH": f"{bin_dir}:/usr/bin:/bin"}
             for name in ("ZSH_PROFILE_STARTUP", "DOTFILES_MISE_BIN"):
                 env.pop(name, None)
 
