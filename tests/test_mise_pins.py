@@ -108,6 +108,13 @@ class PinPolicyTest(Repository):
         self.assertIn("jj", tools)
         self.assertEqual(set(lock["tools"]), set(tools))
 
+    @unittest.skipUnless((ROOT / LOCK).exists(), "this tree has no mise pins")
+    def test_global_tools_install_only_from_the_lock(self):
+        _, settings, _ = pins.parse({path: (ROOT / path).read_bytes() for path in pins.PATHS})
+        self.assertIs(settings[0].get("locked"), True)
+        self.assertEqual(settings[0].get("locked_scopes"), ["global"])
+        self.assertEqual(settings[1], {})
+
     def test_routine_update_within_the_major_version_passes(self):
         self.bump("node", "24.22.1", "24.23.0")
         _, _, changes = self.check()
