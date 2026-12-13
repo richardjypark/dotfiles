@@ -194,6 +194,11 @@ after the first App PR passes step 7, the four required checks are active, and
 the Linux writer checks pass. The writer uses one concurrency group and at most one open routine PR.
 Its merge request includes the expected head commit and uses the normal rules.
 
+Automatic merge has been active since 2026-12-13. The pilot PR #154 passed
+step 7 and was merged by hand; then `DOTFILES_MAINTENANCE_AUTOMERGE` was set to
+`true`. To stop automatic merge, delete that variable. The next routine PR then
+waits for a manual merge.
+
 Review failed runs and the last successful check time. GitHub schedules can be
 delayed or disabled after inactivity. A schedule does not provide a fixed update
 deadline. Security proposals have a separate review path; keep mandatory tests
