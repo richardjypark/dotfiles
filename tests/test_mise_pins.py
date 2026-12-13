@@ -154,6 +154,43 @@ class PinPolicyTest(Repository):
         with self.assertRaisesRegex(ValueError, "download hosts"):
             self.check()
 
+    def add_asset_api(self):
+        lock = (self.source / LOCK).read_text()
+        for offset, platform in enumerate(pins.PLATFORMS):
+            url = f'url = "{SOURCES["pnpm"].format("10.34.5", platform)}"'
+            lock = lock.replace(url, url + f'\nurl_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/{100 + offset}"')
+        (self.source / LOCK).write_text(lock)
+        self.base = self.commit("asset api")
+
+    def test_routine_update_rejects_another_repository_on_the_same_host(self):
+        self.bump("pnpm", "10.34.5", "10.34.9")
+        self.replace(LOCK, "https://github.com/pnpm/pnpm/releases/download/v10.34.9/",
+                     "https://github.com/attacker/pnpm/releases/download/v10.34.9/", count=4)
+        with self.assertRaisesRegex(ValueError, "url may change only the version"):
+            self.check()
+
+    def test_routine_update_accepts_new_asset_ids_and_added_provenance(self):
+        self.add_asset_api()
+        self.bump("pnpm", "10.34.5", "10.34.9")
+        self.replace(LOCK, "releases/assets/10", "releases/assets/90", count=4)
+        self.replace(LOCK, "releases/assets/900\"", "releases/assets/900\"\nprovenance = \"github-attestations\"")
+        _, _, changes = self.check()
+        self.assertEqual(changes, [{"name": "pnpm", "current": "10.34.5", "target": "10.34.9"}])
+
+    def test_routine_update_rejects_an_asset_api_in_another_repository(self):
+        self.add_asset_api()
+        self.bump("pnpm", "10.34.5", "10.34.9")
+        self.replace(LOCK, "repos/pnpm/pnpm/releases/assets/100", "repos/attacker/pnpm/releases/assets/100")
+        with self.assertRaisesRegex(ValueError, "same release repository"):
+            self.check()
+
+    def test_routine_update_rejects_a_removed_lock_field(self):
+        self.add_asset_api()
+        self.bump("pnpm", "10.34.5", "10.34.9")
+        self.replace(LOCK, 'url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/100"\n', "")
+        with self.assertRaisesRegex(ValueError, "changed its fields"):
+            self.check()
+
     def test_routine_update_rejects_a_new_platform(self):
         self.bump("pnpm", "10.34.5", "10.34.9")
         lock = (self.source / LOCK).read_text()
