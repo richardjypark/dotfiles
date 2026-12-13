@@ -45,3 +45,11 @@ regexes = [
     '''^<[^>]*>$''',
     '''^%[A-Za-z_][A-Za-z0-9_]*%$''',
 ]
+
+[[allowlists]]
+description = "A bare 40-character hex value is a Git or image ID; Sourcegraph tokens keep their sgp_ prefix"
+targetRules = ["sourcegraph-access-token"]
+regexTarget = "secret"
+regexes = [
+    '''(?i)^[0-9a-f]{40}(?:[\x60'"\s;]|\\[nr])?$''',
+]
