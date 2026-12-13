@@ -173,7 +173,8 @@ systemctl --user disable --now dotfiles-update-check.timer
 
 An apply that reruns the timer setup enables checks again on an Omarchy
 workstation. Other roles and profiles skip the timer and disable an existing
-enabled timer. The GitHub publication pilot remains manual; see
+enabled timer. Since 2026-12-13, GitHub merges the publication App's routine
+pull requests automatically after the required checks pass; see
 [maintenance automation](docs/maintenance-automation.md).
 
 ### Sync a jj Repo to Its Remote Default Branch

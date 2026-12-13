@@ -103,10 +103,36 @@ Expected GitHub settings:
   `pull_request_target` in public repositories that have no Actions event
   policy. Both workflows check out the base commit and read the pull request
   only as Git data, so they must stay on `pull_request_target`.
+- Ruleset "Restrict branch writes to admins" (since 2026-12-13): block
+  creation, update and deletion of every branch except `~DEFAULT_BRANCH`,
+  `maintenance/routine-pins/*` and `dependabot/**/*`; the Repository admin
+  role can always bypass it. The maintenance App has contents write, which
+  otherwise lets it push to any branch that has no rules, such as an open
+  pull request branch of the admin. With this ruleset, a stolen App key can
+  write only its own routine branches, and `dependency-policy` limits those.
+- Ruleset "Restrict tags to admins" (since 2026-12-13): block creation,
+  update and deletion of all tags; the Repository admin role can always
+  bypass it. The repository has no tags or releases.
+- In GitHub ruleset patterns, `**` matches one path segment only:
+  `dependabot/**` does not match `dependabot/gomod/x`. Use `**/*` for any
+  depth, and test each pattern with
+  `gh api 'repos/{owner}/{repo}/rules/branches/<branch>'`.
+- Actions permissions (since 2026-12-13): selected actions only (actions
+  that GitHub owns, and `jdx/mise-action@*`), and every action must be pinned
+  to a full commit SHA. A new third-party action needs a new allowed pattern.
+- Fork pull requests: workflow runs need approval for all outside
+  contributors.
+- Code scanning: CodeQL default setup for `actions` and `python`. Alert 1
+  (`actions/untrusted-checkout/high` in `maintenance-policy.yml`) is
+  dismissed as a false positive: the job checks out only the base commit and
+  reads the pull request as Git data.
+- Private vulnerability reporting on.
 - Repository: merge commits only, auto-merge on, delete branch on merge on.
-- Secret scanning and push protection on. GitHub does not turn on
-  non-provider patterns or validity checks for this repository; the local
-  and CI gitleaks scans cover generic secrets.
+- Secret scanning and push protection on. These are free for a public
+  repository. Non-provider patterns and validity checks are part of GitHub
+  Secret Protection, which only an organization on a GitHub Team or
+  Enterprise plan can buy. For this repository, the API accepts the request
+  but leaves both off. The local and CI gitleaks scans cover generic secrets.
 
 If `gh pr merge --auto` reports that the pull request is not mergeable just
 after a push, GitHub is still computing the merge state; run the command
@@ -116,9 +142,10 @@ queued and retry after the checks are available. Keep both protection rulesets
 active.
 
 The [maintenance publisher](maintenance-automation.md) uses a scoped GitHub App
-and the same guarded push path. Its pilot defaults to manual review. Automatic
-merge depends on the macOS validation and trusted `dependency-policy` checks
-above; do not remove any required check to activate the publisher.
+and the same guarded push path. Its pilot PR was merged by hand, and automatic
+merge has been on since 2026-12-13. Automatic merge depends on the macOS
+validation and trusted `dependency-policy` checks above; do not remove any
+required check to keep the publisher running.
 
 Check the live rules and recent rule results:
 
@@ -126,7 +153,26 @@ Check the live rules and recent rule results:
 gh api 'repos/{owner}/{repo}/rules/branches/master'
 gh api 'repos/{owner}/{repo}/rulesets/rule-suites?ref=refs/heads/master'
 gh api 'repos/{owner}/{repo}/actions/policies'
+gh api 'repos/{owner}/{repo}/rulesets'
+gh api 'repos/{owner}/{repo}/actions/permissions'
 ```
+
+## If a secret leaks
+
+This repository has no validity checks, so treat every finding as a live
+secret. A secret in a public repository is public from the moment of the
+push, even if its pull request never merges.
+
+1. Revoke or replace the secret at its provider first. For a GitHub App key,
+   generate a new private key in the App settings, store it in the App's
+   environment secret, then delete the old key.
+2. The user puts the new value in the untracked env file. Agents do not edit
+   env files that hold real values.
+3. Check the provider's logs for use between the push and the revocation.
+4. Remove the text from the tree through a normal pull request. A rewrite of
+   published history needs written approval, and it does not make the secret
+   private again: forks, caches and the GitHub event stream can keep a copy.
+5. Close the secret scanning alert as revoked.
 
 ## Public identity and private source files
 
