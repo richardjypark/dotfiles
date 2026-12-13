@@ -46,6 +46,7 @@ def positive_samples():
         ("credential-url", f"DATABASE_URL=postgres{scheme_end}app:{noise('db-password', 20)}@db.internal:5432/app\n"),
         ("credential-url", f"git clone https{scheme_end}deploy:{noise('git-password', 24)}@git.example.org/repo.git\n"),
         ("private-key", f"-----BEGIN OPENSSH {key_block}\n{body}\n-----END OPENSSH {key_block}\n"),
+        ("sourcegraph-access-token", f"SRC_ACCESS_TOKEN=sg{'p_'}{noise('sourcegraph', 40, HEX)}\n"),
     ]
 
 
@@ -64,6 +65,7 @@ def placeholder_samples():
         "redis" + scheme_end + "default:****@cache:6379\n",
         "ssh" + scheme_end + "git@github.com/owner/repo.git\n",
         "https" + scheme_end + "github.com/owner/repo\n",
+        "updater | fetching github.com/source" + "graph/conc\nupdater | Base commit SHA: " + noise("commit", 40, HEX) + "\n",
     ]
 
 

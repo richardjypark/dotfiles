@@ -28,7 +28,11 @@ a password). Each rule has an allow list for documentation placeholders.
 the real gitleaks that each rule finds its samples and ignores the
 placeholders; the `gitleaks` CI job runs it before each scan.
 `tests/test_gitleaks_rules.py` checks the same without gitleaks. Do not turn
-off a default rule; make a rule narrower instead.
+off a default rule; make a rule narrower instead. One allow list does that for
+the default rule `sourcegraph-access-token`: that rule also matches any bare
+40-character hex value, so every Git commit ID in a log that names a
+`sourcegraph` package was a finding. Tokens with the `sgp_` prefix are still
+found.
 
 This repo checks both file names and secret values:
 
@@ -38,7 +42,15 @@ This repo checks both file names and secret values:
    pull request and, before every push, by `dotfiles-push`. It also rejects
    tracked ignored files and personal email addresses in new commits. Scanner
    output is fully redacted. The default branch requires the `gitleaks` check; see
-   [Publishing to master](#publishing-to-master).
+   [Publishing to master](#publishing-to-master). On the weekly schedule and on
+   manual dispatch, a second job, `github-text`, runs
+   `scripts/scan-github-text.py`. It scans text that exists only on GitHub with
+   the same rules: issue and pull request titles and bodies, issue, review and
+   commit comments, and the logs of the Actions runs of the last eight days. It
+   prints only the rule, the GitHub link and the line, and fails on a finding.
+   It does not scan pull request review summaries, the wiki or Actions
+   artifacts. A finding in a log needs the same steps as any leak (see
+   [If a secret leaks](#if-a-secret-leaks)); then delete the run's logs.
 2. **Local helper:** `dotfiles-secret-scan` runs the same redacted checks from a
    clone. Before `chezmoi apply` has rendered the helper, run the source script
    directly:
