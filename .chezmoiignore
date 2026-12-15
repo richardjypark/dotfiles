@@ -109,6 +109,9 @@ logs/*
 .config/systemd/user/quickshell-log-prune.service
 .config/systemd/user/quickshell-log-prune.timer
 {{ end }}
+{{ if not (and (eq .chezmoi.os "darwin") (eq $role "workstation")) }}
+.local/bin/brew-cask-audit
+{{ end }}
 {{ $force_raw := or (index . "force_zsh_login") (env "CHEZMOI_FORCE_ZSH_LOGIN") }}
 {{ $force_str := lower (printf "%v" $force_raw) }}
 {{ $force_zsh := or (eq $force_str "true") (eq $force_str "1") (eq $force_str "yes") }}
