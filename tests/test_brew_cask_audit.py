@@ -33,9 +33,9 @@ class BrewCaskAuditTest(unittest.TestCase):
         self.state_file = self.temp / "state" / "state.json"
         self.brew_data_file = self.temp / "brew.json"
         self.call_log = self.temp / "calls.log"
-        self.app_path = self.apps_dir / "GhostPepper.app"
-        self.write_app_bundle("2.4.4", ["NSMicrophoneUsageDescription"], ["com.example.gp"], "https://example.com/appcast.xml")
-        self.write_brew_state(installed="2.4.4", version="2.4.4", outdated=False)
+        self.app_path = self.apps_dir / "ExampleApp.app"
+        self.write_app_bundle("1.0.0", ["NSMicrophoneUsageDescription"], ["com.example.app"], "https://example.com/appcast.xml")
+        self.write_brew_state(installed="1.0.0", version="1.0.0", outdated=False)
         self.install_shims()
         self.env = {
             **os.environ,
@@ -44,7 +44,7 @@ class BrewCaskAuditTest(unittest.TestCase):
             "BREW_CASK_AUDIT_APPDIR": str(self.apps_dir),
             "TEST_BREW_JSON": str(self.brew_data_file),
             "TEST_CALL_LOG": str(self.call_log),
-            "TEST_TEAM_ID": "BBVMGXR9AY",
+            "TEST_TEAM_ID": "TESTTEAM01",
             "TEST_CDHASH": "aaaa1111bbbb2222",
             "TEST_VERIFY_EXIT": "0",
             "TEST_STAPLE_EXIT": "65",
@@ -69,10 +69,10 @@ class BrewCaskAuditTest(unittest.TestCase):
         contents = self.app_path / "Contents"
         macos_dir = contents / "MacOS"
         macos_dir.mkdir(parents=True, exist_ok=True)
-        (macos_dir / "GhostPepper").write_text("binary\n", encoding="utf-8")
+        (macos_dir / "ExampleApp").write_text("binary\n", encoding="utf-8")
         plist: dict[str, object] = {
             "CFBundleShortVersionString": version,
-            "CFBundleExecutable": "GhostPepper",
+            "CFBundleExecutable": "ExampleApp",
             "CFBundleURLTypes": [{"CFBundleURLSchemes": url_schemes}],
         }
         if su_feed_url:
@@ -93,16 +93,16 @@ class BrewCaskAuditTest(unittest.TestCase):
             "formulae": [],
             "casks": [
                 {
-                    "token": "ghostpepper",
-                    "full_token": "ghostpepper",
-                    "homepage": "https://github.com/matthartman/ghost-pepper",
-                    "url": f"https://github.com/matthartman/ghost-pepper/releases/download/v{version}/GhostPepper.dmg",
+                    "token": "example-app",
+                    "full_token": "example-app",
+                    "homepage": "https://github.com/example-org/example-app",
+                    "url": f"https://github.com/example-org/example-app/releases/download/v{version}/ExampleApp.dmg",
                     "version": version,
                     "installed": installed,
                     "outdated": outdated,
                     "sha256": sha256,
                     "artifacts": [
-                        {"app": ["GhostPepper.app"], "target": str(self.app_path)},
+                        {"app": ["ExampleApp.app"], "target": str(self.app_path)},
                     ],
                 }
             ],
@@ -191,37 +191,37 @@ exit 1
         )
 
     def test_first_run_audits_and_second_run_skips(self) -> None:
-        first = self.run_audit("ghostpepper")
+        first = self.run_audit("example-app")
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         self.assertIn("[PASS] codesign --verify --deep --strict", first.stdout)
         self.assertIn("[WARN] no notarization ticket stapled", first.stdout)
         self.assertIn("[PASS] active network sockets: none", first.stdout)
-        self.assertIn("[OK] ghostpepper 2.4.4 audited and recorded", first.stdout)
+        self.assertIn("[OK] example-app 1.0.0 audited and recorded", first.stdout)
         self.assertEqual(stat.S_IMODE(self.state_file.stat().st_mode), 0o600)
 
         self.call_log.unlink()
-        second = self.run_audit("ghostpepper")
+        second = self.run_audit("example-app")
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
-        self.assertIn("[SKIP] ghostpepper 2.4.4 unchanged since last audit", second.stdout)
+        self.assertIn("[SKIP] example-app 1.0.0 unchanged since last audit", second.stdout)
         calls = self.call_log.read_text(encoding="utf-8")
         self.assertNotIn("codesign --verify", calls)
         self.assertNotIn("xcrun stapler", calls)
 
     def test_outdated_cask_reports_diff_without_upgrading_until_requested(self) -> None:
-        self.assertEqual(self.run_audit("ghostpepper").returncode, 0)
-        self.write_brew_state(installed="2.4.4", version="2.4.5", outdated=True, sha256="cafe0123")
+        self.assertEqual(self.run_audit("example-app").returncode, 0)
+        self.write_brew_state(installed="1.0.0", version="1.0.1", outdated=True, sha256="cafe0123")
         self.call_log.unlink()
 
-        check = self.run_audit("ghostpepper")
+        check = self.run_audit("example-app")
         self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
-        self.assertIn("[UPDATE] ghostpepper: 2.4.4 -> 2.4.5", check.stdout)
-        self.assertIn("https://github.com/matthartman/ghost-pepper/compare/v2.4.4...v2.4.5", check.stdout)
+        self.assertIn("[UPDATE] example-app: 1.0.0 -> 1.0.1", check.stdout)
+        self.assertIn("https://github.com/example-org/example-app/compare/v1.0.0...v1.0.1", check.stdout)
         self.assertIn("cafe0123", check.stdout)
         self.assertNotIn("brew upgrade", self.call_log.read_text(encoding="utf-8"))
 
     def test_upgrade_flag_upgrades_audits_and_warns_on_plist_drift(self) -> None:
-        self.assertEqual(self.run_audit("ghostpepper").returncode, 0)
-        self.write_brew_state(installed="2.4.4", version="2.4.5", outdated=True)
+        self.assertEqual(self.run_audit("example-app").returncode, 0)
+        self.write_brew_state(installed="1.0.0", version="1.0.1", outdated=True)
 
         upgrade_script = self.temp / "upgrade.sh"
         upgrade_script.write_text(
@@ -232,14 +232,14 @@ from pathlib import Path
 app = Path({str(self.app_path)!r})
 plist_path = app / "Contents/Info.plist"
 plist = plistlib.loads(plist_path.read_bytes())
-plist["CFBundleShortVersionString"] = "2.4.5"
+plist["CFBundleShortVersionString"] = "1.0.1"
 plist["NSCameraUsageDescription"] = "Camera"
-plist["CFBundleURLTypes"] = [{{"CFBundleURLSchemes": ["com.example.gp", "com.example.extra"]}}]
+plist["CFBundleURLTypes"] = [{{"CFBundleURLSchemes": ["com.example.app", "com.example.extra"]}}]
 plist["SUFeedURL"] = "https://other.example/appcast.xml"
 plist_path.write_bytes(plistlib.dumps(plist))
 brew = Path({str(self.brew_data_file)!r})
 data = json.loads(brew.read_text())
-data["casks"][0]["installed"] = "2.4.5"
+data["casks"][0]["installed"] = "1.0.1"
 data["casks"][0]["outdated"] = False
 brew.write_text(json.dumps(data))
 PY
@@ -249,52 +249,52 @@ PY
 
         result = self.run_audit(
             "--upgrade",
-            "ghostpepper",
+            "example-app",
             env_override={"TEST_UPGRADE_SCRIPT": str(upgrade_script), "TEST_CDHASH": "cccc3333dddd4444"},
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("==> brew upgrade --cask ghostpepper", result.stdout)
+        self.assertIn("==> brew upgrade --cask example-app", result.stdout)
         self.assertIn("[WARN] new privacy keys since last audit: NSCameraUsageDescription", result.stdout)
         self.assertIn("[WARN] new URL schemes since last audit: com.example.extra", result.stdout)
         self.assertIn("[WARN] update feed changed: https://example.com/appcast.xml -> https://other.example/appcast.xml", result.stdout)
         saved = json.loads(self.state_file.read_text(encoding="utf-8"))
-        self.assertEqual(saved["ghostpepper"]["version"], "2.4.5")
+        self.assertEqual(saved["example-app"]["version"], "1.0.1")
 
     def test_changed_team_identifier_fails_closed_until_accepted(self) -> None:
-        self.assertEqual(self.run_audit("ghostpepper").returncode, 0)
+        self.assertEqual(self.run_audit("example-app").returncode, 0)
         failed = self.run_audit(
-            "ghostpepper",
+            "example-app",
             env_override={"TEST_TEAM_ID": "EVILTEAM99", "TEST_CDHASH": "9999eeee"},
         )
         self.assertEqual(failed.returncode, 1)
-        self.assertIn("[FAIL] TeamIdentifier changed: BBVMGXR9AY -> EVILTEAM99", failed.stdout)
+        self.assertIn("[FAIL] TeamIdentifier changed: TESTTEAM01 -> EVILTEAM99", failed.stdout)
         saved = json.loads(self.state_file.read_text(encoding="utf-8"))
-        self.assertEqual(saved["ghostpepper"]["apps"][str(self.app_path)]["team_id"], "BBVMGXR9AY")
+        self.assertEqual(saved["example-app"]["apps"][str(self.app_path)]["team_id"], "TESTTEAM01")
 
         accepted = self.run_audit(
             "--accept-change",
-            "ghostpepper",
+            "example-app",
             env_override={"TEST_TEAM_ID": "EVILTEAM99", "TEST_CDHASH": "9999eeee"},
         )
         self.assertEqual(accepted.returncode, 0, accepted.stdout + accepted.stderr)
-        self.assertIn("[WARN] TeamIdentifier changed (accepted): BBVMGXR9AY -> EVILTEAM99", accepted.stdout)
+        self.assertIn("[WARN] TeamIdentifier changed (accepted): TESTTEAM01 -> EVILTEAM99", accepted.stdout)
 
     def test_silent_binary_change_triggers_audit_and_reports_sockets(self) -> None:
-        self.assertEqual(self.run_audit("ghostpepper").returncode, 0)
+        self.assertEqual(self.run_audit("example-app").returncode, 0)
         result = self.run_audit(
-            "ghostpepper",
+            "example-app",
             env_override={
                 "TEST_CDHASH": "sparkle9999",
-                "TEST_LSOF_OUTPUT": "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\nGhostPepp 4242 rich 12u IPv4 0x1 0t0 TCP 10.0.0.2:51234->198.51.100.5:443 (ESTABLISHED)",
+                "TEST_LSOF_OUTPUT": "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\nExampleAp 4242 testuser 12u IPv4 0x1 0t0 TCP 192.0.2.2:51234->198.51.100.5:443 (ESTABLISHED)",
             },
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("==> Auditing ghostpepper 2.4.4", result.stdout)
+        self.assertIn("==> Auditing example-app 1.0.0", result.stdout)
         self.assertIn("[WARN] active network sockets (1):", result.stdout)
         self.assertIn("198.51.100.5:443", result.stdout)
 
     def test_invalid_signature_fails_and_invalid_token_rejected(self) -> None:
-        bad_sig = self.run_audit("ghostpepper", env_override={"TEST_VERIFY_EXIT": "1"})
+        bad_sig = self.run_audit("example-app", env_override={"TEST_VERIFY_EXIT": "1"})
         self.assertEqual(bad_sig.returncode, 1)
         self.assertIn("[FAIL] codesign verify failed", bad_sig.stdout)
         self.assertFalse(self.state_file.exists())
