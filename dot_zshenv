@@ -66,7 +66,11 @@ _dotfiles_path_prepend_once() {
     unset _dotfiles_path_new _dotfiles_path_old _dotfiles_path_entry
 }
 
-# Ensure ~/.local/bin is in PATH for tools like jj, uv, etc.
+# Bun global packages live in ~/.bun/bin; keep them behind ~/.local/bin and mise shims.
+export BUN_INSTALL="$HOME/.bun"
+_dotfiles_path_prepend_once "$BUN_INSTALL/bin"
+
+# Ensure ~/.local/bin is in PATH for managed commands like czu, chezmoi, herdr, etc.
 _dotfiles_path_prepend_once "$HOME/.local/bin"
 
 # Disable Homebrew analytics for all zsh shells.
@@ -91,10 +95,6 @@ if [[ -n "$DOTFILES_MISE_BIN" ]]; then
 fi
 
 [[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "mise shims available"
-
-# Bun
-export BUN_INSTALL="$HOME/.bun"
-_dotfiles_path_prepend_once "$BUN_INSTALL/bin"
 
 unset -f _dotfiles_path_prepend_once
 

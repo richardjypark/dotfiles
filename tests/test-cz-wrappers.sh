@@ -266,7 +266,7 @@ EOF
     cat > "$root/bin/omarchy" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-printf 'CMD|omarchy|args=%s\n' "$*" >> "${TEST_CALL_LOG:?}"
+printf 'CMD|omarchy|args=%s|MISE_QUIET=%s\n' "$*" "${MISE_QUIET-<unset>}" >> "${TEST_CALL_LOG:?}"
 exit "${OMARCHY_UPDATE_STATUS:-0}"
 EOF
     chmod +x "$root/bin/omarchy"
@@ -308,7 +308,7 @@ EOF
     cat > "$root/bin/mise" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-printf 'CMD|mise|args=%s|PWD=%s\n' "$*" "$PWD" >> "${TEST_CALL_LOG:?}"
+printf 'CMD|mise|args=%s|PWD=%s|MISE_QUIET=%s\n' "$*" "$PWD" "${MISE_QUIET-<unset>}" >> "${TEST_CALL_LOG:?}"
 exit "${MISE_STATUS:-0}"
 EOF
     chmod +x "$root/bin/mise"
@@ -337,6 +337,7 @@ run_wrapper() {
         export CHEZMOI_SOURCE_DIR=""
         export CHEZMOI_DIR=""
         export CHEZMOI_STUB_SOURCE="$LAST_SOURCE"
+        unset MISE_QUIET
         export MISE_STATUS="${MISE_STATUS:-0}"
         export BREW_CLEANUP_FAIL="${BREW_CLEANUP_FAIL:-0}"
         export HOMEBREW_NO_AUTO_UPDATE="${HOMEBREW_NO_AUTO_UPDATE:-}"
@@ -363,8 +364,8 @@ assert_czl_full_sequence() {
     assert_contains "$calls" "CMD|chezmoi|args=source-path" "czl resolves selected source through helper"
     assert_contains "$calls" "CMD|sudo|args=-v" "czl refreshes sudo credentials"
     assert_contains "$calls" "CMD|czuf|args=" "czl runs czuf"
-    assert_contains "$calls" "CMD|mise|args=install|PWD=$(dirname "$calls")" "czl installs the locked mise tools from home"
-    assert_contains "$calls" "CMD|omarchy|args=update" "czl uses the full Omarchy update path"
+    assert_contains "$calls" "CMD|mise|args=install|PWD=$(dirname "$calls")|MISE_QUIET=<unset>" "czl installs the locked mise tools from home without MISE_QUIET"
+    assert_contains "$calls" "CMD|omarchy|args=update|MISE_QUIET=1" "czl silences omarchy-update-mise range notices during Omarchy update"
     assert_not_contains "$calls" "CMD|pacman|args=-Syu" "czl avoids direct pacman upgrades on Omarchy"
     assert_not_contains "$calls" " apply" "czl leaves the apply to czuf"
     assert_order "$calls" "CMD|czuf|args=" "CMD|mise|args=install" "czl applies the source before mise installs"

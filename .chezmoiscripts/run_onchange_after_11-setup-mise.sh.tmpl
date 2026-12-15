@@ -78,7 +78,7 @@ if mise which pi >/dev/null 2>&1; then
     fi
 fi
 
-for name in jj nvim starship uv codex codex-code-mode-host fzf pi claude node npm npx corepack yarn pnpm; do
+for name in jj nvim starship uv uvx codex codex-code-mode-host fzf pi claude node npm npx corepack yarn pnpm; do
     link="$HOME/.local/bin/$name"
     if [ -L "$link" ]; then
         case "$(readlink "$link")" in
@@ -88,14 +88,23 @@ for name in jj nvim starship uv codex codex-code-mode-host fzf pi claude node np
         esac
     elif [ -f "$link" ]; then
         case "$name" in
-            jj|starship|uv|codex) rm "$link" ;;
+            jj|starship|uv|uvx|codex) rm "$link" ;;
         esac
     fi
 done
-if [ -L "$HOME/.bun/bin/bun" ]; then
-    case "$(readlink "$HOME/.bun/bin/bun")" in
-        /opt/homebrew/*|/usr/local/*) rm "$HOME/.bun/bin/bun" ;;
-    esac
+if mise which bun >/dev/null 2>&1; then
+    if [ -L "$HOME/.bun/bin/bun" ]; then
+        case "$(readlink "$HOME/.bun/bin/bun")" in
+            /opt/homebrew/*|/usr/local/*) rm "$HOME/.bun/bin/bun" ;;
+        esac
+    elif [ -f "$HOME/.bun/bin/bun" ]; then
+        rm "$HOME/.bun/bin/bun"
+    fi
+    if [ -L "$HOME/.bun/bin/bunx" ]; then
+        case "$(readlink "$HOME/.bun/bin/bunx")" in
+            "$HOME/.bun/bin/bun"|./bun|bun|/opt/homebrew/*|/usr/local/*) rm "$HOME/.bun/bin/bunx" ;;
+        esac
+    fi
 fi
 if mise which npm >/dev/null 2>&1 && mise exec -- npm ls -g --depth=0 @anthropic-ai/claude-code >/dev/null 2>&1; then
     run_quiet mise exec -- npm uninstall -g @anthropic-ai/claude-code
