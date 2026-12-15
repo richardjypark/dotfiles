@@ -103,6 +103,7 @@ assert_order() {
 
 reset_test_state() {
     export BREW_CLEANUP_FAIL="0"
+    export CZCLEAN_FAIL="0"
     export CHECK_UPDATES_OUTPUT=""
     export CHECK_UPDATES_STATUS="0"
     export PACMAN_QUERY_STATUS="0"
@@ -312,6 +313,18 @@ printf 'CMD|mise|args=%s|PWD=%s|MISE_QUIET=%s\n' "$*" "$PWD" "${MISE_QUIET-<unse
 exit "${MISE_STATUS:-0}"
 EOF
     chmod +x "$root/bin/mise"
+
+    cat > "$root/bin/czclean" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf 'CMD|czclean|args=%s\n' "$*" >> "${TEST_CALL_LOG:?}"
+if [ "${CZCLEAN_FAIL:-0}" = "1" ]; then
+    echo "czclean simulated failure" >&2
+    exit 1
+fi
+exit 0
+EOF
+    chmod +x "$root/bin/czclean"
 }
 
 run_wrapper() {
@@ -340,6 +353,7 @@ run_wrapper() {
         unset MISE_QUIET
         export MISE_STATUS="${MISE_STATUS:-0}"
         export BREW_CLEANUP_FAIL="${BREW_CLEANUP_FAIL:-0}"
+        export CZCLEAN_FAIL="${CZCLEAN_FAIL:-0}"
         export HOMEBREW_NO_AUTO_UPDATE="${HOMEBREW_NO_AUTO_UPDATE:-}"
         export EXPECT_VERBOSE="${EXPECT_VERBOSE:-0}"
         export CHECK_UPDATES_OUTPUT="${CHECK_UPDATES_OUTPUT:-}"
@@ -366,10 +380,12 @@ assert_czl_full_sequence() {
     assert_contains "$calls" "CMD|czuf|args=" "czl runs czuf"
     assert_contains "$calls" "CMD|mise|args=install|PWD=$(dirname "$calls")|MISE_QUIET=<unset>" "czl installs the locked mise tools from home without MISE_QUIET"
     assert_contains "$calls" "CMD|omarchy|args=update|MISE_QUIET=1" "czl silences omarchy-update-mise range notices during Omarchy update"
+    assert_contains "$calls" "CMD|czclean|args=--yes" "czl runs safe storage cleanup after updates"
     assert_not_contains "$calls" "CMD|pacman|args=-Syu" "czl avoids direct pacman upgrades on Omarchy"
     assert_not_contains "$calls" " apply" "czl leaves the apply to czuf"
     assert_order "$calls" "CMD|czuf|args=" "CMD|mise|args=install" "czl applies the source before mise installs"
     assert_order "$calls" "CMD|mise|args=install" "CMD|omarchy|args=update" "czl installs mise tools before system updates"
+    assert_order "$calls" "CMD|omarchy|args=update" "CMD|czclean|args=--yes" "czl runs storage cleanup after system updates"
 }
 
 assert_czm_full_shape() {
@@ -382,9 +398,11 @@ assert_czm_full_shape() {
     assert_contains "$calls" "CMD|brew|args=update" "czm checks brew update"
     assert_contains "$calls" "CMD|brew|args=upgrade --cask --greedy --yes|" "czm upgrades greedy casks without a confirmation prompt"
     assert_contains "$calls" "CMD|brew|args=upgrade --formula --yes|" "czm upgrades formulae without a confirmation prompt"
+    assert_contains "$calls" "CMD|czclean|args=--yes" "czm runs safe storage cleanup after Homebrew upgrades"
     assert_order "$calls" "CMD|czuf|args=" "CMD|mise|args=install" "czm applies the source before mise installs"
     assert_order "$calls" "CMD|brew|args=update" "CMD|brew|args=upgrade --cask --greedy --yes|" "czm updates Homebrew before cask upgrades"
     assert_order "$calls" "CMD|brew|args=upgrade --cask --greedy --yes|" "CMD|brew|args=upgrade --formula --yes|" "czm upgrades casks before formulae"
+    assert_order "$calls" "CMD|brew|args=upgrade --formula --yes|" "CMD|czclean|args=--yes" "czm runs storage cleanup after formula upgrades"
     assert_not_contains "$calls" " apply" "czm leaves the apply to czuf"
 }
 
@@ -400,6 +418,7 @@ assert_plan_calls() {
     assert_not_contains "$calls" "CMD|brew|args=update" "plan does not run brew update"
     assert_not_contains "$calls" "CMD|brew|args=upgrade" "plan does not run brew upgrade"
     assert_not_contains "$calls" "CMD|brew|args=cleanup" "plan does not run brew cleanup"
+    assert_not_contains "$calls" "CMD|czclean|" "plan does not run czclean"
     assert_not_contains "$calls" " apply" "plan does not apply"
 }
 
@@ -483,6 +502,7 @@ test_czl_omarchy_failure_stops_followup() {
     run_wrapper "$fixture" czl "linux-gnu"
     assert_eq "$LAST_STATUS" "23" "Omarchy failure preserves its status"
     assert_not_contains "$LAST_CALLS" "CMD|pacman|args=-Syu" "failed Omarchy update does not fall back to pacman"
+    assert_not_contains "$LAST_CALLS" "CMD|czclean|" "failed Omarchy update skips storage cleanup"
 }
 
 test_czl_plain_arch_fallback() {
@@ -588,17 +608,44 @@ test_czm_plan_mode_nonmutating() {
 }
 
 test_czm_cleanup_warning_nonfatal() {
+    local fixture tool
+    new_test_temp_dir fixture
+    TEST_FIXTURE_ROOT="$fixture"
+    create_fixture "$fixture"
+    reset_test_state
+    CZCLEAN_FAIL="1"
+
+    run_wrapper "$fixture" czm "darwin"
+    assert_eq "$LAST_STATUS" "0" "czm ignores non-fatal czclean failure"
+    assert_contains "$LAST_CALLS" "CMD|czclean|args=--yes" "czclean is attempted"
+    assert_contains "$LAST_OUT" "warning" "czclean warning is emitted to output"
+
+    reset_test_state
+    rm -f "$fixture/bin/czclean"
+    for tool in bash cat python3; do
+        ln -s "$(command -v "$tool")" "$fixture/bin/$tool"
+    done
+    export WRAPPER_TOOL_PATH="$fixture/bin"
+    BREW_CLEANUP_FAIL="1"
+
+    run_wrapper "$fixture" czm "darwin"
+    assert_eq "$LAST_STATUS" "0" "czm ignores non-fatal fallback brew cleanup failure"
+    assert_contains "$LAST_CALLS" "CMD|brew|args=cleanup --prune=14|" "fallback 14-day brew cleanup is attempted"
+    assert_contains "$LAST_OUT" "warning" "fallback brew cleanup warning is emitted to output"
+}
+
+test_czl_cleanup_warning_nonfatal() {
     local fixture
     new_test_temp_dir fixture
     TEST_FIXTURE_ROOT="$fixture"
     create_fixture "$fixture"
     reset_test_state
-    BREW_CLEANUP_FAIL="1"
+    CZCLEAN_FAIL="1"
 
-    run_wrapper "$fixture" czm "darwin"
-    assert_eq "$LAST_STATUS" "0" "czm ignores non-fatal brew cleanup failure"
-    assert_contains "$LAST_CALLS" "CMD|brew|args=cleanup" "cleanup is attempted"
-    assert_contains "$LAST_OUT" "warning" "cleanup warning is emitted to output"
+    run_wrapper "$fixture" czl "linux-gnu"
+    assert_eq "$LAST_STATUS" "0" "czl ignores non-fatal czclean failure"
+    assert_contains "$LAST_CALLS" "CMD|czclean|args=--yes" "czl attempts czclean"
+    assert_contains "$LAST_OUT" "warning" "czl emits warning on czclean failure"
 }
 
 test_verbose_sets_verbosity_context() {
@@ -629,6 +676,7 @@ run_test "czl --plan pacman query statuses" test_czl_plan_handles_pacman_query_s
 run_test "czm full run" test_czm_full_run
 run_test "czm --plan non-mutating" test_czm_plan_mode_nonmutating
 run_test "czm cleanup warning is nonfatal" test_czm_cleanup_warning_nonfatal
+run_test "czl cleanup warning is nonfatal" test_czl_cleanup_warning_nonfatal
 run_test "--verbose sets VERBOSE=true and trace" test_verbose_sets_verbosity_context
 
 printf '\nTests passed: %s\n' "$PASS_COUNT"

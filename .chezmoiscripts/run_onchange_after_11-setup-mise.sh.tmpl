@@ -112,33 +112,68 @@ fi
 rm -rf "$HOME/.local/neovim" "$HOME/.local/share/pi-cli" "$HOME/.local/share/fzf"
 mise reshim
 
-prune_unused_node_versions() {
-    local prunable version install_dir link
-    if ! prunable="$(mise ls --prunable --no-header node 2>/dev/null)"; then
-        vecho "Keeping old Node versions: mise could not list unused versions."
+prune_legacy_codex_packages() {
+    local pkg_dir current_name release_dir
+    if ! mise which codex >/dev/null 2>&1; then
+        return 0
+    fi
+    for pkg_dir in "$HOME/.codex/packages/standalone" "$HOME/.codex/packages/app-server-daemon"; do
+        [ -d "$pkg_dir/releases" ] || continue
+        current_name=""
+        if [ -L "$pkg_dir/current" ]; then
+            current_name="$(basename "$(readlink "$pkg_dir/current")")"
+        fi
+        for release_dir in "$pkg_dir/releases/"*; do
+            [ -e "$release_dir" ] || continue
+            if [ -n "$current_name" ] && [ "$(basename "$release_dir")" = "$current_name" ]; then
+                continue
+            fi
+            rm -rf "$release_dir"
+        done
+    done
+}
+prune_legacy_codex_packages
+
+prune_unused_mise_tools() {
+    local prunable tool version check_tool check_version install_dir link seen_tools blocked
+    if ! prunable="$(mise ls --prunable --no-header 2>/dev/null)"; then
+        vecho "Keeping old mise tool versions: mise could not list unused versions."
         return 0
     fi
     [ -n "$prunable" ] || return 0
-    while read -r _ version _; do
-        [ -n "$version" ] || continue
-        if ! install_dir="$(mise where "node@$version" 2>/dev/null)" || [ -z "$install_dir" ]; then
-            vecho "Keeping old Node versions: mise could not locate node@$version."
-            return 0
+    seen_tools=""
+    while read -r tool version _; do
+        [ -n "$tool" ] && [ -n "$version" ] || continue
+        case " $seen_tools " in
+            *" $tool "*) continue ;;
+        esac
+        seen_tools="$seen_tools $tool"
+        blocked=false
+        while read -r check_tool check_version _; do
+            [ "$check_tool" = "$tool" ] && [ -n "$check_version" ] || continue
+            if ! install_dir="$(mise where "${tool}@${check_version}" 2>/dev/null)" || [ -z "$install_dir" ]; then
+                vecho "Keeping old $tool versions: mise could not locate ${tool}@${check_version}."
+                blocked=true
+                break
+            fi
+            for link in "$HOME/.local/bin/"*; do
+                [ -L "$link" ] || continue
+                case "$(readlink "$link")" in
+                    "$install_dir"/*)
+                        vecho "Keeping old $tool versions: $link still uses $install_dir."
+                        blocked=true
+                        break 2
+                        ;;
+                esac
+            done
+        done <<< "$prunable"
+        if [ "$blocked" = false ]; then
+            if ! run_quiet mise prune --yes --tools "$tool"; then
+                eecho "Warning: mise could not remove unused $tool versions. Run 'mise prune --tools $tool' to see why."
+            fi
         fi
-        for link in "$HOME/.local/bin/"*; do
-            [ -L "$link" ] || continue
-            case "$(readlink "$link")" in
-                "$install_dir"/*)
-                    vecho "Keeping old Node versions: $link still uses $install_dir."
-                    return 0
-                    ;;
-            esac
-        done
     done <<< "$prunable"
-    if ! run_quiet mise prune --yes --tools node; then
-        eecho "Warning: mise could not remove unused Node versions. Run 'mise prune node' to see why."
-    fi
 }
-prune_unused_node_versions
+prune_unused_mise_tools
 
 vecho "mise setup complete: $(mise --version)"

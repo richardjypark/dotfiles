@@ -6,8 +6,9 @@ usage() {
     cat <<'EOF'
 Usage: czm [--plan] [--verbose]
 
-Sync and apply the dotfiles, install the locked mise tools, and upgrade
-Homebrew. The daily workflow updates the tool versions in the dotfiles source.
+Sync and apply the dotfiles, install the locked mise tools, upgrade
+Homebrew, and run safe storage cleanup. The daily workflow updates the tool
+versions in the dotfiles source.
 
   --plan     Report planned work without installing, applying, fetching, or rebasing.
   --verbose  Show synchronization and command details.
@@ -68,8 +69,12 @@ maintenance_run brew update
 maintenance_run brew upgrade --cask --greedy --yes
 maintenance_run brew upgrade --formula --yes
 
-echo "==> Running Homebrew cleanup..."
-if ! maintenance_run brew cleanup; then
+echo "==> Running storage cleanup..."
+if command -v czclean >/dev/null 2>&1; then
+    if ! maintenance_run czclean --yes; then
+        echo "czm: warning: czclean failed; package upgrades and convergence completed." >&2
+    fi
+elif ! maintenance_run brew cleanup --prune=14; then
     echo "czm: warning: brew cleanup failed; package upgrades and convergence completed." >&2
 fi
 

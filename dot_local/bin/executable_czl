@@ -6,9 +6,9 @@ usage() {
     cat <<'EOF'
 Usage: czl [--plan] [--verbose]
 
-Sync and apply the dotfiles, install the locked mise tools, and update
-Omarchy or Arch. The daily workflow updates the tool versions in the
-dotfiles source.
+Sync and apply the dotfiles, install the locked mise tools, update
+Omarchy or Arch, and run safe storage cleanup. The daily workflow updates the
+tool versions in the dotfiles source.
 
   --plan     Report planned work without installing, applying, fetching, or rebasing.
   --verbose  Show synchronization and command details.
@@ -104,6 +104,13 @@ if command -v omarchy >/dev/null 2>&1; then
 else
     echo "==> Updating Arch packages..."
     maintenance_run sudo pacman -Syu --noconfirm
+fi
+
+if command -v czclean >/dev/null 2>&1; then
+    echo "==> Running storage cleanup..."
+    if ! maintenance_run czclean --yes; then
+        echo "czl: warning: czclean failed; package upgrades and convergence completed." >&2
+    fi
 fi
 
 echo "==> czl complete."

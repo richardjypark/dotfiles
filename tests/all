@@ -159,6 +159,8 @@ run_suite "setup recovery behavior" python3 "$REPO_ROOT/tests/test_setup_recover
 run_suite "shared helper modules" python3 "$REPO_ROOT/tests/test_helper_modules.py"
 run_suite "native installer recovery" python3 "$REPO_ROOT/tests/test_native_installers.py"
 run_suite "maintenance wrapper behavior" bash "$REPO_ROOT/tests/test-cz-wrappers.sh"
+run_suite "storage cleanup command" bash "$REPO_ROOT/tests/test-czclean.sh"
+run_suite "storage cleanup timer setup" bash "$REPO_ROOT/tests/test-storage-cleanup-setup.sh"
 run_suite "background update checks" bash "$REPO_ROOT/tests/test-background-updates.sh"
 run_suite "Homebrew cask audit" python3 "$REPO_ROOT/tests/test_brew_cask_audit.py"
 run_suite "interactive host updates" bash "$REPO_ROOT/tests/test-dotfiles-update.sh"
