@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+"""Audit macOS Homebrew cask apps only on new updates or binary changes."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9@._/+-]*$")
+GITHUB_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/|$)")
+COMMAND_TIMEOUT = 120
+LOCAL_TIMEOUT = 30
+
+
+class AuditError(Exception):
+    pass
+
+
+def run_command(command: list[str], env: dict[str, str], timeout: int = LOCAL_TIMEOUT) -> tuple[int, str]:
+    try:
+        completed = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=env,
+            timeout=timeout,
+        )
+    except OSError as error:
+        raise AuditError(f"cannot run {command[0]}: {error}") from error
+    except subprocess.TimeoutExpired as error:
+        raise AuditError(f"{command[0]} timed out after {timeout}s") from error
+    return completed.returncode, completed.stdout.strip()
+
+
+def resolve_state_path(custom_path: str | None, env: dict[str, str]) -> Path:
+    if custom_path:
+        path = Path(custom_path).expanduser()
+        if not path.is_absolute():
+            path = Path.cwd() / path
+    else:
+        state_home = env.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
+        path = Path(state_home) / "brew-cask-audit" / "state.json"
+    parent = path.parent
+    if not parent.is_absolute() or parent.is_symlink() or path.is_symlink():
+        raise AuditError(f"state path must be a regular absolute path, not a symlink: {path}")
+    return path
+
+
+def load_state(state_path: Path) -> dict[str, dict[str, object]]:
+    if not state_path.exists():
+        return {}
+    try:
+        data = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise AuditError(f"cannot read state file {state_path}: {error}") from error
+    if not isinstance(data, dict):
+        raise AuditError(f"state file must contain a JSON object: {state_path}")
+    return data
+
+
+def save_state(state_path: Path, state: dict[str, dict[str, object]]) -> None:
+    parent = state_path.parent
+    parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if parent.stat().st_uid != os.getuid():
+        raise AuditError(f"state directory must belong to current user: {parent}")
+    parent.chmod(0o700)
+    descriptor, temp_name = tempfile.mkstemp(prefix=".state-", dir=parent)
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(state, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        temp_path.chmod(0o600)
+        temp_path.replace(state_path)
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def fetch_cask_info(tokens: list[str], env: dict[str, str]) -> dict[str, dict[str, object]]:
+    code, output = run_command(["brew", "info", "--json=v2", "--cask", *tokens], env, COMMAND_TIMEOUT)
+    if code != 0:
+        raise AuditError(f"brew info failed:\n{output}")
+    try:
+        payload = json.loads(output)
+    except json.JSONDecodeError as error:
+        raise AuditError(f"invalid JSON from brew info: {error}") from error
+    casks = payload.get("casks")
+    if not isinstance(casks, list):
+        raise AuditError("brew info JSON missing casks list")
+    by_token: dict[str, dict[str, object]] = {}
+    for entry in casks:
+        if isinstance(entry, dict) and isinstance(entry.get("token"), str):
+            by_token[entry["token"]] = entry
+            if isinstance(entry.get("full_token"), str):
+                by_token[entry["full_token"]] = entry
+    return by_token
+
+
+def extract_app_paths(cask: dict[str, object], env: dict[str, str]) -> list[Path]:
+    appdir = Path(env.get("BREW_CASK_AUDIT_APPDIR", "/Applications"))
+    paths: list[Path] = []
+    artifacts = cask.get("artifacts")
+    if not isinstance(artifacts, list):
+        return paths
+    for artifact in artifacts:
+        if not isinstance(artifact, dict) or "app" not in artifact:
+            continue
+        target = artifact.get("target")
+        if isinstance(target, str) and target.endswith(".app"):
+            paths.append(Path(target))
+            continue
+        apps = artifact.get("app")
+        if not isinstance(apps, list):
+            continue
+        for item in apps:
+            if isinstance(item, str) and item.endswith(".app"):
+                paths.append(appdir / Path(item).name)
+            elif isinstance(item, dict) and isinstance(item.get("target"), str):
+                paths.append(appdir / Path(item["target"]).name)
+    deduped: list[Path] = []
+    for path in paths:
+        if path not in deduped:
+            deduped.append(path)
+    return deduped
+
+
+def github_repo_and_compare(cask: dict[str, object], old_version: str | None, new_version: str | None) -> tuple[str | None, str | None]:
+    repo_url = None
+    for field in ("homepage", "url"):
+        value = cask.get(field)
+        if not isinstance(value, str):
+            continue
+        match = GITHUB_RE.match(value)
+        if match:
+            owner, repo = match.group(1), match.group(2).removesuffix(".git")
+            repo_url = f"https://github.com/{owner}/{repo}"
+            break
+    if not repo_url or not old_version or not new_version or old_version == new_version:
+        return repo_url, None
+    url = str(cask.get("url") or "")
+    prefix = "v" if f"/v{new_version}" in url or f"-v{new_version}" in url else ""
+    return repo_url, f"{repo_url}/compare/{prefix}{old_version}...{prefix}{new_version}"
+
+
+def read_codesign_metadata(app_path: Path, env: dict[str, str]) -> dict[str, object]:
+    code, output = run_command(["codesign", "-dv", "--verbose=4", str(app_path)], env)
+    if code != 0:
+        raise AuditError(f"codesign -dv failed for {app_path}:\n{output}")
+    authority = ""
+    team_id = ""
+    cdhash = ""
+    hardened_runtime = False
+    for line in output.splitlines():
+        if line.startswith("Authority=") and not authority:
+            candidate = line.split("=", 1)[1].strip()
+            if candidate and candidate != "(unavailable)":
+                authority = candidate
+        elif line.startswith("TeamIdentifier="):
+            candidate = line.split("=", 1)[1].strip()
+            if candidate and candidate != "not set":
+                team_id = candidate
+        elif line.startswith("CDHash="):
+            cdhash = line.split("=", 1)[1].strip()
+        elif line.startswith("CodeDirectory ") and "(runtime)" in line:
+            hardened_runtime = True
+    return {
+        "authority": authority,
+        "team_id": team_id,
+        "cdhash": cdhash,
+        "hardened_runtime": hardened_runtime,
+    }
+
+
+def read_plist_metadata(app_path: Path) -> dict[str, object]:
+    plist_path = app_path / "Contents" / "Info.plist"
+    if not plist_path.is_file():
+        raise AuditError(f"missing Info.plist in {app_path}")
+    try:
+        with plist_path.open("rb") as handle:
+            plist = plistlib.load(handle)
+    except (OSError, plistlib.InvalidFileException) as error:
+        raise AuditError(f"cannot read {plist_path}: {error}") from error
+    schemes: set[str] = set()
+    url_types = plist.get("CFBundleURLTypes")
+    if isinstance(url_types, list):
+        for entry in url_types:
+            if isinstance(entry, dict) and isinstance(entry.get("CFBundleURLSchemes"), list):
+                for scheme in entry["CFBundleURLSchemes"]:
+                    if isinstance(scheme, str) and scheme:
+                        schemes.add(scheme)
+    privacy_keys = sorted(
+        key for key in plist
+        if isinstance(key, str) and key.startswith("NS") and key.endswith("UsageDescription")
+    )
+    version = str(plist.get("CFBundleShortVersionString") or plist.get("CFBundleVersion") or "")
+    executable = str(plist.get("CFBundleExecutable") or "")
+    su_feed_url = str(plist.get("SUFeedURL") or "")
+    return {
+        "bundle_version": version,
+        "executable": executable,
+        "su_feed_url": su_feed_url,
+        "url_schemes": sorted(schemes),
+        "privacy_keys": privacy_keys,
+    }
+
+
+def check_live_sockets(app_path: Path, executable: str, env: dict[str, str]) -> tuple[bool, list[str]]:
+    if not executable:
+        return False, []
+    exec_path = str(app_path / "Contents" / "MacOS" / executable)
+    code, pid_output = run_command(["pgrep", "-f", exec_path], env)
+    if code != 0 or not pid_output:
+        return False, []
+    pids = [line.strip() for line in pid_output.splitlines() if line.strip().isdigit()]
+    if not pids:
+        return False, []
+    lsof_code, lsof_output = run_command(["lsof", "-a", "-p", ",".join(pids), "-i", "-n", "-P"], env)
+    if lsof_code != 0 and not lsof_output:
+        return True, []
+    sockets = [
+        line for line in lsof_output.splitlines()
+        if ("IPv4" in line or "IPv6" in line) and not line.startswith("COMMAND")
+    ]
+    return True, sockets
+
+
+def inspect_app(
+    app_path: Path,
+    previous_app: dict[str, object] | None,
+    accept_change: bool,
+    env: dict[str, str],
+) -> tuple[int, dict[str, object], list[str]]:
+    failures = 0
+    lines: list[str] = [f"  App: {app_path}"]
+    if not app_path.exists():
+        lines.append("  [FAIL] app bundle is missing on disk")
+        return 1, {}, lines
+
+    verify_code, verify_output = run_command(["codesign", "--verify", "--deep", "--strict", str(app_path)], env)
+    if verify_code == 0:
+        lines.append("  [PASS] codesign --verify --deep --strict")
+    else:
+        failures += 1
+        lines.append(f"  [FAIL] codesign verify failed: {verify_output}")
+
+    sign = read_codesign_metadata(app_path, env)
+    team_id = str(sign["team_id"])
+    cdhash = str(sign["cdhash"])
+    authority = str(sign["authority"])
+    if team_id:
+        lines.append(f"  [PASS] signing identity: {authority or 'unknown'} ({team_id})")
+    else:
+        failures += 1
+        lines.append("  [FAIL] missing TeamIdentifier")
+
+    if previous_app and previous_app.get("team_id") and team_id and previous_app["team_id"] != team_id:
+        if accept_change:
+            lines.append(f"  [WARN] TeamIdentifier changed (accepted): {previous_app['team_id']} -> {team_id}")
+        else:
+            failures += 1
+            lines.append(f"  [FAIL] TeamIdentifier changed: {previous_app['team_id']} -> {team_id} (use --accept-change to allow)")
+
+    if sign["hardened_runtime"]:
+        lines.append("  [PASS] Hardened Runtime enabled")
+    else:
+        lines.append("  [WARN] Hardened Runtime is not enabled")
+
+    if shutil.which("xcrun", path=env.get("PATH")):
+        staple_code, _ = run_command(["xcrun", "stapler", "validate", str(app_path)], env)
+        if staple_code == 0:
+            lines.append("  [PASS] notarization ticket stapled")
+        else:
+            lines.append("  [WARN] no notarization ticket stapled")
+
+    plist = read_plist_metadata(app_path)
+    lines.append(f"  [INFO] bundle version: {plist['bundle_version'] or 'unknown'} (CDHash: {cdhash or 'unknown'})")
+    if plist["su_feed_url"]:
+        lines.append(f"  [INFO] update feed: {plist['su_feed_url']}")
+    if plist["privacy_keys"]:
+        lines.append("  [INFO] privacy keys: " + ", ".join(plist["privacy_keys"]))
+    if plist["url_schemes"]:
+        lines.append("  [INFO] URL schemes: " + ", ".join(plist["url_schemes"]))
+
+    if previous_app:
+        prev_privacy = set(previous_app.get("privacy_keys", [])) if isinstance(previous_app.get("privacy_keys"), list) else set()
+        new_privacy = sorted(set(plist["privacy_keys"]) - prev_privacy)
+        if new_privacy:
+            lines.append("  [WARN] new privacy keys since last audit: " + ", ".join(new_privacy))
+        prev_schemes = set(previous_app.get("url_schemes", [])) if isinstance(previous_app.get("url_schemes"), list) else set()
+        new_schemes = sorted(set(plist["url_schemes"]) - prev_schemes)
+        if new_schemes:
+            lines.append("  [WARN] new URL schemes since last audit: " + ", ".join(new_schemes))
+        prev_feed = str(previous_app.get("su_feed_url") or "")
+        if prev_feed != plist["su_feed_url"]:
+            lines.append(f"  [WARN] update feed changed: {prev_feed or 'none'} -> {plist['su_feed_url'] or 'none'}")
+
+    running, sockets = check_live_sockets(app_path, str(plist["executable"]), env)
+    if not running:
+        lines.append("  [PASS] process not running (no live sockets)")
+    elif not sockets:
+        lines.append("  [PASS] active network sockets: none")
+    else:
+        lines.append(f"  [WARN] active network sockets ({len(sockets)}):")
+        for socket_line in sockets[:10]:
+            lines.append(f"         {socket_line}")
+
+    record: dict[str, object] = {
+        "path": str(app_path),
+        "bundle_version": plist["bundle_version"],
+        "authority": authority,
+        "team_id": team_id,
+        "cdhash": cdhash,
+        "hardened_runtime": sign["hardened_runtime"],
+        "su_feed_url": plist["su_feed_url"],
+        "url_schemes": plist["url_schemes"],
+        "privacy_keys": plist["privacy_keys"],
+    }
+    return failures, record, lines
+
+
+def app_matches_baseline(app_path: Path, previous_app: dict[str, object] | None, env: dict[str, str]) -> bool:
+    if not previous_app or not app_path.exists():
+        return False
+    try:
+        sign = read_codesign_metadata(app_path, env)
+        plist = read_plist_metadata(app_path)
+    except AuditError:
+        return False
+    return (
+        bool(sign["cdhash"])
+        and sign["cdhash"] == previous_app.get("cdhash")
+        and plist["bundle_version"] == previous_app.get("bundle_version")
+    )
+
+
+def audit_cask(
+    token: str,
+    cask: dict[str, object],
+    state: dict[str, dict[str, object]],
+    args: argparse.Namespace,
+    env: dict[str, str],
+) -> tuple[int, bool]:
+    available = str(cask.get("version") or "")
+    installed = cask.get("installed")
+    installed_str = str(installed) if installed else ""
+    outdated = bool(cask.get("outdated")) or (bool(installed_str) and installed_str != available)
+    previous = state.get(token) if isinstance(state.get(token), dict) else None
+
+    if args.upgrade and (not installed_str or outdated):
+        action = "upgrade" if installed_str else "install"
+        print(f"==> brew {action} --cask {token}")
+        code, output = run_command(["brew", action, "--cask", token], env, COMMAND_TIMEOUT)
+        if output:
+            print(output)
+        if code != 0:
+            print(f"[FAIL] {token}: brew {action} failed (exit {code})", file=sys.stderr)
+            return 1, False
+        refreshed = fetch_cask_info([token], env).get(token)
+        if not refreshed:
+            print(f"[FAIL] {token}: missing from brew info after {action}", file=sys.stderr)
+            return 1, False
+        cask = refreshed
+        available = str(cask.get("version") or "")
+        installed = cask.get("installed")
+        installed_str = str(installed) if installed else ""
+        outdated = bool(cask.get("outdated")) or (bool(installed_str) and installed_str != available)
+
+    if not installed_str:
+        repo_url, _ = github_repo_and_compare(cask, None, available)
+        print(f"[INFO] {token}: not installed (available: {available}, sha256: {cask.get('sha256')})")
+        if repo_url:
+            print(f"  Source repo: {repo_url}")
+        print(f"  Install and audit with: brew-cask-audit --upgrade {token}")
+        return 1, False
+
+    if outdated and not args.force:
+        repo_url, compare_url = github_repo_and_compare(cask, installed_str, available)
+        print(f"[UPDATE] {token}: {installed_str} -> {available}")
+        print(f"  DMG URL: {cask.get('url')}")
+        print(f"  DMG SHA-256: {cask.get('sha256')}")
+        if compare_url:
+            print(f"  Source diff: {compare_url}")
+        elif repo_url:
+            print(f"  Source repo: {repo_url}")
+        print(f"  Review changes, then run: brew-cask-audit --upgrade {token}")
+        return 0, False
+
+    app_paths = extract_app_paths(cask, env)
+    if not app_paths:
+        print(f"[FAIL] {token}: no .app artifact declared by Homebrew cask", file=sys.stderr)
+        return 1, False
+
+    previous_apps = previous.get("apps", {}) if previous and isinstance(previous.get("apps"), dict) else {}
+    unchanged = (
+        not args.force
+        and previous is not None
+        and previous.get("version") == installed_str
+        and all(app_matches_baseline(path, previous_apps.get(str(path)), env) for path in app_paths)
+    )
+    if unchanged:
+        print(f"[SKIP] {token} {installed_str} unchanged since last audit")
+        return 0, False
+
+    old_audited_version = str(previous.get("version") or "") if previous else None
+    repo_url, compare_url = github_repo_and_compare(cask, old_audited_version, installed_str)
+    print(f"==> Auditing {token} {installed_str}")
+    if compare_url:
+        print(f"  Source diff: {compare_url}")
+    elif repo_url:
+        print(f"  Source repo: {repo_url}")
+
+    total_failures = 0
+    app_records: dict[str, dict[str, object]] = {}
+    for app_path in app_paths:
+        prev_app = previous_apps.get(str(app_path)) if isinstance(previous_apps.get(str(app_path)), dict) else None
+        failures, record, report_lines = inspect_app(app_path, prev_app, args.accept_change, env)
+        total_failures += failures
+        if record:
+            app_records[str(app_path)] = record
+        for line in report_lines:
+            print(line)
+
+    if total_failures > 0:
+        print(f"[FAIL] {token} {installed_str}: {total_failures} failure(s); baseline not updated", file=sys.stderr)
+        return 1, False
+
+    state[token] = {
+        "version": installed_str,
+        "sha256": str(cask.get("sha256") or ""),
+        "audited_at": datetime.now(timezone.utc).isoformat(),
+        "apps": app_records,
+    }
+    print(f"[OK] {token} {installed_str} audited and recorded")
+    return 0, True
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="brew-cask-audit",
+        description="Audit macOS Homebrew cask apps only when updates arrive or installed binaries change.",
+    )
+    parser.add_argument("casks", nargs="+", metavar="CASK", help="Homebrew cask token(s) to check or upgrade")
+    parser.add_argument("--upgrade", action="store_true", help="Install or upgrade outdated cask(s) via Homebrew, then audit them")
+    parser.add_argument("--force", action="store_true", help="Run the audit even if the installed app matches the last baseline")
+    parser.add_argument("--accept-change", action="store_true", help="Allow a changed Apple TeamIdentifier when updating the baseline")
+    parser.add_argument("--state", help="Override the state JSON file path")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    env = dict(os.environ)
+    env["LC_ALL"] = "C"
+
+    if sys.platform != "darwin" and not env.get("BREW_CASK_AUDIT_ALLOW_NON_DARWIN"):
+        print("brew-cask-audit: macOS only", file=sys.stderr)
+        return 1
+
+    for token in args.casks:
+        if not TOKEN_RE.fullmatch(token):
+            print(f"brew-cask-audit: invalid cask name: {token}", file=sys.stderr)
+            return 2
+
+    os.umask(0o077)
+    try:
+        state_path = resolve_state_path(args.state, env)
+        state = load_state(state_path)
+        casks_by_token = fetch_cask_info(args.casks, env)
+    except AuditError as error:
+        print(f"brew-cask-audit: {error}", file=sys.stderr)
+        return 1
+
+    exit_code = 0
+    changed = False
+    for token in args.casks:
+        cask = casks_by_token.get(token)
+        if not cask:
+            print(f"[FAIL] {token}: cask not found in brew info", file=sys.stderr)
+            exit_code = 1
+            continue
+        try:
+            code, updated = audit_cask(token, cask, state, args, env)
+        except AuditError as error:
+            print(f"[FAIL] {token}: {error}", file=sys.stderr)
+            exit_code = 1
+            continue
+        if code != 0:
+            exit_code = 1
+        changed = changed or updated
+
+    if changed:
+        try:
+            save_state(state_path, state)
+        except AuditError as error:
+            print(f"brew-cask-audit: {error}", file=sys.stderr)
+            return 1
+
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

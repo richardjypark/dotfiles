@@ -45,6 +45,7 @@ for the complete naming and execution rules.
 | `dot_local/bin/executable_czu` | `~/.local/bin/czu` | Managed executable |
 | `dot_local/bin/executable_dotfiles-update` | `~/.local/bin/dotfiles-update` | Interactive Omarchy and reviewed dotfiles update |
 | `dot_local/bin/executable_dotfiles-update-check` | `~/.local/bin/dotfiles-update-check` | Read-only background update report |
+| `dot_local/bin/executable_brew-cask-audit` | `~/.local/bin/brew-cask-audit` | macOS workstation update-triggered Homebrew cask signature, plist, and socket audit |
 | `private_dot_config/systemd/user/dotfiles-update-check.{service,timer}` | `~/.config/systemd/user/` | Linux Omarchy workstation check units |
 | `.chezmoiscripts/run_onchange_after_92-setup-update-check.sh.tmpl` | Executed during apply; no managed file target | Enables the workstation check timer |
 | `dot_local/bin/executable_quickshell-log-prune` | `~/.local/bin/quickshell-log-prune` | Removes logs of stopped Quickshell instances from the runtime directory |
