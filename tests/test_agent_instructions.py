@@ -134,9 +134,12 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
                             "commit", "-q", "--allow-empty", "-m", "t"], check=True)
             (repo / "untracked.txt").write_text("unsaved work\n")
             risky = ["./tests/all", "cd x && bash tests/all", "chezmoi -S . apply",
-                     "sudo ./scripts/bootstrap-omarchy.sh", "FOO=1 chezmoi update"]
+                     "sudo ./scripts/bootstrap-omarchy.sh", "FOO=1 chezmoi update",
+                     "UV_CACHE_DIR=x uv run --quiet --no-project --with PyYAML ./tests/all",
+                     "timeout 600 ./tests/all > log 2>&1"]
             safe = ["git status", "chezmoi diff", "cat tests/all", "grep -r apply .chezmoiscripts/",
-                    "chezmoi apply --dry-run --refresh-externals", "chezmoi -n apply"]
+                    "chezmoi apply --dry-run --refresh-externals", "chezmoi -n apply",
+                    "sed -n '140,158p' tests/all", "git diff tests/all"]
             for command in risky + safe:
                 with self.subTest(command=command):
                     before = len(list(backups.glob("*.bundle"))) if backups.exists() else 0
