@@ -33,6 +33,8 @@ SNAPSHOT_REF = "refs/dotfiles-backup/working-tree"
 WRAPPERS = {"sudo", "env", "time", "nice", "nohup", "command", "exec", "bash", "sh", "zsh"}
 SETUP_SCRIPT = re.compile(r"^(bootstrap-[\w-]+|server-lockdown-[\w-]+|setup-[\w-]+)\.sh$")
 CHEZMOI_WRITES = {"apply", "update", "init", "purge", "destroy"}
+READERS = {"cat", "less", "more", "head", "tail", "grep", "rg", "sed", "awk", "wc", "ls", "stat", "file",
+           "diff", "git", "shellcheck", "bat", "echo", "printf", "vi", "vim", "nvim"}
 
 
 def subcommands(command: str) -> list[list[str]]:
@@ -64,7 +66,8 @@ def risky(command: str) -> bool:
         if not words:
             continue
         path = Path(words[0])
-        if path.name == "all" and path.parent.name == "tests":
+        if path.name not in READERS and any(Path(word).name == "all" and Path(word).parent.name == "tests"
+                                            for word in words):
             return True
         if path.name == "chezmoi" and any(word in CHEZMOI_WRITES for word in words[1:]):
             if not any(word in ("--dry-run", "-n") for word in words[1:]):
