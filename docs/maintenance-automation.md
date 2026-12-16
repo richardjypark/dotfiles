@@ -106,6 +106,33 @@ version, and a security update can stop. To keep a pull request open, add the
 `keep-open` label. A manual dispatch only reports, unless you set `close` to
 true.
 
+### Pull requests that do not merge
+
+Automatic merge waits for the four required checks on a branch that is up to
+date with the default branch. Three conditions stop it:
+
+- **No hosted runner.** GitHub can fail to give a job a runner, most often a
+  macOS arm64 job. The job is cancelled with no steps, and its annotation says
+  "The job was not acquired by Runner". The `rerun-runner-failures` workflow
+  starts when `repository-validation`, `secret-scan` or `maintenance-policy`
+  completes with a failure. It reruns only a job whose annotation shows a
+  hosted runner fault (`scripts/rerun-runner-failures.py`), at most two times
+  for each run. It does not rerun a test failure, a run that a newer push
+  cancelled, or a run of a closed pull request or of an old head commit. A
+  manual dispatch with `run_id` only reports.
+- **Behind the default branch.** The daily maintenance run updates its own
+  pull request. For Dependabot, comment `@dependabot rebase`. For other
+  branches, run `gh pr update-branch <number>` or rebase and push. A workflow
+  cannot do this: the "Restrict branch writes to admins" ruleset blocks App and
+  `GITHUB_TOKEN` writes to those branches, and a `GITHUB_TOKEN` push does not
+  start the required checks.
+- **A merge conflict.** A person or an agent must resolve it. In Claude Code,
+  `/steward` watches the pull request of the current branch, and fixes
+  conflicts and check failures until the pull request merges.
+
+The merge queue would remove the update step, but GitHub does not document it
+for repositories that a personal account owns.
+
 ## Source checks and credentials
 
 Preparation uses read permissions. `scripts/check-mise-pins.py` permits only
