@@ -18,6 +18,8 @@ SHELL_TESTS = (
     "tests/lint-shell",
     "tests/test-chezmoi-update-helpers.sh",
     "tests/test-cz-wrappers.sh",
+    "tests/test-czclean.sh",
+    "tests/test-storage-cleanup-setup.sh",
     "tests/test-mise-roles.sh",
     "tests/test-syntax-startup.sh",
 )

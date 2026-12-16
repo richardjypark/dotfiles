@@ -8,8 +8,11 @@ CLAUDE_HISTORY=false
 DOCKER_CLEAN=false
 DOCKER_VOLUMES=false
 CHEZMOI_CACHE=false
+XCODE_CLEAN=false
+APP_CACHES=false
 STRICT=false
 AGE_DAYS=7
+CACHE_AGE_DAYS=14
 FAIL_COUNT=0
 SKIP_COUNT=0
 RUN_COUNT=0
@@ -29,16 +32,22 @@ Options:
       --claude-history   Also remove Claude Code project/session history (implies --claude)
       --docker           Prune Docker stopped containers, unused images, networks, builder cache
       --docker-volumes   Also prune Docker volumes (requires --docker)
-      --chezmoi-cache    Remove ~/.cache/chezmoi-downloads verified download cache
+      --chezmoi-cache    Remove all of ~/.cache/chezmoi-downloads verified download cache
+      --xcode            Remove macOS Xcode DerivedData, iOS DeviceSupport, XCTestDevices, and unavailable simulators
+      --app-caches       Remove allowlisted user app caches (Spotify, Brave cache dir, Playwright, Ledger updater)
       --age-days DAYS    Age threshold for default /tmp/claude-code-* cleanup (default: 7)
+      --cache-age-days DAYS
+                         Age threshold for Homebrew and chezmoi-downloads pruning (default: 14)
       --strict           Exit non-zero if any cleanup step fails
   -h, --help             Show this help
 
 Conservative default cleanup with --yes:
-  - brew cleanup (when Homebrew exists)
+  - brew cleanup --prune=14 (when Homebrew exists)
+  - mise prune (symlink-checked) and mise cache clear (when mise exists)
   - npm cache verify, pnpm store prune, yarn cache clean (when tools exist)
-  - uv cache prune and pip cache purge (when tools exist)
+  - uv cache prune, pip cache purge, and go clean -cache (when tools exist)
   - /tmp/claude-code-* older than 7 days
+  - ~/.cache/chezmoi-downloads files older than 14 days
 
 Never deletes project directories, secrets, SSH/GPG material, browser profiles,
 or Claude project/history data unless --claude-history is explicitly provided.
@@ -85,12 +94,28 @@ while [ "$#" -gt 0 ]; do
             CHEZMOI_CACHE=true
             shift
             ;;
+        --xcode)
+            XCODE_CLEAN=true
+            shift
+            ;;
+        --app-caches)
+            APP_CACHES=true
+            shift
+            ;;
         --age-days)
             if [ "$#" -lt 2 ]; then
                 echo "czclean: --age-days requires a value" >&2
                 exit 2
             fi
             AGE_DAYS="$2"
+            shift 2
+            ;;
+        --cache-age-days)
+            if [ "$#" -lt 2 ]; then
+                echo "czclean: --cache-age-days requires a value" >&2
+                exit 2
+            fi
+            CACHE_AGE_DAYS="$2"
             shift 2
             ;;
         --strict)
@@ -112,6 +137,13 @@ done
 case "$AGE_DAYS" in
     ''|*[!0-9]*)
         echo "czclean: --age-days must be a non-negative integer" >&2
+        exit 2
+        ;;
+esac
+
+case "$CACHE_AGE_DAYS" in
+    ''|*[!0-9]*)
+        echo "czclean: --cache-age-days must be a non-negative integer" >&2
         exit 2
         ;;
 esac
@@ -206,6 +238,27 @@ pip_cache_dir() {
     python3 -m pip cache dir 2>/dev/null | first_line
 }
 
+brew_cache_dir() {
+    is_cmd brew || return 1
+    brew --cache 2>/dev/null | first_line
+}
+
+mise_cache_dir() {
+    is_cmd mise || return 1
+    if [ -n "${MISE_CACHE_DIR:-}" ]; then
+        printf '%s\n' "$MISE_CACHE_DIR"
+    elif [ "$(uname -s)" = "Darwin" ]; then
+        printf '%s\n' "$HOME/Library/Caches/mise"
+    else
+        printf '%s\n' "${XDG_CACHE_HOME:-$HOME/.cache}/mise"
+    fi
+}
+
+go_cache_dir() {
+    is_cmd go || return 1
+    go env GOCACHE 2>/dev/null | first_line
+}
+
 print_path_if_known() {
     local label="$1"
     local path="$2"
@@ -223,11 +276,14 @@ print_storage_summary() {
     log ""
     log "Selected cache/session paths:"
 
+    path="$(brew_cache_dir 2>/dev/null || true)"; print_path_if_known "Homebrew cache" "$path"
+    path="$(mise_cache_dir 2>/dev/null || true)"; print_path_if_known "mise cache" "$path"
     path="$(npm_cache_dir 2>/dev/null || true)"; print_path_if_known "npm cache" "$path"
     path="$(pnpm_store_dir 2>/dev/null || true)"; print_path_if_known "pnpm store" "$path"
     path="$(yarn_cache_dir 2>/dev/null || true)"; print_path_if_known "yarn cache" "$path"
     path="$(uv_cache_dir 2>/dev/null || true)"; print_path_if_known "uv cache" "$path"
     path="$(pip_cache_dir 2>/dev/null || true)"; print_path_if_known "pip cache" "$path"
+    path="$(go_cache_dir 2>/dev/null || true)"; print_path_if_known "go cache" "$path"
     print_size_path "chezmoi downloads" "$HOME/.cache/chezmoi-downloads"
     print_size_path "Claude cache" "$HOME/Library/Caches/claude-code"
     print_size_path "Claude native storage" "$HOME/.local/share/claude"
@@ -281,7 +337,14 @@ safe_rm_path() {
         "$HOME/.cache/claude-code"|\
         "$HOME/.local/share/claude"|\
         "$HOME/.claude/projects"|\
-        "$HOME/.claude/history.jsonl")
+        "$HOME/.claude/history.jsonl"|\
+        "$HOME/Library/Developer/Xcode/DerivedData"|\
+        "$HOME/Library/Developer/Xcode/iOS DeviceSupport"|\
+        "$HOME/Library/Developer/XCTestDevices"|\
+        "$HOME/Library/Caches/com.spotify.client"|\
+        "$HOME/Library/Caches/BraveSoftware"|\
+        "$HOME/Library/Caches/ms-playwright"|\
+        "$HOME/Library/Caches/ledger-live-desktop-updater")
             ;;
         *)
             FAIL_COUNT=$((FAIL_COUNT + 1))
@@ -392,6 +455,96 @@ cleanup_stale_claude_native_storage() {
     safe_rm_path "stale Claude native storage" "$storage"
 }
 
+cleanup_chezmoi_downloads_age() {
+    local dir="$HOME/.cache/chezmoi-downloads"
+    local label="chezmoi downloads older than ${CACHE_AGE_DAYS} days"
+    local count kb
+
+    if [ ! -d "$dir" ]; then
+        skip_step "$label: not present"
+        return 0
+    fi
+
+    count="$(find "$dir" -mindepth 1 -maxdepth 1 -type f -mtime "+$CACHE_AGE_DAYS" -print 2>/dev/null | wc -l | tr -d ' ')"
+    kb="$(find "$dir" -mindepth 1 -maxdepth 1 -type f -mtime "+$CACHE_AGE_DAYS" -exec du -sk {} + 2>/dev/null | awk '{sum += $1} END {print sum + 0}')"
+
+    if [ "${count:-0}" -eq 0 ]; then
+        skip_step "$label: no matching files"
+        return 0
+    fi
+
+    if [ "$DRY_RUN" = "true" ]; then
+        log "[dry-run] remove $label: $count files under $dir ($(human_kb "$kb"))"
+        find "$dir" -mindepth 1 -maxdepth 1 -type f -mtime "+$CACHE_AGE_DAYS" -print 2>/dev/null | sed 's/^/  /'
+        return 0
+    fi
+
+    log "[run] remove $label: $count files under $dir ($(human_kb "$kb"))"
+    if find "$dir" -mindepth 1 -maxdepth 1 -type f -mtime "+$CACHE_AGE_DAYS" -exec rm -f {} + 2>/dev/null; then
+        RUN_COUNT=$((RUN_COUNT + 1))
+    else
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+        warn "failed to remove some aged chezmoi download cache files"
+    fi
+}
+
+cleanup_mise_tools() {
+    local prunable tool version check_tool check_version install_dir link seen_tools blocked
+    local safe_tools=()
+
+    if ! is_cmd mise; then
+        skip_step "mise not installed"
+        return 0
+    fi
+
+    if ! prunable="$(mise -C "$HOME" ls --prunable --no-header 2>/dev/null)"; then
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+        warn "mise could not list prunable tool versions"
+        return 0
+    fi
+
+    if [ -n "$prunable" ]; then
+        seen_tools=""
+        while read -r tool version _; do
+            [ -n "$tool" ] && [ -n "$version" ] || continue
+            case " $seen_tools " in
+                *" $tool "*) continue ;;
+            esac
+            seen_tools="$seen_tools $tool"
+            blocked=false
+            while read -r check_tool check_version _; do
+                [ "$check_tool" = "$tool" ] && [ -n "$check_version" ] || continue
+                if ! install_dir="$(mise -C "$HOME" where "${tool}@${check_version}" 2>/dev/null)" || [ -z "$install_dir" ]; then
+                    skip_step "mise prune $tool: could not locate ${tool}@${check_version}"
+                    blocked=true
+                    break
+                fi
+                for link in "$HOME/.local/bin/"*; do
+                    [ -L "$link" ] || continue
+                    case "$(readlink "$link")" in
+                        "$install_dir"/*)
+                            skip_step "mise prune $tool: $link still uses $install_dir"
+                            blocked=true
+                            break 2
+                            ;;
+                    esac
+                done
+            done <<< "$prunable"
+            if [ "$blocked" = "false" ]; then
+                safe_tools+=("$tool")
+            fi
+        done <<< "$prunable"
+
+        for tool in ${safe_tools[@]+"${safe_tools[@]}"}; do
+            run_step "mise prune $tool" mise -C "$HOME" prune --yes --tools "$tool"
+        done
+    else
+        skip_step "mise prune: no unused tool versions"
+    fi
+
+    run_step "mise cache clear" mise -C "$HOME" cache clear
+}
+
 log "czclean: $([ "$DRY_RUN" = "true" ] && printf 'dry-run' || printf 'executing') mode"
 if [ "$DRY_RUN" = "true" ]; then
     log "Pass --yes to execute the listed cleanup actions."
@@ -407,11 +560,13 @@ if is_cmd brew; then
         run_step "Homebrew autoremove" brew autoremove
         run_step "Homebrew cleanup prune-all" brew cleanup --prune=all
     else
-        run_step "Homebrew cleanup" brew cleanup
+        run_step "Homebrew cleanup (older than ${CACHE_AGE_DAYS} days)" brew cleanup --prune="$CACHE_AGE_DAYS"
     fi
 else
     skip_step "Homebrew not installed"
 fi
+
+cleanup_mise_tools
 
 if is_cmd npm; then
     if [ "$AGGRESSIVE" = "true" ]; then
@@ -451,12 +606,40 @@ else
     skip_step "pip cache purge unavailable"
 fi
 
+if is_cmd go; then
+    run_step "Go build cache clean" go clean -cache
+else
+    skip_step "go not installed"
+fi
+
 cleanup_claude_tmp "Claude tmp older than ${AGE_DAYS} days" "$AGE_DAYS"
 
 if [ "$CHEZMOI_CACHE" = "true" ]; then
     safe_rm_path "chezmoi verified download cache" "$HOME/.cache/chezmoi-downloads"
 else
-    skip_step "chezmoi verified download cache retained; pass --chezmoi-cache to remove"
+    cleanup_chezmoi_downloads_age
+fi
+
+if [ "$XCODE_CLEAN" = "true" ]; then
+    if [ "$(uname -s)" != "Darwin" ]; then
+        skip_step "Xcode cleanup: macOS only"
+    else
+        safe_rm_path "Xcode DerivedData" "$HOME/Library/Developer/Xcode/DerivedData"
+        safe_rm_path "Xcode iOS DeviceSupport" "$HOME/Library/Developer/Xcode/iOS DeviceSupport"
+        safe_rm_path "Xcode XCTestDevices" "$HOME/Library/Developer/XCTestDevices"
+        if is_cmd xcrun; then
+            run_step "Xcode unavailable simulators delete" xcrun simctl delete unavailable
+        else
+            skip_step "xcrun not installed"
+        fi
+    fi
+fi
+
+if [ "$APP_CACHES" = "true" ]; then
+    safe_rm_path "Spotify cache" "$HOME/Library/Caches/com.spotify.client"
+    safe_rm_path "Brave cache" "$HOME/Library/Caches/BraveSoftware"
+    safe_rm_path "Playwright browser cache" "$HOME/Library/Caches/ms-playwright"
+    safe_rm_path "Ledger Live updater cache" "$HOME/Library/Caches/ledger-live-desktop-updater"
 fi
 
 if [ "$CLAUDE" = "true" ]; then

@@ -111,6 +111,11 @@ logs/*
 {{ end }}
 {{ if not (and (eq .chezmoi.os "darwin") (eq $role "workstation")) }}
 .local/bin/brew-cask-audit
+Library/
+{{ end }}
+{{ if not (and (eq .chezmoi.os "linux") (eq $role "workstation")) }}
+.config/systemd/user/dotfiles-storage-cleanup.service
+.config/systemd/user/dotfiles-storage-cleanup.timer
 {{ end }}
 {{ $force_raw := or (index . "force_zsh_login") (env "CHEZMOI_FORCE_ZSH_LOGIN") }}
 {{ $force_str := lower (printf "%v" $force_raw) }}
