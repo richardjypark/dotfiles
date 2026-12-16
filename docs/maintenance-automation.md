@@ -122,13 +122,20 @@ date with the default branch. Three conditions stop it:
   manual dispatch with `run_id` only reports.
 - **Behind the default branch.** The daily maintenance run updates its own
   pull request. For Dependabot, comment `@dependabot rebase`. For other
-  branches, run `gh pr update-branch <number>` or rebase and push. A workflow
+  branches, run `gh pr update-branch <number>`: GitHub merges the default
+  branch into the pull request branch, and the checks start again. A workflow
   cannot do this: the "Restrict branch writes to admins" ruleset blocks App and
   `GITHUB_TOKEN` writes to those branches, and a `GITHUB_TOKEN` push does not
   start the required checks.
-- **A merge conflict.** A person or an agent must resolve it. In Claude Code,
-  `/steward` watches the pull request of the current branch, and fixes
+- **A merge conflict.** A person or an agent must resolve it. Merge the
+  default branch into the pull request branch (`jj new <branch> master`),
+  resolve the conflict, run the tests, and push. Do not rebase a pushed
+  branch: a merge changes no pushed commit and needs no force-push. In Claude
+  Code, `/steward` watches the pull request of the current branch, and fixes
   conflicts and check failures until the pull request merges.
+
+`AGENTS.md` (Publishing) makes every agent that opens a pull request follow
+these steps until the pull request merges.
 
 The merge queue would remove the update step, but GitHub does not document it
 for repositories that a personal account owns.
