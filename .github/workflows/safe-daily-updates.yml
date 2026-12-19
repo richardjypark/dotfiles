@@ -18,15 +18,16 @@ concurrency:
   group: routine-tool-maintenance
   cancel-in-progress: false
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 jobs:
   prepare:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       mode: ${{ steps.inspect.outputs.mode }}
       number: ${{ steps.inspect.outputs.number }}
@@ -43,12 +44,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install signature-checked mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          install: false
-          cache: false
-          minimum_release_age: 7d
+      - name: Install pinned mise binary
+        run: |
+          python3 scripts/install-ci-binary.py mise --dest "$RUNNER_TEMP/mise-bin"
+          printf '%s\n' "$RUNNER_TEMP/mise-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/mise-bin/mise" --version
 
       - name: Install jj from mise.lock for offline publication tests
         run: |
@@ -109,6 +109,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: dotfiles-maintenance
+    permissions:
+      contents: read
+      pull-requests: read
     env:
       GIT_TERMINAL_PROMPT: '0'
       MISE_CONFIG_DIR: ${{ github.workspace }}/private_dot_config/mise
@@ -125,12 +128,11 @@ jobs:
         with:
           go-version: '1.26'
 
-      - name: Install signature-checked mise
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
-        with:
-          install: false
-          cache: false
-          minimum_release_age: 7d
+      - name: Install pinned mise binary
+        run: |
+          python3 scripts/install-ci-binary.py mise --dest "$RUNNER_TEMP/mise-bin"
+          printf '%s\n' "$RUNNER_TEMP/mise-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/mise-bin/mise" --version
 
       - name: Install verified tools before minting a write token
         run: |

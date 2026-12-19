@@ -8,8 +8,7 @@ on:
       - main
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 # A new push to a pull request cancels its older run. Other runs never share a group.
 concurrency:
@@ -27,6 +26,8 @@ jobs:
         os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-26"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -156,6 +157,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/actionlint-bin"
           (cd .github/tools && GOBIN="$RUNNER_TEMP/actionlint-bin" go install github.com/rhysd/actionlint/cmd/actionlint)
           printf '%s\n' "$RUNNER_TEMP/actionlint-bin" >> "$GITHUB_PATH"
+
+      - name: Install pinned zizmor on Linux
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/install-ci-binary.py zizmor --dest "$RUNNER_TEMP/zizmor-bin"
+          printf '%s\n' "$RUNNER_TEMP/zizmor-bin" >> "$GITHUB_PATH"
 
       - name: Run full validation
         if: runner.os == 'Linux'

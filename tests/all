@@ -146,6 +146,7 @@ run_suite "Antigravity status line" python3 "$REPO_ROOT/tests/test_antigravity_s
 run_suite "access guard behavior" python3 "$REPO_ROOT/tests/test_access_guards.py"
 run_host_neutral_suite run_lint_suite "ShellCheck" shellcheck "$REPO_ROOT/tests/lint-shell"
 run_host_neutral_suite run_lint_suite "actionlint" actionlint "$REPO_ROOT/tests/lint-actions"
+run_host_neutral_suite run_lint_suite "zizmor" zizmor "$REPO_ROOT/tests/lint-zizmor"
 run_suite "safe daily update policy" python3 "$REPO_ROOT/tests/test_safe_daily_updates.py"
 run_suite "mise pin policy" python3 "$REPO_ROOT/tests/test_mise_pins.py"
 run_host_neutral_suite run_suite "maintenance candidate and publisher" python3 "$REPO_ROOT/tests/test_maintenance_publisher.py"

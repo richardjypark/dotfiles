@@ -26,7 +26,8 @@ class DailyUpdates(unittest.TestCase):
         self.assertIn("if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", workflow)
         self.assertIn("ref: ${{ github.sha }}", workflow)
         self.assertIn("environment: dotfiles-maintenance", workflow)
-        self.assertEqual(workflow.count("minimum_release_age: 7d"), 2)
+        self.assertNotIn("jdx/mise-action", workflow)
+        self.assertEqual(workflow.count("python3 scripts/install-ci-binary.py mise"), 2)
         self.assertEqual(workflow.count("python3 scripts/check-mise-pins.py --base \"$GITHUB_SHA\" --routine"), 2)
 
     def test_mise_config_keeps_the_seven_day_gate(self):
