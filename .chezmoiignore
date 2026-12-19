@@ -33,6 +33,7 @@ scripts/comment-ratchet.py
 scripts/check-gitleaks-rules.py
 scripts/scan-github-text.py
 scripts/rerun-runner-failures.py
+scripts/install-ci-binary.py
 
 # Ignore compiled zsh files
 *.zwc

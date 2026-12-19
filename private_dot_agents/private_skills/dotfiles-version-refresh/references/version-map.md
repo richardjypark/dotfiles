@@ -27,8 +27,10 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
   - `PI_AUTORESEARCH_SOURCE` in `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl` and the `packages` entry in `dot_pi/agent/settings.json`.
 - Project-specific Erlang, Elixir, Node, and package-manager versions belong in each project's `mise.toml`.
 - `.github/workflows/*.yml`
-  - `go-version` follows the `[pinned.go]` minor line, and every workflow uses one `jdx/mise-action` commit. `tests/test_ci_versions.py` checks both.
+  - `go-version` follows the `[pinned.go]` minor line, every workflow sets top-level `permissions: {}`, secret-bearing workflows use only GitHub-owned actions, and any `jdx/mise-action` pins share one commit. `tests/test_ci_versions.py` checks these rules.
   - PyYAML in `repository-validation.yml` has no updater. Bump `PYYAML_VERSION` and `PYYAML_SHA256` together; take the sdist SHA256 from the PyPI JSON API (`https://pypi.org/pypi/PyYAML/<version>/json`).
+- `.github/tools/ci-binaries.toml`
+  - Checksum-pinned Linux `x86_64` release tarballs for CI (`mise` in `safe-daily-updates.yml` and `zizmor` in `repository-validation.yml`), installed by `scripts/install-ci-binary.py`. Choose releases at least seven days old and verify each tarball SHA-256 before bumping.
 - `.github/tools/shell-test-debs.sha256`
   - The zsh, zsh-common, and ripgrep packages for the Linux CI job (Ubuntu 24.04, amd64), as `<sha256>  <file>` lines. Take each hash from the signed index with `apt-cache show <package>=<version>` on Ubuntu 24.04 amd64. A changed list changes the cache key, so the next run downloads and checks the new files.
 - `dot_local/bin/executable_dotfiles-secret-scan`

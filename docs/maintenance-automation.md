@@ -44,9 +44,12 @@ major version needs a manual change. The pins outside mise
 are manual changes too.
 
 Dependabot separately proposes weekly GitHub Actions and CI tool updates with
-a seven-day routine cooldown. All GitHub Actions updates share one proposal.
-The CI tools gitleaks and actionlint, which the workflows build from
-`.github/tools/go.mod`, share one more.
+a seven-day routine cooldown. GitHub-owned actions (`actions/*` and `github/*`)
+share one proposal (`github-owned-actions`), and third-party actions share a
+separate proposal (`third-party-actions`) so third-party bumps do not block
+automatic merge of GitHub-owned action updates. The CI tools gitleaks and
+actionlint, which the workflows build from `.github/tools/go.mod`, share one
+more.
 
 The workflow `dependabot-auto-merge` turns on automatic merge for a narrow set
 of Dependabot proposals; GitHub merges them only after the four required checks
@@ -158,12 +161,19 @@ same base, runs the refresh again and checks the result before it mints the App
 token. The publisher stops if the remote base moves, the PR head changes, an
 unexpected branch exists, or more than one routine PR is open.
 
-The publication job installs jj and gitleaks from checked versions before it
-mints the App token. It runs trusted publication code, uses explicit changed
-paths and a no-reply App identity, and pushes through `dotfiles-push`. It runs
-no candidate code with that token. If a
+The publication job uses only GitHub-owned actions and installs a
+checksum-pinned `mise` binary from `.github/tools/ci-binaries.toml`
+(`scripts/install-ci-binary.py`), then installs jj and gitleaks from checked
+versions before it mints the App token. It runs trusted publication code, uses
+explicit changed paths and a no-reply App identity, and pushes through
+`dotfiles-push`. It runs no candidate code with that token. If a
 branch push succeeds but PR creation fails, a retry can recover the same run's
 branch only after it verifies the App identity, parent and exact source bytes.
+
+Workflow validation runs both `actionlint` and offline `zizmor`
+(`.github/zizmor.yml`, pinned in `.github/tools/ci-binaries.toml`) on Linux,
+and every workflow sets top-level `permissions: {}` with minimal per-job
+permissions.
 
 The `maintenance-policy` workflow uses `pull_request_target` to load trusted
 base code. It reads the candidate as Git objects and runs no candidate code.
