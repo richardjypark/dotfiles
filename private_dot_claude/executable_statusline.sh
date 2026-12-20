@@ -1,36 +1,51 @@
 #!/usr/bin/env bash
-# Claude Code status line. Claude Code sends session JSON on stdin; this script
-# prints one line:
-#   host project[/subdir] <branch symbol> branch[*] [wt:worktree] model·effort │ context N% left │ 5-hour limit N% left
-# Percentages show what REMAINS (context window, rate limits).
-# Field reference: https://code.claude.com/docs/en/statusline
-# Keep this script compatible with bash 3.2 (macOS /bin/bash) and BSD tools.
 
 input=$(cat)
 
-model="" effort="" fast="false" cwd="" proj="" wt="" ctx="" h5="" h5_reset="" d7=""
+model="" effort="" fast="false" cwd="" proj="" wt="" ctx="" h5="" h5_reset="" d7="" d7_reset=""
 eval "$(jq -r '
-  def left: if . == null then "" else (100 - . | floor) end;
-  @sh "model=\(.model.display_name // "")
-       effort=\(.effort.level // "")
-       fast=\(.fast_mode // false)
-       cwd=\(.workspace.current_dir // .cwd // "")
-       proj=\(.workspace.project_dir // "")
-       wt=\(.worktree.name // .workspace.git_worktree // "")
-       ctx=\(.context_window.remaining_percentage | if . == null then "" else floor end)
-       h5=\(.rate_limits.five_hour.used_percentage | left)
-       h5_reset=\(.rate_limits.five_hour.resets_at // "")
-       d7=\(.rate_limits.seven_day.used_percentage | left)"
+  def obj:
+    if type == "object" then . else {} end;
+  def str:
+    if type == "string" then . else "" end;
+  def clamp_pct:
+    floor | if . < 0 then 0 elif . > 100 then 100 else . end;
+  def left:
+    if type == "number" then ((100 - .) | clamp_pct) else "" end;
+  def epoch:
+    if type == "number" and . > 0 then floor else "" end;
+  def first_str($a; $b):
+    ($a | str) as $x | if $x != "" then $x else ($b | str) end;
+
+  obj as $root
+  | ($root.workspace | obj) as $ws
+  | ($root.context_window | obj) as $cw
+  | ($root.rate_limits | obj) as $rl
+  | ($rl.five_hour | obj) as $r5
+  | ($rl.seven_day | obj) as $r7
+  | @sh "model=\($root.model | obj | .display_name | str)
+         effort=\($root.effort | obj | .level | str)
+         fast=\(if $root.fast_mode == true then "true" else "false" end)
+         cwd=\(first_str($ws.current_dir; $root.cwd))
+         proj=\($ws.project_dir | str)
+         wt=\(first_str($root.worktree | obj | .name; $ws.git_worktree))
+         ctx=\(if ($cw.remaining_percentage | type) == "number" then ($cw.remaining_percentage | clamp_pct)
+               else ($cw.used_percentage | left) end)
+         h5=\($r5.used_percentage | left)
+         h5_reset=\($r5.resets_at | epoch)
+         d7=\($r7.used_percentage | left)
+         d7_reset=\($r7.resets_at | epoch)"
 ' <<<"$input" 2>/dev/null)"
 
-# Basic ANSI colors only, so the line follows the terminal theme.
 rst=$'\033[0m' dim=$'\033[2m' bold=$'\033[1m'
 red=$'\033[31m' green=$'\033[32m' yellow=$'\033[33m'
 blue=$'\033[34m' magenta=$'\033[35m' cyan=$'\033[36m'
 branch_glyph=$'\xee\x82\xa0'
+bar=$'\xe2\x94\x82'
+low_pct=20
 
 pct_color() {
-  if (($1 <= 20)); then
+  if (($1 <= low_pct)); then
     printf '%s' "$red"
   elif (($1 <= 50)); then
     printf '%s' "$yellow"
@@ -39,15 +54,31 @@ pct_color() {
   fi
 }
 
-out="${dim}${HOSTNAME:-$(hostname)}${rst}"
+reset_clock() {
+  local epoch="$1" fmt="%H:%M"
+  [[ -n $epoch ]] || return 0
+  (($(date +%s) + 86400 <= epoch)) && fmt="%a %H:%M"
+  date -d "@$epoch" "+$fmt" 2>/dev/null || date -r "$epoch" "+$fmt" 2>/dev/null
+}
+
+id_col=() id_txt=() id_join=() id_rank=()
+add_id() {
+  id_col+=("$1")
+  id_txt+=("$2")
+  id_join+=("$3")
+  id_rank+=("$4")
+}
+
+host="${HOSTNAME:-$(hostname 2>/dev/null)}"
+[[ -n $host ]] && add_id "${dim}${host}${rst}" "$host" "" 1
 
 [[ -z $proj ]] && proj=$cwd
-[[ -n $proj ]] && out+=" ${bold}${blue}${proj##*/}${rst}"
-if [[ -n $cwd && $cwd != "$proj" ]]; then
+[[ -n $proj ]] && add_id "${bold}${blue}${proj##*/}${rst}" "${proj##*/}" " " 0
+if [[ -n $cwd && -n $proj && $cwd != "$proj" ]]; then
   if [[ $cwd == "$proj"/* ]]; then
-    out+="${blue}/${cwd#"$proj"/}${rst}"
+    add_id "${blue}/${cwd#"$proj"/}${rst}" "/${cwd#"$proj"/}" "" 3
   else
-    out+="${dim}→${rst}${blue}${cwd##*/}${rst}"
+    add_id "${dim}→${rst}${blue}${cwd##*/}${rst}" ">${cwd##*/}" "" 3
   fi
 fi
 
@@ -67,33 +98,136 @@ if [[ -n $cwd ]] && git -C "$cwd" --no-optional-locks rev-parse --git-dir >/dev/
   fi
   if ! git -C "$cwd" --no-optional-locks diff --quiet 2>/dev/null ||
     ! git -C "$cwd" --no-optional-locks diff --cached --quiet 2>/dev/null; then
-    out+=" ${yellow}${branch_glyph} ${branch}*${rst}"
+    add_id "${yellow}${branch_glyph} ${branch}*${rst}" "B ${branch}*" " " 7
   else
-    out+=" ${green}${branch_glyph} ${branch}${rst}"
+    add_id "${green}${branch_glyph} ${branch}${rst}" "B ${branch}" " " 7
   fi
 fi
 
-[[ -n $wt ]] && out+=" ${magenta}wt:${wt}${rst}"
-
-[[ -n ${VIRTUAL_ENV:-} ]] && out+=" ${dim}venv:${VIRTUAL_ENV##*/}${rst}"
+[[ -n $wt ]] && add_id "${magenta}wt:${wt}${rst}" "wt:${wt}" " " 4
+[[ -n ${VIRTUAL_ENV:-} ]] && add_id "${dim}venv:${VIRTUAL_ENV##*/}${rst}" "venv:${VIRTUAL_ENV##*/}" " " 2
 
 if [[ -n $model ]]; then
-  out+=" ${cyan}${model}${rst}"
-  [[ -n $effort ]] && out+="${dim}·${rst}${effort}"
-  [[ $fast == "true" ]] && out+="${yellow}⚡${rst}"
+  if [[ $fast == "true" ]]; then
+    add_id "${cyan}${model}${rst}${yellow}⚡${rst}" "${model}xx" " " 6
+  else
+    add_id "${cyan}${model}${rst}" "$model" " " 6
+  fi
+  [[ -n $effort ]] && add_id "${dim}·${rst}${effort}" ".${effort}" "" 5
 fi
 
-sep=" ${dim}│${rst} "
-[[ -n $ctx ]] && out+="${sep}${dim}context${rst} $(pct_color "$ctx")${ctx}% left${rst}"
+met_full_col=() met_full_txt=() met_short_col=() met_short_txt=() met_join=()
+add_metric() {
+  met_full_col+=("$1")
+  met_full_txt+=("$2")
+  met_short_col+=("$3")
+  met_short_txt+=("$4")
+  met_join+=("$5")
+}
+
+add_pct_metric() {
+  local long="$1" short="$2" pct="$3" color
+  color=$(pct_color "$pct")
+  add_metric "${dim}${long}${rst} ${color}${pct}% left${rst}" "${long} ${pct}% left" \
+    "${dim}${short}${rst} ${color}${pct}%${rst}" "${short} ${pct}%" bar
+}
+
+add_reset_metric() {
+  local clock
+  clock=$(reset_clock "$1")
+  [[ -n $clock ]] || return 0
+  add_metric "${dim}resets ${clock}${rst}" "resets ${clock}" "${dim}@${clock}${rst}" "@${clock}" space
+}
+
+[[ -n $ctx ]] && add_pct_metric context ctx "$ctx"
 
 if [[ -n $h5 ]]; then
-  out+="${sep}${dim}5-hour limit${rst} $(pct_color "$h5")${h5}% left${rst}"
-  if ((h5 <= 20)) && [[ -n $h5_reset ]]; then
-    reset=$(date -d "@$h5_reset" +%H:%M 2>/dev/null || date -r "$h5_reset" +%H:%M 2>/dev/null)
-    [[ -n $reset ]] && out+=" ${dim}resets ${reset}${rst}"
-  fi
+  add_pct_metric "5-hour limit" 5h "$h5"
+  ((h5 <= low_pct)) && add_reset_metric "$h5_reset"
+  [[ -n $d7 ]] && ((d7 <= low_pct)) && add_pct_metric "7-day limit" 7d "$d7"
+elif [[ -n $d7 ]]; then
+  add_pct_metric "7-day limit" 7d "$d7"
+  ((d7 <= low_pct)) && add_reset_metric "$d7_reset"
 fi
 
-[[ -n $d7 ]] && ((d7 <= 20)) && out+="${sep}${dim}7-day limit${rst} ${red}${d7}% left${rst}"
+identity_line() {
+  local level="$1" i
+  line_col="" line_txt=""
+  for ((i = 0; i < ${#id_col[@]}; i++)); do
+    ((id_rank[i] != 0 && id_rank[i] <= level)) && continue
+    if [[ -n $line_txt ]]; then
+      line_col+="${id_join[i]}"
+      line_txt+="${id_join[i]}"
+    fi
+    line_col+="${id_col[i]}"
+    line_txt+="${id_txt[i]}"
+  done
+}
 
-printf '%s' "$out"
+metrics_line() {
+  local mode="$1" i
+  metric_col="" metric_txt=""
+  for ((i = 0; i < ${#met_full_col[@]}; i++)); do
+    if [[ -n $metric_txt ]]; then
+      if [[ ${met_join[i]} == bar ]]; then
+        metric_col+=" ${dim}${bar}${rst} "
+        metric_txt+=" | "
+      else
+        metric_col+=" "
+        metric_txt+=" "
+      fi
+    fi
+    if [[ $mode == short ]]; then
+      metric_col+="${met_short_col[i]}"
+      metric_txt+="${met_short_txt[i]}"
+    else
+      metric_col+="${met_full_col[i]}"
+      metric_txt+="${met_full_txt[i]}"
+    fi
+  done
+}
+
+avail=""
+if [[ ${COLUMNS:-} =~ ^[1-9][0-9]{0,4}$ ]] && ((COLUMNS > 4)); then
+  avail=$((COLUMNS - 4))
+fi
+
+fits() {
+  [[ -z $avail ]] || ((${#1} <= avail))
+}
+
+single_line() {
+  identity_line "$1"
+  metrics_line "$2"
+  single_col="$line_col" single_txt="$line_txt"
+  if [[ -n $line_txt && -n $metric_txt ]]; then
+    single_col+=" ${dim}${bar}${rst} "
+    single_txt+=" | "
+  fi
+  single_col+="$metric_col"
+  single_txt+="$metric_txt"
+}
+
+for step in "0 full" "1 full" "2 full" "3 full" "3 short" "4 short" "5 short"; do
+  read -r level mode <<<"$step"
+  single_line "$level" "$mode"
+  if fits "$single_txt"; then
+    [[ -n $single_txt ]] && printf '%s' "$single_col"
+    exit 0
+  fi
+done
+
+for level in 0 1 2 3 4 5 6 7; do
+  identity_line "$level"
+  fits "$line_txt" && break
+done
+top="$line_col"
+
+metrics_line full
+fits "$metric_txt" || metrics_line short
+
+if [[ -n $line_txt && -n $metric_txt ]]; then
+  printf '%s\n%s' "$top" "$metric_col"
+else
+  printf '%s%s' "$top" "$metric_col"
+fi
