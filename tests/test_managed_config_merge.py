@@ -25,6 +25,12 @@ def claude_managed_rules():
     return re.findall(r'"([^"]+)"', deny_block), tests_allow
 
 
+def claude_managed_skill_overrides():
+    """Return the skillOverrides entries that the Claude template adds when they are missing."""
+    block = (ROOT / CLAUDE).read_text().split("$managedSkillOverrides := list", 1)[1].split("-}}", 1)[0]
+    return {name: "user-invocable-only" for name in re.findall(r'"([^"]+)"', block)}
+
+
 class MergeCase(NamedTuple):
     source: str
     target: str
@@ -231,6 +237,7 @@ jq = "1.7.1"
         deny, tests_allow = claude_managed_rules()
         self.assertEqual(settings["permissions"], {"allow": ["Bash(git status)", "Read"], "deny": deny})
         self.assertEqual(settings["autoMode"], {"allow": ["$defaults", tests_allow]})
+        self.assertEqual(settings["skillOverrides"], claude_managed_skill_overrides())
         self.assertEqual(settings["hooks"]["SessionStart"][0]["hooks"][0]["command"], "x >/dev/null 2>&1")
         self.assertEqual(settings["env"], {"EXAMPLE": "keep"})
         self.assertEqual(settings["model"], "opus")
@@ -262,11 +269,23 @@ jq = "1.7.1"
                                                 "environment": ["$defaults"]})
         self.assertEqual(status, "")
 
+    def test_claude_adds_skill_overrides_and_keeps_user_states(self):
+        managed = claude_managed_skill_overrides()
+        self.assertIn("anthropic-skills:pdf", managed)
+        self.assertNotIn("claude-api", managed)
+        self.assertNotIn("dataviz", managed)
+        live = json.dumps({"skillOverrides": {"anthropic-skills:pdf": "on", "my-own-skill": "off"}})
+        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", live, parse=json.loads)
+        self.assertEqual(settings["skillOverrides"],
+                         {**managed, "anthropic-skills:pdf": "on", "my-own-skill": "off"})
+        self.assertEqual(status, "")
+
     def test_claude_keeps_safe_settings_byte_for_byte(self):
         deny, tests_allow = claude_managed_rules()
         live = json.dumps({"model": "sonnet",
                            "permissions": {"defaultMode": "acceptEdits", "allow": ["Read"], "deny": deny},
                            "autoMode": {"allow": ["$defaults", tests_allow]},
+                           "skillOverrides": claude_managed_skill_overrides(),
                            "skipDangerousModePermissionPrompt": False}, indent=1) + "\n"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -292,6 +311,7 @@ jq = "1.7.1"
             self.assertIs(created["skipDangerousModePermissionPrompt"], False)
             self.assertEqual(created["permissions"]["deny"], deny)
             self.assertEqual(created["autoMode"]["allow"], ["$defaults", tests_allow])
+            self.assertEqual(created["skillOverrides"], claude_managed_skill_overrides())
             self.assertEqual(subprocess.run(command + ["status"], env=env, check=True,
                                             capture_output=True, text=True).stdout, "")
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)

@@ -14,6 +14,10 @@
   - permissions.deny always holds the managed credential-file read rules
     ($managedDeny), so Claude cannot read those files in any project. Rules the
     user adds stay. The sandbox enforces Read deny rules for shell commands too.
+  - skillOverrides holds "user-invocable-only" for each skill in
+    $managedSkillOverrides that it does not name yet: Claude no longer sees
+    the skill's description on every request, and /name still runs it. A
+    state the user sets for one of them, such as "on", stays.
   - autoMode.allow always holds $testsAllow, so the auto-mode classifier lets
     the dotfiles repo run its own ./tests/all. A new list starts with
     "$defaults" so the built-in rules stay. autoMode is read only from user
@@ -37,6 +41,14 @@
       "Read(~/.ssh/id_*)" "Read(!~/.ssh/*.pub)" "Read(~/.config/gh/hosts.yml)"
       "Read(~/.git-credentials)" "Read(~/.aws/credentials)" "Read(~/.codex/auth.json)"
       "Read(~/.claude/.credentials.json)" "Read(~/.config/dotfiles/*.env)" -}}
+{{- $managedSkillOverrides := list
+      "anthropic-skills:android-widget-builder" "anthropic-skills:built-in-browser"
+      "anthropic-skills:chrome-browser" "anthropic-skills:computer-use" "anthropic-skills:deep-research"
+      "anthropic-skills:docs" "anthropic-skills:docx" "anthropic-skills:google-workspace"
+      "anthropic-skills:import-memory" "anthropic-skills:iphone-widget-builder" "anthropic-skills:morning"
+      "anthropic-skills:pdf" "anthropic-skills:pptx" "anthropic-skills:skill-creator" "anthropic-skills:xlsx"
+      "claude-approvals" "eval-builder" "fewer-permission-prompts" "init" "keybindings-help" "loop"
+      "plugin-authoring" "run" "schedule" "security-review" "ship" "steward" -}}
 {{- $testsAllow := "Running ./tests/all in ~/.local/share/chezmoi is allowed: it is the dotfiles repo's own test suite, its tests create and remove directories only through tests/lib/temp.sh, and a PreToolUse hook bundles the repo outside the working tree before it runs." -}}
 {{- $oldStatusCommand := get (fromJson `{"command": "input=$(cat); cwd=$(echo \"$input\" | jq -r '.workspace.current_dir'); user=$(whoami); host=${HOSTNAME:-$(hostname)}; if [[ \"$EUID\" -eq 0 ]] || [[ \"$USER\" == \"root\" ]]; then context=\"$host\"; else context=\"$user@$host\"; fi; dir_name=$(basename \"$cwd\"); git_info=\"\"; if git -C \"$cwd\" --no-optional-locks rev-parse --git-dir >/dev/null 2>&1; then branch=$(git -C \"$cwd\" --no-optional-locks symbolic-ref --short HEAD 2>/dev/null || git -C \"$cwd\" --no-optional-locks rev-parse --short HEAD 2>/dev/null); if [[ -n \"$branch\" ]]; then if ! git -C \"$cwd\" --no-optional-locks diff --quiet 2>/dev/null || ! git -C \"$cwd\" --no-optional-locks diff --cached --quiet 2>/dev/null; then git_info=\" ± $branch\"; else git_info=\" ✓ $branch\"; fi; fi; fi; venv_info=\"\"; if [[ -n \"$VIRTUAL_ENV\" ]]; then venv_name=$(basename \"$VIRTUAL_ENV\"); venv_info=\" 🐍($venv_name)\"; fi; printf \"%s %s%s%s\" \"$context\" \"$dir_name\" \"$git_info\" \"$venv_info\""}`) "command" -}}
 {{- $fresh := not (.chezmoi.stdin | trim) -}}
@@ -84,6 +96,17 @@
 {{-       end -}}
 {{-     end -}}
 {{-     $_ := set $permissions "deny" $deny -}}
+{{-   end -}}
+{{- end -}}
+{{- if eq (toString (get $settings "skillOverrides")) "" -}}
+{{-   $_ := set $settings "skillOverrides" dict -}}
+{{- end -}}
+{{- $skillOverrides := get $settings "skillOverrides" -}}
+{{- if kindIs "map" $skillOverrides -}}
+{{-   range $managedSkillOverrides -}}
+{{-     if not (hasKey $skillOverrides .) -}}
+{{-       $_ := set $skillOverrides . "user-invocable-only" -}}
+{{-     end -}}
 {{-   end -}}
 {{- end -}}
 {{- if eq (toString (get $settings "autoMode")) "" -}}
