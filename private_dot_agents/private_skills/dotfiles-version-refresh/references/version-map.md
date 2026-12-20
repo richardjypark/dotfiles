@@ -19,7 +19,6 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
   - `python.version`
   - `[pinned.go]`
   - `[pinned.chezmoi]` (the prerequisites minimum and the CI install) and `[pinned.tailscale]`, each with its release SHA-256 values
-  - `[pinned.hermes_agent]` `version`, `ref`, `repo_url`, `branch`, and `extras`
   - `[pinned.antigravity_cli]` `version`, `build`, `linux_x86_64_sha256`, and `linux_arm64_sha256` (Linux only; macOS follows the Homebrew cask `antigravity-cli`). Read `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json` and `linux_arm64.json`: each `url` holds `<version>-<build>`. Download both tarballs, confirm each SHA-512 equals the manifest `sha512`, then pin the SHA-256 of each file.
 - `.chezmoiexternal.toml.tmpl`
   - Oh My Zsh archive commit URL and the zsh-syntax-highlighting and zsh-autosuggestions tags
@@ -50,8 +49,6 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
   - Keep the release URL layout (`<version>-<build>/linux-x64|linux-arm/…`) aligned with `[pinned.antigravity_cli]`.
 - `.chezmoiscripts/run_onchange_after_29-setup-ibkr-data-deps.sh.tmpl`
   - Keep managed Go setup aligned with `.chezmoidata.toml` `[pinned.go]`.
-- `.chezmoiscripts/run_after_39-setup-hermes-agent.sh.tmpl` and `dot_local/private_lib/chezmoi/hermes/`
-  - Keep the managed Hermes checkout, uv extras, local TUI patch sentinels, TUI prebuild, gateway service behavior, and public preference convergence aligned with `.chezmoidata.toml` `[pinned.hermes_agent]` and `[hermes.*]` data.
 
 ## Documentation Touchpoints
 
@@ -64,4 +61,3 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
 2. Rendered templates parse as valid shell/TOML.
 3. `chezmoi apply --dry-run --refresh-externals` completes without template or fetch-configuration errors.
 4. `chezmoi diff` shows only expected pin and documentation updates.
-5. Hermes Agent bumps verify the resolved upstream commit, `pyproject.toml`/`hermes_cli.__version__`, local TUI patch sentinel lines, `hermes --version`, and a gateway service restart when enabled.

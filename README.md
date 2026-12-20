@@ -90,7 +90,7 @@ changes the managed lock, and chezmoi then reports drift. Do not
 Projects choose their own Node and Elixir/Erlang versions with mise; uv owns
 Python. See [developer platforms](docs/developer-platforms.md) for the
 mixed-monorepo example, package sets, lint checks, and the optional free
-Colima path. Servers skip the workstation tools unless Pi or the Hermes TUI is
+Colima path. Servers skip the workstation tools unless Pi is
 enabled. Each apply deletes Node versions that no mise config selects, unless a
 `~/.local/bin` link still uses one.
 
@@ -219,7 +219,6 @@ Shell preview behavior:
 | Optional tool | Server default | Opt-in marker | Runtime |
 | --- | --- | --- | --- |
 | Pi CLI and the other workstation mise tools | Skip | `~/.config/dotfiles/pi-cli.enabled` | mise |
-| Hermes TUI | Skip | `~/.config/dotfiles/hermes-agent.enabled` | Node from the workstation mise tools |
 | Private skills | Same as workstation | `~/.config/dotfiles/private-skills.repos`: one `<git-url> [<checkout-dir>]` per line | Git; clones to `~/.local/share/private-skills/<repo>` by default, links each `skills/<name>/` into `~/.agents/skills/`, pulls only on a forced update (`czuf`) |
 
 Examples:
@@ -362,65 +361,14 @@ When enabled, chezmoi ensures a pinned user-local Go toolchain under `~/.local/s
 for a Java runtime for the IBKR Client Portal Gateway. The marker file is machine-local and
 untracked, so other hosts do not install these dependencies by default.
 
-### Hermes Agent local install
+### Hermes Agent (removed)
 
-Hermes Agent is opt-in per machine for always-on personal hosts/VPSes:
-
-```bash
-mkdir -p ~/.config/dotfiles
-touch ~/.config/dotfiles/hermes-agent.enabled
-# Optional: keep the messaging/cron gateway running under user systemd.
-touch ~/.config/dotfiles/hermes-agent-gateway.enabled
-TRUST_ON_FIRST_USE_INSTALLERS=1 chezmoi apply
-```
-
-When enabled, chezmoi installs a pinned Hermes Agent checkout under `~/.local/share/hermes-agent`,
-creates `~/.local/bin/hermes`, and uses a lean locked uv environment for messaging/cron/CLI usage
-without the heavier browser, voice, RL, or development extras. Hermes runtime data lives in
-`~/.hermes/`. API keys and other secret env values are not managed by this repo; run
-`hermes setup` or `hermes gateway setup` locally after install. For public-repo safety,
-this repo does not track `~/.hermes/config.yaml` or `~/.hermes/.env`. Non-sensitive
-Hermes preferences live in `.chezmoidata.toml` under `[hermes.preferences]` and
-`[hermes.delegation]`, and the always-run Hermes setup script compares and
-applies them in one atomic config update on each
-`chezmoi apply`: `model.provider=anthropic`, `model.default=claude-opus-5-5`,
-`model.base_url=https://api.anthropic.com`,
-`display.show_reasoning=true`, `agent.reasoning_effort=max`,
-`agent.service_tier=""` (normal speed), `agent.max_turns=1000`,
-`goals.max_turns=1000`, `model.context_length=500000`, and
-`tui_by_default=true`. Delegation provider, model, and reasoning overrides are
-empty by default, so spawned subagents inherit the active parent route. This
-avoids a public, account-specific model pin. A machine that needs a different
-delegation route can set a machine-local Hermes override. Existing
-Hermes sessions keep their startup delegation config; start a new CLI session or
-restart the gateway to pick up delegation changes. The empty main-agent
-service tier explicitly keeps normal processing rather than OpenAI Priority
-Processing or Anthropic Fast Mode.
-The setup also keeps `~/.agents/skills` in Hermes'
-`skills.external_dirs`, so shared repo-managed skills such as
-`jj` are available while local
-`~/.hermes/skills` copies still take precedence. Hermes 0.16.0 treats goal budgets as positive integer
-caps rather than supporting an unlimited sentinel, so the repo uses a high finite
-budget for long `/goal` runs while retaining a runaway-loop guardrail. When
-`tui_by_default` is enabled, the managed
-`~/.local/bin/hermes` launcher sets `HERMES_TUI=1` for interactive terminals
-unless already set, so `hermes` opens the richer TUI status line. That status
-line includes the current model reasoning effort (for example `medium`) and the
-launch working directory with git branch or the current jj workspace plus nearest
-jj bookmark, using a wider right-side budget so roomy terminals show enough of
-deep paths to disambiguate similar checkouts. The setup script
-also reapplies small local Hermes TUI patches that mute inline diff red/green highlight
-backgrounds in both dark and light themes and hide the inactive `voice off`
-status-bar segment while still showing active voice/TTS states like `voice on`,
-`voice on [tts]`, `● REC`, and `◉ STT`; these work around Hermes' default TUI colors/status
-density rather than Ghostty's palette.
-It also prebuilds the TUI bundle during `chezmoi apply` and points the managed
-launcher at that prebuilt bundle so interactive startup does not spend several
-seconds rebuilding the Ink/TUI JavaScript on first launch.
-
-Removing `~/.config/dotfiles/hermes-agent-gateway.enabled` and re-running `chezmoi apply` disables
-the gateway user service on that machine. Removing the install marker stops future managed setup but
-leaves the local checkout and `~/.hermes/` data in place for manual review/removal.
+The repo no longer installs or configures Hermes Agent. On a host that had it,
+remove the leftovers by hand: run `systemctl --user disable --now hermes-gateway`,
+then delete `~/.config/systemd/user/hermes-gateway.service`,
+`~/.local/share/hermes-agent`, `~/.local/bin/hermes`, `~/.local/bin/hermes-acp`,
+the `hermes-agent.enabled` and `hermes-agent-gateway.enabled` markers, and
+`~/.hermes/` if you do not need its data.
 
 ## Pi CLI
 
@@ -445,8 +393,7 @@ The compatibility helper loads small `core` and `artifacts` modules
 from `~/.local/lib/chezmoi/`. A failed quiet command prints its captured error
 and keeps its exit status. A state marker is written only after a tool passes
 its readiness check. Release installers stage and check a new binary before
-they replace the old one. Hermes uses separate install, config, gateway, and
-TUI modules. The helper checksum in each `run_onchange` script makes a helper
+they replace the old one. The helper checksum in each `run_onchange` script makes a helper
 change trigger that script again. `run_after` scripts run on each apply.
 
 See `docs/architecture-and-performance.md` for implementation details.

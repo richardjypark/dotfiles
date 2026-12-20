@@ -60,10 +60,8 @@ for the complete naming and execution rules.
 | `.chezmoiscripts/run_onchange_after_93-setup-r2-alert-agent.sh.tmpl` | Executed during apply; no managed file target | Enables the poll timer only while the opt-in marker exists |
 | `dot_local/private_lib/chezmoi-helpers.sh` | `~/.local/lib/chezmoi-helpers.sh` | Managed shared script library |
 | `dot_local/private_lib/chezmoi/{core,artifacts}.sh` | `~/.local/lib/chezmoi/` | Managed helper modules |
-| `dot_local/private_lib/chezmoi/hermes/` | `~/.local/lib/chezmoi/hermes/` | Managed Hermes modules |
 | `.chezmoitemplates/setup/helper-hashes.tmpl` | Source-only rendering input | Helper change detection for run-onchange scripts |
 | `.chezmoitemplates/resolved-role`, `.chezmoitemplates/resolved-profile` | Source-only rendering inputs | Shared role and profile selection |
-| `.chezmoiscripts/run_after_39-setup-hermes-agent.sh.tmpl` | Executed during apply; no managed file target | Always-run Hermes setup |
 | `.chezmoiscripts/run_after_42-setup-private-skills.sh` | Executed during apply; links skills from the private repos in the unmanaged `~/.config/dotfiles/private-skills.repos` into `~/.agents/skills/` | Never replaces a real folder or a foreign link; no config file means no action |
 | `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | Merges managed Codex keys; keeps Codex-written state |
 | `dot_pi/agent/settings.json` | `~/.pi/agent/settings.json` (ignored target) | Managed keys merged by `run_after_98-pi-local-overrides`; keeps Pi-written keys |
@@ -74,7 +72,7 @@ for the complete naming and execution rules.
 | `scripts/bootstrap-omarchy.sh` | `~/scripts/bootstrap-omarchy.sh` | Managed bootstrap entry point |
 | `scripts/set-chezmoi-local-data.py` | `~/scripts/set-chezmoi-local-data.py` | Saves machine-local role and profile before apply |
 | `bootstrap-vps.sh` | `~/bootstrap-vps.sh` | Managed bootstrap entry point |
-| `private_dot_config/mise/conf.d/{dotfiles,workstation,omarchy}.toml` | `~/.config/mise/conf.d/` | mise tool pins: every host, workstations (and servers with Pi or the Hermes TUI), and Omarchy's Starship exclusion |
+| `private_dot_config/mise/conf.d/{dotfiles,workstation,omarchy}.toml` | `~/.config/mise/conf.d/` | mise tool pins: every host, workstations (and servers with Pi), and Omarchy's Starship exclusion |
 | `private_dot_config/mise/mise.lock` | `~/.config/mise/mise.lock` | sha256 checksums for every mise tool on nine platforms |
 | `private_dot_config/mise/modify_config.toml` | `~/.config/mise/config.toml` | Removes the pinned tools and unsafe settings; keeps other user tools |
 | `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl` | Executed during apply; no managed file target | Installs mise and the locked tools, then removes the old tool copies |

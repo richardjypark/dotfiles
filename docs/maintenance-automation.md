@@ -40,7 +40,7 @@ writes each newer version in the same major version, then runs
 `mise lock --global` for those tools only, which records a sha256 checksum for
 each of them on nine platforms. With no newer release, it changes nothing. A new
 major version needs a manual change. The pins outside mise
-(chezmoi, Tailscale, Go, the zsh plugins, Hermes Agent and the Antigravity CLI)
+(chezmoi, Tailscale, Go, the zsh plugins and the Antigravity CLI)
 are manual changes too.
 
 Dependabot separately proposes weekly GitHub Actions and CI tool updates with

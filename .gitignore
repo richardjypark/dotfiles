@@ -16,12 +16,6 @@ plans/[0-9]*.md
 # Local autoresearch session artifacts
 /autoresearch*
 
-# Local Hermes runtime files may include cron scripts, logs, sessions, or credentials.
-/.hermes/
-
-# Hermes runtime config/state is machine-local; enforce public-safe defaults via scripts.
-/private_dot_hermes/
-
 # Machine-local secrets and credentials should stay out of the public dotfiles repo.
 *.env
 .env

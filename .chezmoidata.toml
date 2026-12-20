@@ -22,48 +22,6 @@ linux_arm64_sha256 = "f52384af98841b81c8ed47748301688a3df011e47da67c5f0592c525a6
 version = "go1.26.10"
 linux_x86_64_sha256 = "ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5"
 
-[pinned.hermes_agent]
-version = "0.21.5"
-repo_url = "https://github.com/NousResearch/hermes-agent.git"
-branch = "main"
-ref = "f97608f178d1ffeca59860195ab7da295f7c8e5f"
-extras = ["messaging", "pty", "honcho", "mcp", "acp"]
-
-[hermes.preferences]
-model_provider = "anthropic"
-model = "claude-opus-5-5"
-model_base_url = "https://api.anthropic.com"
-show_reasoning = true
-reasoning_effort = "max"
-service_tier = ""
-agent_max_turns = 1000
-goals_max_turns = 1000
-context_length = 500000
-tui_by_default = true
-
-[hermes.delegation]
-# Empty overrides make delegated agents inherit the active parent route.
-provider = ""
-model = ""
-reasoning_effort = ""
-
-[hermes.tui_diff]
-patch_version = "muted-diff-v3-skin-aware"
-added_bg = "rgb(31,37,33)"
-removed_bg = "rgb(40,33,35)"
-added_fg = "rgb(112,143,104)"
-removed_fg = "rgb(166,100,104)"
-light_added_bg = "rgb(232,238,232)"
-light_removed_bg = "rgb(239,232,232)"
-light_added_fg = "rgb(62,95,66)"
-light_removed_fg = "rgb(123,72,76)"
-
-[hermes.tui_status]
-patch_version = "hide-voice-off-v3-wide-cwd-v1"
-
-[hermes.tui_git_branch]
-patch_version = "jj-workspace-bookmark-v1"
-
 [pinned.tailscale]
 version = "1.106.4"
 linux_x86_64_sha256 = "b2ed0c7b6109669d690ceef57e9112a0fc24f45c5cafacdc2ae999a91d1050f1"

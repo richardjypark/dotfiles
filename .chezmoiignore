@@ -87,7 +87,7 @@ logs/*
 # Role comes from an explicit override, saved local data, or legacy host fallback.
 # Keep hostname fallback for backward compatibility (legacy; prefer role/profile).
 {{ $role := includeTemplate "resolved-role" . }}
-{{ $server_node_opt_in := or (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-cli.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-maintenance-agent.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "openrouter-agent.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "hermes-agent.enabled")) }}
+{{ $server_node_opt_in := or (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-cli.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-maintenance-agent.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "openrouter-agent.enabled")) }}
 {{ if eq $role "server" }}
 # Servers get only the base mise tools unless an agent marker needs Node.
 {{ if not $server_node_opt_in }}
