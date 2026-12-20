@@ -46,7 +46,7 @@ fi
 ## Existing Files to Reuse
 
 - Shared helper entry point: `dot_local/private_lib/chezmoi-helpers.sh`
-- Helper modules: `dot_local/private_lib/chezmoi/` (`core.sh`, `artifacts.sh`, `hermes/`)
+- Helper modules: `dot_local/private_lib/chezmoi/` (`core.sh`, `artifacts.sh`)
 - Helper hash list: `.chezmoitemplates/setup/helper-hashes.tmpl`
 - Prereq package installs: `.chezmoiscripts/run_onchange_before_00-prerequisites.sh.tmpl`
 - Cross-platform command-line tools: add them to `private_dot_config/mise/conf.d/` and regenerate `mise.lock`; do not write a new installer script.

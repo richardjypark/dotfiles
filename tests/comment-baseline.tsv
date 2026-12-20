@@ -6,8 +6,6 @@
 1	dot_local/bin/executable_dotfiles-update-check
 9	dot_local/bin/executable_r2-alert-agent
 1	dot_local/private_lib/chezmoi-update-helpers.sh
-4	dot_local/private_lib/chezmoi/hermes/config.sh
-4	dot_local/private_lib/chezmoi/hermes/tui.sh
 7	private_dot_claude/executable_statusline.sh
 2	scripts/close-outdated-prs.py
 1	scripts/dependabot-auto-merge.py

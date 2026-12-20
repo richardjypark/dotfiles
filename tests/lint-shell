@@ -58,7 +58,7 @@ while IFS= read -r file; do
                 '#!'*bash*) targets+=("$REPO_ROOT/$file") ;;
                 *)
                     case "$file" in
-                        dot_local/private_lib/chezmoi/*.sh|dot_local/private_lib/chezmoi/hermes/*.sh|tests/lib/*.sh)
+                        dot_local/private_lib/chezmoi/*.sh|tests/lib/*.sh)
                             targets+=("$REPO_ROOT/$file")
                             ;;
                     esac

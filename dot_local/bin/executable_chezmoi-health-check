@@ -588,8 +588,6 @@ fi
 vecho ""
 vecho "--- Private Runtime Permissions ---"
 check_private_runtime_path "$HOME/.gnupg" "GnuPG directory"
-check_private_runtime_path "$HOME/.hermes" "Hermes runtime directory"
-check_private_runtime_path "$HOME/.hermes/config.yaml" "Hermes configuration"
 check_private_runtime_path "$HOME/.config/dotfiles" "Local dotfiles input directory"
 
 if [[ "$(uname -s)" == "Darwin" ]]; then

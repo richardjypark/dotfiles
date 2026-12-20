@@ -15,7 +15,7 @@ Read `references/script-patterns.md` first.
 - Track one-time work with `should_skip_state` and `mark_state`. `should_skip_state` honors a forced update; use `state_exists` only when a forced update must not rerun the step.
 - Gate remote installers and downloads with `require_trust_for_remote_installer` or `require_trust_for_remote_download` (`TRUST_ON_FIRST_USE_INSTALLERS=1`).
 - Keep non-interactive defaults; use interactive sudo only behind `CHEZMOI_BOOTSTRAP_ALLOW_INTERACTIVE_SUDO`.
-- Put shared logic in `dot_local/private_lib/chezmoi/`; a tool-specific module can use a subdirectory, such as `hermes/`.
+- Put shared logic in `dot_local/private_lib/chezmoi/`; a tool-specific module can use a subdirectory.
 - A `run_onchange_*` script that uses the helpers includes `{{ includeTemplate "setup/helper-hashes.tmpl" . }}`, so helper edits re-trigger it. Add each new shared module to `.chezmoitemplates/setup/helper-hashes.tmpl`. `run_after_*` scripts need no hash.
 - To rerun one remembered `run_onchange_*` script, use `chezmoi-rerun-script <source-script-path>`; do not clear the whole state directory.
 - Update `README.md` when setup, role, or command behavior changes.
@@ -36,7 +36,7 @@ for f in .chezmoiscripts/*; do
   esac || echo "FAIL $f"
 done
 for f in dot_local/private_lib/chezmoi-helpers.sh dot_local/private_lib/chezmoi/*.sh; do bash -n "$f" || echo "FAIL $f"; done
-python3 tests/test_setup_recovery.py     # setup recovery, Hermes patches
+python3 tests/test_setup_recovery.py     # setup fixture, mise setup
 python3 tests/test_helper_modules.py     # shared helper modules
 python3 tests/test_native_installers.py  # native installer recovery
 chezmoi apply --dry-run

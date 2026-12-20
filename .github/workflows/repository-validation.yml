@@ -37,7 +37,7 @@ jobs:
       # The tests need only yaml.safe_load, which PyYAML's pure-Python package
       # provides. The pinned source archive is checked and unpacked; no
       # installer or build code runs.
-      - name: Install Hermes config test dependency
+      - name: Install PyYAML test dependency
         shell: bash
         run: |
           yaml_path="$(bash tests/lib/pyyaml-path.sh "$RUNNER_TEMP/pyyaml")"

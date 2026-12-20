@@ -11,16 +11,8 @@ Read `references/version-map.md` first: it lists the pins that need manual edits
 
 1. mise owns the cross-platform tools in `private_dot_config/mise/conf.d/`. The daily `safe-daily-updates` workflow moves each one to the newest release in its major version that is at least seven days old and opens a pull request. `czvc` lists newer releases.
 2. For a major version or an urgent fix, edit the exact version in `conf.d/`, then regenerate `mise.lock` and check it with the commands in `references/version-map.md`.
-3. For the other pins (Hermes Agent, Python, Go, chezmoi, Tailscale, the Antigravity CLI, the zsh externals, and the `pi-autoresearch` commit), edit every location in `references/version-map.md` by hand.
+3. For the other pins (Python, Go, chezmoi, Tailscale, the Antigravity CLI, the zsh externals, and the `pi-autoresearch` commit), edit every location in `references/version-map.md` by hand.
 4. Keep versions pinned and deterministic, and keep `refreshPeriod` values aligned with the current policy. Update `README.md` when user-visible behavior or commands change.
-
-## Hermes Agent
-
-- Pin `.chezmoidata.toml` `[pinned.hermes_agent]` to the resolved version and exact commit `ref`.
-- If the user responds to Hermes' own "Update available" banner, run `hermes update`, pin the resulting upstream `main` commit, then verify that `hermes --version` reports `Up to date`.
-- The setup script reverts its own TUI patches before it checks out a new ref, and it refuses to overwrite any other local change. If apply stops with "local changes exist", inspect `git -C ~/.local/share/hermes-agent diff` before you remove anything.
-- After apply, `git -C ~/.local/share/hermes-agent status --short` must show only the managed TUI patch files.
-- Restart `hermes-gateway.service` when the gateway marker is enabled, so the always-on process uses the new checkout.
 
 ## Stop and ask
 
@@ -36,4 +28,4 @@ for f in .chezmoiscripts/*.tmpl; do chezmoi execute-template < "$f" | bash -n ||
 chezmoi apply --dry-run --refresh-externals
 ```
 
-Run `chezmoi diff` before you finish to confirm that only the intended pins change. For a Hermes Agent bump on an enabled host, and after the user approves an apply, also run `TRUST_ON_FIRST_USE_INSTALLERS=1 chezmoi apply`, `hermes --version`, and `chezmoi status --exclude scripts`.
+Run `chezmoi diff` before you finish to confirm that only the intended pins change.
