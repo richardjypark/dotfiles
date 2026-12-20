@@ -361,15 +361,6 @@ When enabled, chezmoi ensures a pinned user-local Go toolchain under `~/.local/s
 for a Java runtime for the IBKR Client Portal Gateway. The marker file is machine-local and
 untracked, so other hosts do not install these dependencies by default.
 
-### Hermes Agent (removed)
-
-The repo no longer installs or configures Hermes Agent. On a host that had it,
-remove the leftovers by hand: run `systemctl --user disable --now hermes-gateway`,
-then delete `~/.config/systemd/user/hermes-gateway.service`,
-`~/.local/share/hermes-agent`, `~/.local/bin/hermes`, `~/.local/bin/hermes-acp`,
-the `hermes-agent.enabled` and `hermes-agent-gateway.enabled` markers, and
-`~/.hermes/` if you do not need its data.
-
 ## Pi CLI
 
 On workstations, mise installs the pinned `pi` release binary, and `chezmoi apply` installs the `pi-autoresearch` package from a pinned git commit.
