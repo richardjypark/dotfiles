@@ -1,6 +1,6 @@
 ---
 name: chezmoi-bootstrap-operator
-description: "Maintain bootstrap workflows for this dotfiles repo across Omarchy and Debian/Ubuntu VPS paths. Trigger when work touches bootstrap command selection, bootstrap scripts, or server lockdown behavior."
+description: "Maintain bootstrap workflows in the chezmoi dotfiles repo (scripts/bootstrap-omarchy.sh, bootstrap-vps.sh, scripts/server-lockdown-tailscale.sh) across Omarchy and Debian/Ubuntu VPS paths. Trigger when work in that repo touches bootstrap command selection, bootstrap scripts, or server lockdown behavior; not for other repos' bootstrap or hardening code."
 ---
 
 # Chezmoi Bootstrap Operator

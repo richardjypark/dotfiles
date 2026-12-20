@@ -1,6 +1,6 @@
 ---
 name: dotfiles-version-refresh
-description: "Update pinned tool versions and external dependency references for this chezmoi repo. Trigger when any tool, plugin, archive, or externals refresh behavior changes."
+description: "Update pinned tool versions and external dependency references in the chezmoi dotfiles repo (private_dot_config/mise/conf.d/, .chezmoidata.toml, .chezmoiexternal.toml.tmpl). Trigger when a pin, plugin, archive, or externals refresh in that repo changes; not for version pins in other repos."
 ---
 
 # Dotfiles Version Refresh
