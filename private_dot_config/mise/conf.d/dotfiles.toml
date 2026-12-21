@@ -6,7 +6,7 @@ locked_scopes = ["global"]
 
 [tools]
 "aqua:neovim/neovim" = "0.13.0"
-fzf = "0.75.0"
+fzf = "0.76.0"
 jj = "0.48.0"
 ripgrep = "16.0.0"
 starship = "1.28.0"
