@@ -27,7 +27,7 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
 - Project-specific Erlang, Elixir, Node, and package-manager versions belong in each project's `mise.toml`.
 - `.github/workflows/*.yml`
   - `go-version` follows the `[pinned.go]` minor line, every workflow sets top-level `permissions: {}`, secret-bearing workflows use only GitHub-owned actions, and any `jdx/mise-action` pins share one commit. `tests/test_ci_versions.py` checks these rules.
-  - PyYAML in `repository-validation.yml` has no updater. Bump `PYYAML_VERSION` and `PYYAML_SHA256` together; take the sdist SHA256 from the PyPI JSON API (`https://pypi.org/pypi/PyYAML/<version>/json`).
+  - PyYAML in `tests/lib/pyyaml-path.sh` has no updater. Bump `PYYAML_VERSION` and `PYYAML_SHA256` together; take the sdist SHA256 from the PyPI JSON API (`https://pypi.org/pypi/PyYAML/<version>/json`).
 - `.github/tools/ci-binaries.toml`
   - Checksum-pinned Linux `x86_64` release tarballs for CI (`mise` in `safe-daily-updates.yml` and `zizmor` in `repository-validation.yml`), installed by `scripts/install-ci-binary.py`. Choose releases at least seven days old and verify each tarball SHA-256 before bumping.
 - `.github/tools/shell-test-debs.sha256`

@@ -116,10 +116,17 @@ date with the default branch. Three conditions stop it:
 
 - **No hosted runner.** GitHub can fail to give a job a runner, most often a
   macOS arm64 job. The job is cancelled with no steps, and its annotation says
-  "The job was not acquired by Runner". The `rerun-runner-failures` workflow
+  "The job was not acquired by Runner". In the runs of December 2026, a macOS
+  job started in less than 10 seconds, or after approximately 5 or 10 minutes,
+  or GitHub cancelled it after 15 minutes. While the job is queued, its
+  annotation can report macOS arm64 capacity constraints. Do not cancel a
+  queued run: the annotation of a manual cancel does not show a runner fault,
+  so the automatic rerun does not start. If a run was cancelled by hand, run
+  `gh run rerun <run-id> --failed`. The `rerun-runner-failures` workflow
   starts when `repository-validation`, `secret-scan` or `maintenance-policy`
-  completes with a failure. It reruns only a job whose annotation shows a
-  hosted runner fault (`scripts/rerun-runner-failures.py`), at most two times
+  completes with a failure or a cancellation. It reruns only a job whose
+  annotation shows a hosted runner fault
+  (`scripts/rerun-runner-failures.py`), at most two times
   for each run. It does not rerun a test failure, a run that a newer push
   cancelled, or a run of a closed pull request or of an old head commit. A
   manual dispatch with `run_id` only reports.
