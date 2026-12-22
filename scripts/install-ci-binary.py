@@ -69,6 +69,7 @@ def install_binary(manifest: Path, tool: str, platform: str, dest_dir: Path, arc
         downloaded = Path(work) / f"{tool}.tar.gz"
         subprocess.run(
             ["curl", "--fail", "--location", "--silent", "--show-error", "--proto", "=https",
+             "--retry", "3", "--retry-all-errors",
              "--output", str(downloaded), entry["url"]],
             check=True,
         )
