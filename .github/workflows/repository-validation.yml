@@ -143,7 +143,11 @@ jobs:
       # macOS rendering of every template.
       - name: Install shell test tools on macOS
         if: runner.os == 'macOS'
-        run: brew install ripgrep
+        env:
+          MISE_CONFIG_DIR: ${{ github.workspace }}/private_dot_config/mise
+        run: |
+          mise install --locked ripgrep
+          dirname "$(mise which rg)" >> "$GITHUB_PATH"
 
       - name: Set up Go for actionlint
         if: runner.os == 'Linux'
