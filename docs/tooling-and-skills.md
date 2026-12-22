@@ -52,3 +52,23 @@ Hooks run outside the sandbox, so a hook may run only files that sandboxed comma
 Claude Code sends the name and description of each skill it can start on every request, so skills you never use still cost tokens. `private_dot_claude/modify_private_settings.json` adds a `skillOverrides` entry of `user-invocable-only` to `~/.claude/settings.json` for each skill in its `$managedSkillOverrides` list that the file does not name yet: the skills that sync from claude.ai (`anthropic-skills:*`, such as the widget builders and the morning brief) and bundled skills that this setup does not use. Claude no longer sees them, and `/name` still runs them. To give Claude one of them again, set its entry to `on`; apply keeps a state you set. `claude-api` stays visible because `/doctor prompt-audit` hands off to it. The Claude Code skills docs say that the `/skills` menu saves to `.claude/settings.local.json`, which this repo tracks, so set states in `~/.claude/settings.json` instead. `claude -p /context` lists the skills in the listing and their token cost without a model call.
 
 For a one-off exception to the tracked client config, use a per-run override, such as `codex -c 'projects."/path/to/repo".trust_level="untrusted"'` or `claude --settings /path/to/settings.json --setting-sources user,project,local`.
+
+### Agent Skills Audit
+
+A skill gives instructions to an agent that runs with your permissions, so treat it as code. `agent-skills-audit` checks each skill in `~/.agents/skills` by its source. It runs no skill code and makes no network call. `chezmoi-health-check` runs it too.
+
+| Source | Failure | Notice |
+| --- | --- | --- |
+| This repo | Any difference from `private_dot_agents/private_skills/`, which includes a source edit that is not applied yet | Skill not installed |
+| Omarchy package | Link to another place, or files that your account can write | Broken link |
+| Codex (`.system/`), Claude (`synced/`) | Name not in the approved list | Content differs from the baseline |
+| Private repos | Link outside a configured checkout, or a checkout with local changes | New commit, or files that Git ignores |
+| Anything else with a `SKILL.md` | Always | |
+
+- Exit codes: 0 for no failure, 1 for a failure, and 2 for an incomplete check.
+- To approve a new vendor name, add it to `private_dot_config/private_dotfiles/approved-agent-skills.json` in a pull request. Put the name of a private claude.ai skill in the unmanaged `~/.config/dotfiles/approved-agent-skills.local.json`, which has the same format.
+- To accept changed content, run `agent-skills-audit --accept` in a terminal. The baseline is `~/.local/state/dotfiles/agent-skills-baseline.json`. `--accept` does not clear a failure. Agents must not run it.
+- The marks `script`, `executable`, `binary`, `node_modules`, and `link leaves the skill` show what to read first. They do not prove that a file is malware.
+- `.trash/` holds skills that were removed from the tree. The audit reports them because it is not known if each client ignores them.
+
+Limits: the audit finds a bad skill only after the install, so the skill can already have run. A program with your permissions can change the baseline, the local list, or the command. The audit does not cover plugins or the skill folders of other projects. The sandbox and the credential deny rules stay the main protection.
