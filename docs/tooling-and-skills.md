@@ -61,14 +61,14 @@ A skill gives instructions to an agent that runs with your permissions, so treat
 | --- | --- | --- |
 | This repo | Any difference from `private_dot_agents/private_skills/`, which includes a source edit that is not applied yet, and a file that the source no longer has (chezmoi does not remove it) | Skill not installed |
 | Omarchy package | Link to another place, or files that your account can write | Broken link |
-| Codex (`.system/`), Claude (`synced/`) | A skill whose name is not in the approved list | Content differs from the baseline, or a file that is not part of a skill |
-| Private repos | Link outside a configured checkout, or a checkout with local changes | New commit, or a change in the names of the files that Git ignores |
+| Codex (`.system/`), Claude (`synced/`) | A skill whose name is not in the approved list | A file that is not part of a skill |
+| Private repos | Link outside a configured checkout, or a checkout with local changes | Missing checkout |
 | Anything else | A `SKILL.md`, a loose `.md` file, a link to a folder, or a folder that cannot be read | Other files, and folders without a `SKILL.md`. An empty folder is not reported |
 
-- Exit codes: 0 for no failure, 1 for a failure, and 2 for an incomplete check, such as a file that cannot be read. An error in one skill does not stop the other checks, and a failure wins over an incomplete check. `--accept` also gives 2 when it does not save the baseline.
+- Exit codes: 0 for no failure, 1 for a failure, and 2 for an incomplete check, such as a file that cannot be read. An error in one skill does not stop the other checks, and a failure wins over an incomplete check.
 - To approve a new vendor name, add it to `private_dot_config/private_dotfiles/approved-agent-skills.json` in a pull request. Put the name of a private claude.ai skill in the unmanaged `~/.config/dotfiles/approved-agent-skills.local.json`, which has the same format.
-- The baseline is optional. Without it, the audit checks names and sources only, and it does not read vendor files. To accept changed content, run `agent-skills-audit --accept` in a terminal. It lists the new and changed content first (at most 8 files for each skill), and it saves nothing when the check is incomplete. The baseline is `~/.local/state/dotfiles/agent-skills-baseline.json`; if it is damaged, delete it and run the command again. `--accept` does not clear a failure. Agents must not run it.
+- The audit does not read the files of an approved vendor skill, and it does not compare the commits of a private repo. Vendors change their skills often, so a report of each change would hide the important findings.
 - The marks `script`, `executable`, `binary`, `node_modules`, `unreadable`, and `link leaves the skill` show what to read first. They do not prove that a file is malware.
-- `.trash/` holds skills that were removed from the tree. Claude Code 2.1.354, Codex 0.177.4, and Pi 1.10.0 did not load skills from its subfolders in a test, so these are notices. Claude Code did load `.trash/SKILL.md`, so that file is a failure. Antigravity CLI was not tested.
+- `.trash/` holds skills that were removed from the tree. Claude Code 2.1.354, Codex 0.177.4, and Pi 1.10.0 did not load skills from its subfolders in a test, so these are notices. Claude Code did load `.trash/SKILL.md`, so that file is a failure. Antigravity CLI was not tested. To clear a notice, delete the folder.
 
-Limits: the audit finds a bad skill only after the install, so the skill can already have run. A program with your permissions can change the baseline, the local list, or the command. The audit does not cover plugins, Pi packages, skills in `~/.gemini`, or the skill folders of other projects. The sandbox and the credential deny rules stay the main protection.
+Limits: the audit finds a bad skill only after the install, so the skill can already have run. A program with your permissions can change an approved skill, the local list, or the command. The audit does not cover plugins, Pi packages, skills in `~/.gemini`, or the skill folders of other projects. The sandbox and the credential deny rules stay the main protection.

@@ -15,7 +15,6 @@ import os
 import stat
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import Iterator, Sequence
 
@@ -72,10 +71,6 @@ def fingerprint(path: Path) -> str:
 def snapshot(folder: Path) -> dict[str, str]:
     start = len(str(folder)) + 1
     return {str(path)[start:]: fingerprint(path) for path in walk(folder)}
-
-
-def changed_files(old: dict[str, str], new: dict[str, str]) -> list[str]:
-    return sorted(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
 
 
 def can_hold_skill(path: Path) -> bool:
@@ -139,16 +134,13 @@ def read_approved(managed: Path, local: Path) -> dict[str, set[str]]:
 
 
 class Audit:
-    def __init__(self, home: Path, source: Path, omarchy: Path, approved: dict[str, set[str]],
-                 baseline: dict | None) -> None:
+    def __init__(self, home: Path, source: Path, omarchy: Path, approved: dict[str, set[str]]) -> None:
         self.home = home
         self.skills = home / ".agents/skills"
         self.source = source / "private_dot_agents/private_skills"
         self.omarchy = omarchy
         self.approved = approved
-        self.baseline = baseline
         self.checkouts: list[Path] = []
-        self.current: dict[str, dict[str, str]] = {}
         self.failures: list[list[str]] = []
         self.incomplete: list[list[str]] = []
         self.notices: list[list[str]] = []
@@ -189,7 +181,7 @@ class Audit:
         for path in entries(self.skills):
             with self.step(path.name):
                 if path.name == ".system":
-                    self.check_vendor_folder("codex", path, "codex")
+                    self.check_vendor_folder("codex", path)
                 elif path.name == "synced":
                     self.check_synced(path)
                 elif path.name == ".trash":
@@ -204,8 +196,6 @@ class Audit:
         for checkout in self.checkouts:
             with self.step(f"private checkout {checkout}"):
                 self.check_checkout(checkout)
-        if self.baseline is None:
-            self.notice("no baseline: vendor content is not compared; run agent-skills-audit --accept in a terminal")
 
     def check_client_links(self) -> None:
         for client in (".claude", ".codex"):
@@ -221,35 +211,22 @@ class Audit:
             with self.step(self.label(path)):
                 self.check_other(path)
 
-    def compare(self, key: str, label: str, folder: Path, state: dict[str, str] | None = None) -> None:
-        """Compare with the baseline. Without one, do not read the files: nothing uses the result."""
-        if self.baseline is None:
-            return
-        state = snapshot(folder) if state is None else state
-        self.current[key] = state
-        names = changed_files(self.baseline.get(key, {}), state)
-        if names:
-            change = "changed since" if key in self.baseline else "is not in"
-            self.notice(f"{label} {change} the baseline", describe(folder, names))
-
     def real_folder(self, path: Path) -> bool:
         if path.is_symlink() or not path.is_dir():
             self.fail(f"{self.label(path)}: expected a real folder")
             return False
         return True
 
-    def check_vendor_folder(self, vendor: str, folder: Path, key: str) -> None:
+    def check_vendor_folder(self, vendor: str, folder: Path) -> None:
         if not self.real_folder(folder):
             return
         for path in entries(folder):
             if is_vendor_metadata(path):
                 continue
-            label = self.label(path)
-            with self.step(label):
+            with self.step(self.label(path)):
                 if path.is_symlink() or path.name in self.approved[vendor]:
                     if self.real_folder(path):
                         self.checked += 1
-                        self.compare(f"{key}/{path.name}", label, path)
                 else:
                     self.check_unknown(path, f"{vendor} skill name is not approved")
 
@@ -260,7 +237,7 @@ class Audit:
             if is_vendor_metadata(account):
                 continue
             with self.step(self.label(account)):
-                self.check_vendor_folder("claude", account, f"claude/{account.name}")
+                self.check_vendor_folder("claude", account)
 
     def check_trash(self, folder: Path) -> None:
         if not self.real_folder(folder):
@@ -268,23 +245,20 @@ class Audit:
         for path in entries(folder):
             label = self.label(path)
             with self.step(label):
-                if path.is_symlink() or not path.is_dir():
-                    if path.name.lower() == "skill.md":
-                        self.fail(f"{label}: Claude Code loads this file as a skill")
-                    else:
-                        self.notice(f"{label}: unexpected file")
-                    continue
-                label += f" ({', '.join(child.name for child in entries(path)) or 'empty'})"
-                self.compare(f"trash/{path.name}", label, path)
-                if self.baseline is None:
-                    self.notice(f"{label}: retired skill is still on disk")
+                if path.is_dir() and not path.is_symlink():
+                    names = ", ".join(child.name for child in entries(path)) or "empty"
+                    self.notice(f"{label} ({names}): retired skill is still on disk")
+                elif path.name.lower() == "skill.md":
+                    self.fail(f"{label}: Claude Code loads this file as a skill")
+                else:
+                    self.notice(f"{label}: unexpected file")
 
     def check_repo_skill(self, path: Path) -> None:
         if not self.real_folder(path):
             return
         self.checked += 1
         source, installed = snapshot(self.source / path.name), snapshot(path)
-        changed = [name for name in changed_files(source, installed) if name in source]
+        changed = sorted(name for name in source if installed.get(name) != source[name])
         extra = sorted(installed.keys() - source.keys())
         if changed:
             self.fail(f"{path.name}: differs from the repo source; run chezmoi diff", describe(path, changed))
@@ -362,19 +336,9 @@ class Audit:
         return result.stdout.rstrip("\n")
 
     def check_checkout(self, checkout: Path) -> None:
-        output = self.git(checkout, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored")
-        status = [line for line in output.split("\0") if line and not is_finder_file(checkout / line[3:])]
-        if any(not line.startswith("!!") for line in status):
+        output = self.git(checkout, "status", "--porcelain", "-z", "--untracked-files=all")
+        if any(line and not is_finder_file(checkout / line[3:]) for line in output.split("\0")):
             self.fail(f"private checkout has local changes: {checkout}")
-            return
-        self.compare(f"ignored/{checkout}", f"the list of files that Git ignores in {checkout}", checkout,
-                     {line[3:]: "ignored" for line in status})
-        key = f"private/{checkout}"
-        commit = self.git(checkout, "rev-parse", "HEAD")
-        self.current[key] = {"commit": commit}
-        if self.baseline is not None and self.baseline.get(key) != self.current[key]:
-            old = self.baseline.get(key, {}).get("commit", "none")
-            self.notice(f"private checkout moved from {old[:12]} to {commit[:12]}: {checkout}")
 
 
 def printable(text: str) -> str:
@@ -391,42 +355,10 @@ def report(audit: Audit) -> None:
           f"{len(audit.incomplete)} incomplete")
 
 
-def confirmed() -> bool:
-    try:
-        return input("Type yes to accept the current vendor and private content: ") == "yes"
-    except (EOFError, KeyboardInterrupt):
-        print()
-        return False
-
-
-def write_baseline(path: Path, skills: dict[str, dict[str, str]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            json.dump({"skills": skills}, handle, indent=2, sort_keys=True)
-            handle.write("\n")
-        os.replace(temporary, path)
-    except BaseException:
-        os.unlink(temporary)
-        raise
-
-
-def read_baseline(path: Path) -> dict | None:
-    if not os.path.lexists(path):
-        return None
-    skills = read_json(path).get("skills")
-    if not isinstance(skills, dict) or not all(isinstance(value, dict) for value in skills.values()):
-        raise Incomplete(f"{path} is not a valid baseline")
-    return skills
-
-
 def main() -> int:
     home = Path.home()
     config = home / ".config/dotfiles"
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--accept", action="store_true",
-                        help="save the current vendor and private content as the baseline, after a terminal prompt")
     parser.add_argument("--source", type=Path, help="chezmoi source directory",
                         default=Path(os.environ.get("CHEZMOI_SOURCE_DIR") or home / ".local/share/chezmoi"))
     parser.add_argument("--approved", type=Path, default=config / "approved-agent-skills.json",
@@ -434,26 +366,13 @@ def main() -> int:
     parser.add_argument("--omarchy-skills", type=Path, default=Path("/usr/share/omarchy/default/agents/skills"),
                         help="folder of the packaged Omarchy skills")
     options = parser.parse_args()
-    baseline_path = home / ".local/state/dotfiles/agent-skills-baseline.json"
 
-    if options.accept and not (sys.stdin.isatty() and sys.stdout.isatty()):
-        print("--accept needs a terminal: the user must review the changes", file=sys.stderr)
-        return 2
     try:
         approved = read_approved(options.approved, config / "approved-agent-skills.local.json")
-        baseline = read_baseline(baseline_path)
-        if options.accept and baseline is None:
-            baseline = {}
-        audit = Audit(home, options.source, options.omarchy_skills, approved, baseline)
+        audit = Audit(home, options.source, options.omarchy_skills, approved)
         with audit.step("agent skills"):
             audit.run()
         report(audit)
-        if options.accept:
-            if audit.incomplete or not confirmed():
-                print("The baseline did not change")
-                return 2
-            write_baseline(baseline_path, audit.current)
-            print(f"Saved {baseline_path}")
     except (Incomplete, OSError) as error:
         print(f"[INCOMPLETE] {printable(str(error))}", file=sys.stderr)
         return 2

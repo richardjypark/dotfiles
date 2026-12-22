@@ -7,13 +7,10 @@ import contextlib
 import io
 import json
 import os
-import pty
 import runpy
-import select
 import shutil
 import subprocess
 import sys
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -28,11 +25,6 @@ HEALTH_CHECK = ROOT / "dot_local/bin/executable_chezmoi-health-check"
 APPROVED = ROOT / "private_dot_config/private_dotfiles/approved-agent-skills.json"
 REPO_SKILLS = ROOT / "private_dot_agents/private_skills"
 AUDIT_MAIN = runpy.run_path(str(SCRIPT))["main"]
-
-
-class Terminal(io.StringIO):
-    def isatty(self) -> bool:
-        return True
 
 
 class AgentSkillsAuditTest(unittest.TestCase):
@@ -59,7 +51,6 @@ class AgentSkillsAuditTest(unittest.TestCase):
         self.omarchy = self.temp / "omarchy"
         self.skills = self.home / ".agents/skills"
         self.config = self.home / ".config/dotfiles"
-        self.baseline = self.home / ".local/state/dotfiles/agent-skills-baseline.json"
         self.config.mkdir(parents=True)
         self.omarchy.mkdir()
         self.write(self.source / "private_dot_agents/private_skills/jj/SKILL.md", "jj")
@@ -88,44 +79,13 @@ class AgentSkillsAuditTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def run_main(self, arguments: list[str], stdin: io.StringIO, stdout: io.StringIO) -> tuple[int, str]:
-        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(sys, "stdin", stdin), \
-                mock.patch.object(sys, "argv", [*self.command, *arguments]), \
-                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stdout):
-            return AUDIT_MAIN(), stdout.getvalue()
-
-    def audit(self, expected: int, *arguments: str) -> str:
-        code, output = self.run_main(list(arguments), io.StringIO(), io.StringIO())
-        self.assertEqual(code, expected, output)
-        return output
-
-    def answer_prompt(self, answer: str) -> tuple[int, str]:
-        return self.run_main(["--accept"], Terminal(answer), Terminal())
-
-    def answer_prompt_in_a_real_terminal(self, answer: str) -> tuple[int, str]:
-        parent, child = pty.openpty()
-        output = b""
-        deadline = time.monotonic() + 30
-        os.write(parent, answer.encode())
-        process = subprocess.Popen([sys.executable, *self.command, "--accept"], env=self.env, stdin=child, stdout=child,
-                                   stderr=child)
-        try:
-            while True:
-                if select.select([parent], [], [], 0.1)[0]:
-                    output += os.read(parent, 65536)
-                elif process.poll() is not None:
-                    break
-                self.assertLess(time.monotonic(), deadline, "the audit did not finish")
-        finally:
-            process.kill()
-            process.wait()
-            os.close(child)
-            os.close(parent)
-        self.assertNotIn(b"Traceback", output)
-        return process.returncode, output.decode()
-
-    def accept(self) -> int:
-        return self.answer_prompt("yes\n")[0]
+    def audit(self, expected: int) -> str:
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(sys, "argv", self.command), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            code = AUDIT_MAIN()
+        self.assertEqual(code, expected, output.getvalue())
+        return output.getvalue()
 
     def git(self, folder: Path, *arguments: str) -> None:
         subprocess.run(["git", "-C", str(folder), *arguments], env=self.env, check=True, capture_output=True)
@@ -140,31 +100,22 @@ class AgentSkillsAuditTest(unittest.TestCase):
         (self.skills / "secret").symlink_to(checkout / "skills/secret")
         return checkout
 
-    def test_missing_baseline_is_a_notice_and_writes_nothing(self) -> None:
-        self.assertIn("no baseline", self.audit(0))
-        self.assertFalse(self.baseline.exists())
+    def test_clean_host_passes_and_writes_nothing(self) -> None:
+        before = sorted(self.temp.rglob("*"))
+        self.assertIn("3 checked, 0 failure(s), 0 notice(s), 0 incomplete", self.audit(0))
+        self.assertEqual(sorted(self.temp.rglob("*")), before)
 
-    def test_accepted_host_is_clean(self) -> None:
-        code, output = self.answer_prompt_in_a_real_terminal("yes\n")
-        self.assertEqual(code, 0, output)
-        self.assertIn("0 failure(s), 0 notice(s)", self.audit(0))
-        self.assertEqual(self.baseline.stat().st_mode & 0o777, 0o600)
+    def test_command_returns_its_result_as_the_exit_code(self) -> None:
+        self.write(self.skills / "loose.md", "x")
+        result = subprocess.run([sys.executable, *self.command], env=self.env, capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL)
+        self.assertEqual((result.returncode, result.stderr), (1, ""))
+        self.assertIn("[FAIL] loose.md: unapproved skill file", result.stdout)
 
-    def test_host_without_vendor_skills_can_accept(self) -> None:
+    def test_host_without_vendor_skills_passes(self) -> None:
         shutil.rmtree(self.skills / ".system")
         shutil.rmtree(self.skills / "synced")
-        self.assertEqual(self.accept(), 0)
-        self.assertIn("0 failure(s), 0 notice(s)", self.audit(0))
-        self.write(self.skills / ".system/imagegen/SKILL.md", "x")
-        self.assertIn(".system/imagegen is not in the baseline", self.audit(0))
-
-    def test_first_accept_lists_what_it_saves(self) -> None:
-        self.write(self.skills / ".system/imagegen/run.sh", "true")
-        code, output = self.answer_prompt("yes\n")
-        self.assertEqual(code, 0)
-        self.assertIn(".system/imagegen is not in the baseline", output)
-        self.assertIn("run.sh [script]", output)
-        self.assertIn("synced/account/pdf is not in the baseline", output)
+        self.assertIn("1 checked, 0 failure(s), 0 notice(s)", self.audit(0))
 
     def test_unknown_skill_fails_and_marks_risky_files(self) -> None:
         self.write(self.skills / "react/SKILL.md", "react")
@@ -210,25 +161,14 @@ class AgentSkillsAuditTest(unittest.TestCase):
         self.assertIn("SKILL.md [unreadable]", output)
         self.assertIn("[INCOMPLETE] jj: ", output)
         shutil.rmtree(self.skills / "react")
-        self.write(self.baseline, '{"skills": {}}')
-        locked = self.skills / ".system/imagegen/locked"
-        locked.mkdir()
-        self.addCleanup(locked.chmod, 0o700)
-        locked.chmod(0)
-        output = self.audit(2)
-        self.assertIn("[INCOMPLETE] jj: ", output)
-        self.assertIn("[INCOMPLETE] .system/imagegen: ", output)
-        self.baseline.unlink()
-        self.assertEqual(self.accept(), 2)
-        self.assertFalse(self.baseline.exists())
+        self.assertIn("[INCOMPLETE] jj: ", self.audit(2))
 
-    def test_vendor_files_are_read_only_when_a_baseline_exists(self) -> None:
-        skill = str(self.skills / ".system/imagegen/SKILL.md")
-        self.assertNotIn(skill, self.opened_by_the_audit())
-        self.accept()
-        self.assertIn(skill, self.opened_by_the_audit())
+    def test_files_of_an_approved_vendor_skill_are_not_read(self) -> None:
+        opened = self.opened_by_the_audit(0)
+        self.assertIn(str(self.skills / "jj/SKILL.md"), opened)
+        self.assertNotIn(str(self.skills / ".system/imagegen/SKILL.md"), opened)
 
-    def opened_by_the_audit(self, expected: int = 0) -> list[str]:
+    def opened_by_the_audit(self, expected: int) -> list[str]:
         type(self).opened = opened = []
         try:
             self.audit(expected)
@@ -239,18 +179,16 @@ class AgentSkillsAuditTest(unittest.TestCase):
     def test_links_do_not_lead_the_audit_to_sensitive_files(self) -> None:
         for name in (".ssh/id_ed25519", ".gnupg/key", ".aws/credentials", ".config/dotfiles/r2.env"):
             self.write(self.home / name, "secret")
-            for skill in (".system/imagegen", "synced/account/pdf", ".trash/1-2/old", "react"):
+            for skill in (".system/imagegen", "synced/account/pdf", ".trash/1-2/old", "react", "jj"):
                 self.write(self.skills / skill / "SKILL.md", "x")
                 link = self.skills / skill / name.replace("/", "-")
                 link.symlink_to(self.home / name)
                 link.with_name(f"{link.name}-folder").symlink_to((self.home / name).parent)
-        self.accept()
         opened = self.opened_by_the_audit(1)
-        for skill in (".system/imagegen", "react"):
+        for skill in ("react", "jj"):
             self.assertIn(str(self.skills / skill / "SKILL.md"), opened)
-        allowed = [str(path) for path in (self.skills, self.source, self.config / "approved-agent-skills.json",
-                                          self.baseline)]
-        self.assertEqual([path for path in opened if not path.startswith(tuple(allowed))], [])
+        allowed = tuple(str(path) for path in (self.skills, self.source, self.config / "approved-agent-skills.json"))
+        self.assertEqual([path for path in opened if not path.startswith(allowed)], [])
 
     @unittest.skipIf(os.geteuid() == 0, "root can read every file")
     def test_unknown_folder_that_cannot_be_read_fails(self) -> None:
@@ -299,14 +237,13 @@ class AgentSkillsAuditTest(unittest.TestCase):
         (self.skills / "jj").symlink_to(self.temp / "jj")
         self.assertIn("jj: expected a real folder", self.audit(1))
 
-    def test_new_vendor_names_fail_and_accept_does_not_clear_them(self) -> None:
+    def test_new_vendor_names_fail(self) -> None:
         self.write(self.skills / ".system/new-codex/SKILL.md", "x")
         self.write(self.skills / "synced/account/new-claude/SKILL.md", "x")
         output = self.audit(1)
         self.assertIn(".system/new-codex: codex skill name is not approved", output)
         self.assertIn("synced/account/new-claude: claude skill name is not approved", output)
-        self.assertEqual(self.accept(), 1)
-        self.assertIn("2 failure(s)", self.audit(1))
+        self.assertIn("2 failure(s)", output)
 
     def test_vendor_working_files_are_not_failures(self) -> None:
         staging = self.skills / "synced/account/.staging"
@@ -325,23 +262,14 @@ class AgentSkillsAuditTest(unittest.TestCase):
         self.write(self.config / "approved-agent-skills.local.json", '{"claude": ["mine"]}')
         self.audit(0)
 
-    def test_vendor_update_is_a_notice_that_names_the_file(self) -> None:
-        self.accept()
-        self.write(self.skills / ".system/imagegen/scripts/new.py", "x")
-        output = self.audit(0)
-        self.assertIn(".system/imagegen changed since the baseline", output)
-        self.assertIn("scripts/new.py [script]", output)
-        self.accept()
-        self.assertIn("0 notice(s)", self.audit(0))
-
-    def test_vendor_links_and_special_files_are_compared(self) -> None:
-        data = self.skills / ".system/imagegen/data"
-        data.symlink_to("SKILL.md")
-        self.accept()
-        self.assertIn("0 notice(s)", self.audit(0))
-        data.unlink()
-        os.mkfifo(data)
-        self.assertIn(".system/imagegen changed since the baseline", self.audit(0))
+    def test_links_and_special_files_in_a_repo_skill_fail(self) -> None:
+        skill = self.skills / "jj/SKILL.md"
+        shutil.move(skill, self.temp / "same.md")
+        skill.symlink_to(self.temp / "same.md")
+        self.assertIn("jj: differs from the repo source", self.audit(1))
+        skill.unlink()
+        os.mkfifo(skill)
+        self.assertIn("jj: differs from the repo source", self.audit(1))
 
     def test_vendor_folders_and_trash_must_be_real_folders(self) -> None:
         (self.temp / "elsewhere").mkdir()
@@ -367,11 +295,6 @@ class AgentSkillsAuditTest(unittest.TestCase):
         shutil.rmtree(self.skills)
         self.assertIn(".agents/skills does not exist", self.audit(0))
 
-    def test_new_retired_skill_is_a_notice(self) -> None:
-        self.accept()
-        self.write(self.skills / ".trash/1-2/old/SKILL.md", "x")
-        self.assertIn(".trash/1-2 (old) is not in the baseline", self.audit(0))
-
     def test_skill_file_in_trash_fails(self) -> None:
         self.write(self.skills / ".trash/SKILL.md", "x")
         self.assertIn(".trash/SKILL.md: Claude Code loads this file as a skill", self.audit(1))
@@ -381,7 +304,6 @@ class AgentSkillsAuditTest(unittest.TestCase):
         for folder in (self.skills, self.skills / "jj", self.skills / ".system/imagegen", self.skills / "synced",
                        self.source / "private_dot_agents/private_skills/jj", checkout / "skills"):
             self.write(folder / ".DS_Store", "x")
-        self.assertEqual(self.accept(), 0)
         self.assertIn("0 failure(s), 0 notice(s)", self.audit(0))
         (self.skills / ".DS_Store").unlink()
         self.write(self.skills / ".DS_Store/SKILL.md", "x")
@@ -412,14 +334,15 @@ class AgentSkillsAuditTest(unittest.TestCase):
         skill.chmod(0o555)
         self.audit(0)
 
-    def test_private_checkout_reports_commits_and_local_changes(self) -> None:
+    def test_private_checkout_with_local_changes_fails(self) -> None:
         checkout = self.private_checkout()
-        self.accept()
-        self.assertIn("0 notice(s)", self.audit(0))
-        self.write(checkout / "skills/secret/SKILL.md", "edited")
-        self.assertIn("private checkout has local changes", self.audit(1))
-        self.git(checkout, "commit", "-qam", "edit")
-        self.assertIn("private checkout moved from", self.audit(0))
+        for name in ("secret/SKILL.md", "new/SKILL.md"):
+            with self.subTest(name=name):
+                self.assertIn("0 failure(s), 0 notice(s)", self.audit(0))
+                self.write(checkout / "skills" / name, "edited")
+                self.assertIn("private checkout has local changes", self.audit(1))
+                self.git(checkout, "add", "-A")
+                self.git(checkout, "commit", "-qm", "edit")
 
     def test_private_repo_can_name_its_folder(self) -> None:
         self.private_checkout()
@@ -438,18 +361,13 @@ class AgentSkillsAuditTest(unittest.TestCase):
         (self.skills / "alias").symlink_to(checkout / "skills/alias")
         self.assertIn("0 failure(s)", self.audit(0))
 
-    def test_accept_covers_the_names_of_files_that_git_ignores(self) -> None:
+    def test_files_that_git_ignores_are_not_local_changes(self) -> None:
         checkout = self.private_checkout()
         self.write(checkout / ".gitignore", "cache/\n")
         self.git(checkout, "add", "-A")
         self.git(checkout, "commit", "-qm", "ignore")
         self.write(checkout / "cache/one", "x")
-        self.assertEqual(self.accept(), 0)
-        self.assertIn("0 notice(s)", self.audit(0))
-        self.write(checkout / "cache/two", "x")
-        output = self.audit(0)
-        self.assertIn("files that Git ignores", output)
-        self.assertIn("cache/two", output)
+        self.assertIn("0 failure(s), 0 notice(s)", self.audit(0))
 
     def test_private_folder_without_git_does_not_hide_failures(self) -> None:
         shutil.rmtree(self.private_checkout() / ".git")
@@ -474,22 +392,8 @@ class AgentSkillsAuditTest(unittest.TestCase):
         listing.unlink()
         self.assertIn(f"[INCOMPLETE] cannot read {listing}", self.audit(2))
         listing.write_text(good, encoding="utf-8")
-        for text in ("", "{}", '{"skills": []}', '{"skills": {"codex/imagegen": "x"}}'):
-            with self.subTest(baseline=text):
-                self.write(self.baseline, text)
-                self.assertIn("[INCOMPLETE]", self.audit(2))
-        self.baseline.unlink()
         shutil.rmtree(self.source)
         self.assertIn("cannot find the repo skills", self.audit(2))
-
-    def test_accept_needs_a_terminal_and_a_yes(self) -> None:
-        self.assertIn("--accept needs a terminal", self.audit(2, "--accept"))
-        for answer in ("no\n", ""):
-            with self.subTest(answer=answer):
-                code, output = self.answer_prompt(answer)
-                self.assertEqual(code, 2)
-                self.assertIn("The baseline did not change", output)
-                self.assertFalse(self.baseline.exists())
 
 
 class HealthCheckTest(unittest.TestCase):
