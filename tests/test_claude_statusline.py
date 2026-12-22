@@ -148,6 +148,40 @@ class ClaudeStatuslineTest(unittest.TestCase):
         )
         self.assertRegex(weekly_low, r"│ 7-day limit 10% left resets \S+ \d\d:\d\d$")
 
+    def test_cold_cache_shows_recache_tokens_only_when_cold(self) -> None:
+        now = int(time.time())
+        cache = {"caching_observed": True, "warm": True, "expires_at": now + 3600, "recache_tokens_if_cold": 85400}
+        cases = (
+            ({}, False),
+            ({"expires_at": now - 5}, True),
+            ({"warm": False, "expires_at": None}, True),
+            ({"warm": False, "caching_observed": False}, False),
+            ({"warm": False, "recache_tokens_if_cold": None}, False),
+            ({"warm": False, "recache_tokens_if_cold": 900}, False),
+        )
+        for change, shown in cases:
+            with self.subTest(change=change):
+                payload = {**base_payload(), "prompt_cache": {**cache, **change}}
+                plain = strip_ansi(self.run_statusline(payload).stdout)
+                self.assertEqual("│ context 36% left │ cache cold 85k │ 5-hour" in plain, shown, plain)
+                self.assertEqual("cold" in plain, shown, plain)
+
+    def test_cold_cache_is_dropped_before_limits_on_narrow_widths(self) -> None:
+        now = int(time.time())
+        payload = base_payload(
+            five_hour={"used_percentage": 85, "resets_at": now + 3600},
+            seven_day={"used_percentage": 82, "resets_at": now + 300000},
+        )
+        payload["prompt_cache"] = {"caching_observed": True, "warm": False, "recache_tokens_if_cold": 85400}
+        for shell in self.shells():
+            for columns in range(40, 201, 5):
+                with self.subTest(shell=shell, columns=columns):
+                    plain = strip_ansi(self.run_statusline(payload, columns=columns, shell=shell).stdout)
+                    for line in plain.split("\n"):
+                        self.assertLessEqual(len(line), columns - CLAUDE_MARGIN, plain)
+                    self.assertIn("18%", plain)
+                    self.assertEqual("cold 85k" in plain, columns >= 50, plain)
+
     def test_context_falls_back_to_used_percentage(self) -> None:
         payload = {"context_window": {"used_percentage": 85.2}}
         self.assertEqual(strip_ansi(self.run_statusline(payload).stdout), "testhost │ context 14% left")

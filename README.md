@@ -301,7 +301,7 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 | `~/.codex/config.toml` | `private_dot_codex/modify_private_config.toml` | Hook trust records, TUI notices, other projects |
 | `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Tools that `conf.d` does not pin, such as `jq`; a pinned tool, such as Omarchy's `claude = "latest"`, is removed |
 | `~/.pi/agent/settings.json` | `dot_pi/agent/settings.json`, merged by `run_after_98-pi-local-overrides` | Keys such as `theme` (the `packages` list stays managed) |
-| `~/.claude/settings.json` | `private_dot_claude/modify_private_settings.json` | All keys; the tracked defaults are used only for a new file |
+| `~/.claude/settings.json` | `private_dot_claude/modify_private_settings.json` | All keys other than the managed safety rules and the retired `feedbackDrafts`; missing interface defaults are added |
 | `~/.gemini/antigravity-cli/settings.json` | `dot_gemini/antigravity-cli/modify_private_settings.json` | All keys other than the managed `statusLine` (`command`, `type`, `stack_with_default`) |
 
 - A file that already has the tracked values is not written again, and

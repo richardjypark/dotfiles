@@ -247,7 +247,7 @@ jq = "1.7.1"
         template = (ROOT / CLAUDE).read_text()
         old = template.split('$oldStatusCommand := get (fromJson `', 1)[1].split("`", 1)[0]
         old_command = json.loads(old)["command"]
-        tracked = {"type": "command", "command": "bash ~/.claude/statusline.sh"}
+        tracked = {"type": "command", "command": "bash ~/.claude/statusline.sh", "refreshInterval": 30}
         live = json.dumps({"model": "opus", "statusLine": {"type": "command", "command": old_command}})
         settings, status = self.apply_to(CLAUDE, ".claude/settings.json", live, parse=json.loads)
         self.assertEqual(settings["statusLine"], tracked)
@@ -257,6 +257,21 @@ jq = "1.7.1"
         settings, status = self.apply_to(CLAUDE, ".claude/settings.json",
                                          json.dumps({"statusLine": custom}), parse=json.loads)
         self.assertEqual(settings["statusLine"], custom)
+        self.assertEqual(status, "")
+
+    def test_claude_adds_interface_defaults_and_keeps_user_choices(self):
+        command = "bash ~/.claude/statusline.sh"
+        live = {"feedbackDrafts": "off", "statusLine": {"type": "command", "command": command}}
+        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", json.dumps(live), parse=json.loads)
+        self.assertNotIn("feedbackDrafts", settings)
+        self.assertEqual(settings["statusLine"]["refreshInterval"], 30)
+        self.assertEqual(settings["vimInsertModeRemaps"], {"jj": "<Esc>"})
+        self.assertEqual(status, "")
+        chosen = {"vimInsertModeRemaps": {},
+                  "statusLine": {"type": "command", "command": command, "refreshInterval": 5}}
+        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", json.dumps(chosen), parse=json.loads)
+        self.assertEqual(settings["statusLine"], chosen["statusLine"])
+        self.assertEqual(settings["vimInsertModeRemaps"], {})
         self.assertEqual(status, "")
 
     def test_claude_keeps_user_rules_and_adds_managed_rules_once(self):
@@ -286,6 +301,7 @@ jq = "1.7.1"
                            "permissions": {"defaultMode": "acceptEdits", "allow": ["Read"], "deny": deny},
                            "autoMode": {"allow": ["$defaults", tests_allow]},
                            "skillOverrides": claude_managed_skill_overrides(),
+                           "vimInsertModeRemaps": {"jk": "<Esc>"},
                            "skipDangerousModePermissionPrompt": False}, indent=1) + "\n"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

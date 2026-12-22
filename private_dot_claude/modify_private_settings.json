@@ -5,6 +5,11 @@
   print the file unchanged, except for these settings:
   - statusLine is set to the tracked ~/.claude/statusline.sh when it still
     holds the old tracked default command. Other status lines stay.
+  - statusLine.refreshInterval is set to 30 when the tracked status line has
+    none, so the cold-cache item and the branch stay current while idle.
+  - vimInsertModeRemaps maps jj to Escape when the key is missing. It has an
+    effect only with editorMode "vim". A map the user sets, such as {}, stays.
+  - feedbackDrafts is removed: Claude Code dropped this setting.
   - skipDangerousModePermissionPrompt = true is set back to false.
   - enableAllProjectMcpServers = true is removed, so project MCP servers need
     approval again.
@@ -31,7 +36,8 @@
   "model": "claude-haiku-5-5",
   "statusLine": {
     "type": "command",
-    "command": "bash ~/.claude/statusline.sh"
+    "command": "bash ~/.claude/statusline.sh",
+    "refreshInterval": 30
   },
   "skipDangerousModePermissionPrompt": false,
   "effortLevel": "high"
@@ -58,6 +64,16 @@
 {{- if and (kindIs "map" $statusLine) (eq (toString (get $statusLine "command")) $oldStatusCommand) -}}
 {{-   $_ := set $settings "statusLine" (get (fromJson $defaults) "statusLine") -}}
 {{- end -}}
+{{- $statusLine = get $settings "statusLine" -}}
+{{- if and (kindIs "map" $statusLine) (eq (toString (get $statusLine "command")) "bash ~/.claude/statusline.sh") -}}
+{{-   if not (hasKey $statusLine "refreshInterval") -}}
+{{-     $_ := set $statusLine "refreshInterval" 30 -}}
+{{-   end -}}
+{{- end -}}
+{{- if not (hasKey $settings "vimInsertModeRemaps") -}}
+{{-   $_ := set $settings "vimInsertModeRemaps" (dict "jj" "<Esc>") -}}
+{{- end -}}
+{{- $_ := unset $settings "feedbackDrafts" -}}
 {{- if eq (toString (get $settings "skipDangerousModePermissionPrompt")) "true" -}}
 {{-   $_ := set $settings "skipDangerousModePermissionPrompt" false -}}
 {{- end -}}
