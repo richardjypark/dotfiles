@@ -2,7 +2,7 @@
 
 input=$(cat)
 
-model="" effort="" fast="false" cwd="" proj="" wt="" ctx="" h5="" h5_reset="" d7="" d7_reset=""
+model="" effort="" fast="false" cwd="" proj="" wt="" ctx="" h5="" h5_reset="" d7="" d7_reset="" cold=""
 eval "$(jq -r '
   def obj:
     if type == "object" then . else {} end;
@@ -23,6 +23,7 @@ eval "$(jq -r '
   | ($root.rate_limits | obj) as $rl
   | ($rl.five_hour | obj) as $r5
   | ($rl.seven_day | obj) as $r7
+  | ($root.prompt_cache | obj) as $pc
   | @sh "model=\($root.model | obj | .display_name | str)
          effort=\($root.effort | obj | .level | str)
          fast=\(if $root.fast_mode == true then "true" else "false" end)
@@ -34,7 +35,11 @@ eval "$(jq -r '
          h5=\($r5.used_percentage | left)
          h5_reset=\($r5.resets_at | epoch)
          d7=\($r7.used_percentage | left)
-         d7_reset=\($r7.resets_at | epoch)"
+         d7_reset=\($r7.resets_at | epoch)
+         cold=\(if $pc.caching_observed == true
+                  and ($pc.warm == false or (($pc.expires_at | type) == "number" and $pc.expires_at <= now))
+                  and ($pc.recache_tokens_if_cold | type) == "number" and $pc.recache_tokens_if_cold >= 1000
+                then ($pc.recache_tokens_if_cold / 1000 | floor) else "" end)"
 ' <<<"$input" 2>/dev/null)"
 
 rst=$'\033[0m' dim=$'\033[2m' bold=$'\033[1m'
@@ -141,6 +146,13 @@ add_reset_metric() {
 
 [[ -n $ctx ]] && add_pct_metric context ctx "$ctx"
 
+cold_index=""
+if [[ -n $cold ]]; then
+  cold_index=${#met_full_col[@]}
+  add_metric "${yellow}cache cold ${cold}k${rst}" "cache cold ${cold}k" \
+    "${yellow}cold ${cold}k${rst}" "cold ${cold}k" bar
+fi
+
 if [[ -n $h5 ]]; then
   add_pct_metric "5-hour limit" 5h "$h5"
   ((h5 <= low_pct)) && add_reset_metric "$h5_reset"
@@ -168,6 +180,7 @@ metrics_line() {
   local mode="$1" i
   metric_col="" metric_txt=""
   for ((i = 0; i < ${#met_full_col[@]}; i++)); do
+    [[ $mode == minimal && $i == "$cold_index" ]] && continue
     if [[ -n $metric_txt ]]; then
       if [[ ${met_join[i]} == bar ]]; then
         metric_col+=" ${dim}${bar}${rst} "
@@ -177,7 +190,7 @@ metrics_line() {
         metric_txt+=" "
       fi
     fi
-    if [[ $mode == short ]]; then
+    if [[ $mode != full ]]; then
       metric_col+="${met_short_col[i]}"
       metric_txt+="${met_short_txt[i]}"
     else
@@ -225,6 +238,7 @@ top="$line_col"
 
 metrics_line full
 fits "$metric_txt" || metrics_line short
+fits "$metric_txt" || metrics_line minimal
 
 if [[ -n $line_txt && -n $metric_txt ]]; then
   printf '%s\n%s' "$top" "$metric_col"
