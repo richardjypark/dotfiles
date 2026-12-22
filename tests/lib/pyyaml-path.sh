@@ -19,7 +19,7 @@ fi
 new_test_temp_dir work
 trap 'remove_test_temp_dir "$work"' EXIT
 archive="$work/pyyaml-$PYYAML_VERSION.tar.gz"
-curl --fail --location --silent --show-error --proto '=https' --output "$archive" \
+curl --fail --location --silent --show-error --retry 3 --retry-all-errors --proto '=https' --output "$archive" \
     "https://files.pythonhosted.org/packages/source/p/pyyaml/pyyaml-$PYYAML_VERSION.tar.gz"
 printf '%s  %s\n' "$PYYAML_SHA256" "$archive" | shasum -a 256 --check --status
 mkdir -p "$work/out" "$(dirname "$dest")"
