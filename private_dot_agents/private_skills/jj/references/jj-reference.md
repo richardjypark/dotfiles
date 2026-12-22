@@ -13,7 +13,8 @@
 - New change: `jj new -m "type: summary"`. Continue an earlier change: `jj edit <change-id>`.
 - Inspect: `jj diff`, `jj diff --stat`, `jj show -r <rev>`.
 - Reword: `jj describe -m "type: summary"`.
-- Move content into the parent: `jj squash` (interactive: `jj squash -i`). Split a change: `jj split`.
+- Move content into the parent: `jj squash` (interactive: `jj squash -i`).
+- Split a change without an editor: `jj split -r <rev> -m "type: summary" <paths>`. Those paths become the first change. The rest stays in its child, with the old description.
 - Commit and start a new change: `jj commit -m "type: summary"`. The new empty `@` is normal.
 - Fetch: `jj git fetch` (`jj fetch` is the quiet alias; `jj sync` fetches all remotes).
 
@@ -22,13 +23,28 @@
 Insert a prerequisite change before the current one:
 
 ```bash
-jj new -B -m "refactor: prep work"
+jj new -B @ -m "refactor: prep work"
 # ... do prerequisite work ...
 jj next --edit
 ```
 
 - Build a stack with one `jj new -m "..."` per part; view it with `jj log -r 'stacked'`.
 - `jj next --edit` and `jj prev --edit` move to the child or parent change and edit it.
+
+## Workspaces
+
+Use a second workspace when the working copy holds active work that a new task must not touch.
+
+```bash
+jj workspace add ../<name> -r @-
+# ... work and commit in ../<name>, then move the bookmark ...
+jj rebase -s <oldest-local-change> -d <bookmark>   # in the first workspace, to build on the result
+jj workspace remove <name>
+```
+
+- `-r @-` starts from the parent of the active work. Without `-r`, the workspace starts from the last published commit and leaves out unpushed ones.
+- Ignored files, such as dependencies, builds, and `.env`, are not copied. Run the repo's setup when the task needs them.
+- `jj workspace remove` keeps the commits but deletes the directory, ignored files included.
 
 ## Bookmarks
 
