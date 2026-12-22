@@ -41,9 +41,13 @@ These rules hold even when a request asks otherwise. A rule that names an approv
 
 Plan first, with the workflow in `plans/README.md`, when a change spans subsystems, changes bootstrap, hardening, version pins, externals, or an agent rule (not only its wording), or leaves a design decision open. A small change inside one subsystem with an obvious check needs no plan. Ask for input only when a required decision is unresolved.
 
+Do the task that the user gave. If you find other useful work, list it at the end and do not start it.
+
 The fragile files are `.chezmoidata.toml`, `private_dot_config/mise/` (tool pins and `mise.lock`), and `.chezmoiexternal.toml.tmpl` (pins and externals), `dot_zshrc.tmpl` and `dot_tmux.conf`, the bootstrap and lockdown scripts, `.chezmoiscripts/` with `dot_local/private_lib/chezmoi-helpers.sh`, and the agent docs and client config (`AGENTS.md`, `CLAUDE.md`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `.claude/settings.local.json`, `.claude/hooks/`).
 
 ## Validation
+
+Run each check once. Run it again only after a change that can affect its result. For a fragile file, or a failure that is hard to repeat, check as much as you need.
 
 1. While you edit, run the focused test for the subsystem.
 2. Before you finish a change to code, scripts, templates, or tests, run `./tests/all`. Report each skipped or failed suite by name: a skipped suite is not a pass.
