@@ -185,7 +185,8 @@ class Agent:
             state.setdefault(key, default)
 
     def ssh(self, command: str, timeout: float):
-        argv = ["ssh", "-F", "none", "-p", str(int(self.cfg["ssh_port"])), "-i", os.path.expanduser(self.cfg["ssh_key"]),
+        argv = ["ssh", "-F", "none", "-p", str(int(self.cfg["ssh_port"])),
+                "-o", f"IdentityFile={os.path.expanduser(self.cfg['ssh_key'])}",
                 "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
                 "-o", "StrictHostKeyChecking=yes",
                 "-o", f"UserKnownHostsFile={os.path.expanduser(self.cfg['known_hosts'])}",
