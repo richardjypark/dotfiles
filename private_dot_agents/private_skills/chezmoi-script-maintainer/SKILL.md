@@ -1,6 +1,6 @@
 ---
 name: chezmoi-script-maintainer
-description: "Maintain `.chezmoiscripts/*` setup scripts in this repo. Trigger when work touches run_onchange/run_after scripts, helper-driven installer logic, or role/profile-gated tool setup behavior."
+description: "Maintain `.chezmoiscripts/*` setup scripts in the chezmoi dotfiles repo. Trigger when work in that repo touches run_onchange/run_after scripts, helper-driven installer logic, or role/profile-gated tool setup behavior; not for other repos' setup scripts."
 ---
 
 # Chezmoi Script Maintainer
