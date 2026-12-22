@@ -228,10 +228,10 @@ class AgentSkillsAuditTest(unittest.TestCase):
         self.accept()
         self.assertIn(skill, self.opened_by_the_audit())
 
-    def opened_by_the_audit(self) -> list[str]:
+    def opened_by_the_audit(self, expected: int = 0) -> list[str]:
         type(self).opened = opened = []
         try:
-            self.audit(0)
+            self.audit(expected)
         finally:
             type(self).opened = None
         return opened
@@ -239,14 +239,15 @@ class AgentSkillsAuditTest(unittest.TestCase):
     def test_links_do_not_lead_the_audit_to_sensitive_files(self) -> None:
         for name in (".ssh/id_ed25519", ".gnupg/key", ".aws/credentials", ".config/dotfiles/r2.env"):
             self.write(self.home / name, "secret")
-            for skill in (".system/imagegen", "synced/account/pdf", ".trash/1-2/old"):
+            for skill in (".system/imagegen", "synced/account/pdf", ".trash/1-2/old", "react"):
                 self.write(self.skills / skill / "SKILL.md", "x")
                 link = self.skills / skill / name.replace("/", "-")
                 link.symlink_to(self.home / name)
                 link.with_name(f"{link.name}-folder").symlink_to((self.home / name).parent)
         self.accept()
-        opened = self.opened_by_the_audit()
-        self.assertIn(str(self.skills / ".system/imagegen/SKILL.md"), opened)
+        opened = self.opened_by_the_audit(1)
+        for skill in (".system/imagegen", "react"):
+            self.assertIn(str(self.skills / skill / "SKILL.md"), opened)
         allowed = [str(path) for path in (self.skills, self.source, self.config / "approved-agent-skills.json",
                                           self.baseline)]
         self.assertEqual([path for path in opened if not path.startswith(tuple(allowed))], [])
