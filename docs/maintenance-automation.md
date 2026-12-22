@@ -121,7 +121,10 @@ date with the default branch. Three conditions stop it:
   or GitHub cancelled it after 15 minutes. While the job is queued, its
   annotation can report macOS arm64 capacity constraints. Do not cancel a
   queued run: the annotation of a manual cancel does not show a runner fault,
-  so the automatic rerun does not start. If a run was cancelled by hand, run
+  so the automatic rerun does not start. For this reason, the required
+  `validation (macos-26)` check runs on the `macos-26-intel` image, and only a
+  push to the default branch tests Apple silicon. An arm64 fault thus shows
+  after the merge: read the `repository-validation` run of the push. If a run was cancelled by hand, run
   `gh run rerun <run-id> --failed`. The `rerun-runner-failures` workflow
   starts when `repository-validation`, `secret-scan` or `maintenance-policy`
   completes with a failure or a cancellation. It reruns only a job whose

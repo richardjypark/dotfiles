@@ -64,6 +64,11 @@ class CiVersionTest(unittest.TestCase):
         self.assertRegex((workflows / "secret-scan.yml").read_text(),
                          r"cache-dependency-path: \|\n\s+\.github/tools/go\.sum\n\s+\.github/workflows/secret-scan\.yml\n")
 
+    def test_pull_requests_use_intel_macos_and_pushes_use_apple_silicon(self):
+        text = (ROOT / ".github/workflows/repository-validation.yml").read_text()
+        self.assertIn("os: [ubuntu-24.04, macos-26]\n", text)
+        self.assertIn("matrix.os == 'macos-26' && github.event_name != 'push' && 'macos-26-intel' || matrix.os", text)
+
     def test_dependabot_separates_github_owned_and_third_party_actions(self):
         config = (ROOT / ".github/dependabot.yml").read_text()
         self.assertIn("github-owned-actions:", config)

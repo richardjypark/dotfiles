@@ -20,11 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A push to the default branch has the tree that its pull request
-        # already tested (the required checks are strict). It runs only the
-        # Linux job, which saves the caches that pull requests restore.
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-26"]') }}
-    runs-on: ${{ matrix.os }}
+        os: [ubuntu-24.04, macos-26]
+    # GitHub often has no free macOS arm64 runner, so the required macOS check
+    # uses the Intel image of the same macOS version. A push to the default
+    # branch tests Apple silicon after the merge, where a queue blocks nothing.
+    # Its Linux job saves the caches that pull requests restore.
+    runs-on: ${{ matrix.os == 'macos-26' && github.event_name != 'push' && 'macos-26-intel' || matrix.os }}
     timeout-minutes: 20
     permissions:
       contents: read
