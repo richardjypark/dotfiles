@@ -70,7 +70,8 @@ def fingerprint(path: Path) -> str:
 
 
 def snapshot(folder: Path) -> dict[str, str]:
-    return {str(path.relative_to(folder)): fingerprint(path) for path in walk(folder)}
+    start = len(str(folder)) + 1
+    return {str(path)[start:]: fingerprint(path) for path in walk(folder)}
 
 
 def changed_files(old: dict[str, str], new: dict[str, str]) -> list[str]:
@@ -115,10 +116,6 @@ def describe(folder: Path, names: Sequence[str]) -> list[str]:
     if len(marked) > MAX_LISTED_FILES:
         lines.append(f"and {len(marked) - MAX_LISTED_FILES} more")
     return lines
-
-
-def describe_unapproved(folder: Path) -> list[str]:
-    return describe(folder, [str(path.relative_to(folder)) for path in walk(folder, list_unreadable=True)])
 
 
 def read_json(path: Path) -> dict:
@@ -224,10 +221,12 @@ class Audit:
             with self.step(self.label(path)):
                 self.check_other(path)
 
-    def compare(self, key: str, label: str, folder: Path, state: dict[str, str]) -> None:
-        self.current[key] = state
+    def compare(self, key: str, label: str, folder: Path, state: dict[str, str] | None = None) -> None:
+        """Compare with the baseline. Without one, do not read the files: nothing uses the result."""
         if self.baseline is None:
             return
+        state = snapshot(folder) if state is None else state
+        self.current[key] = state
         names = changed_files(self.baseline.get(key, {}), state)
         if names:
             change = "changed since" if key in self.baseline else "is not in"
@@ -247,13 +246,12 @@ class Audit:
                 continue
             label = self.label(path)
             with self.step(label):
-                if not self.real_folder(path):
-                    continue
-                self.checked += 1
-                if path.name in self.approved[vendor]:
-                    self.compare(f"{key}/{path.name}", label, path, snapshot(path))
+                if path.is_symlink() or path.name in self.approved[vendor]:
+                    if self.real_folder(path):
+                        self.checked += 1
+                        self.compare(f"{key}/{path.name}", label, path)
                 else:
-                    self.fail(f"{label}: {vendor} skill name is not approved", describe_unapproved(path))
+                    self.check_unknown(path, f"{vendor} skill name is not approved")
 
     def check_synced(self, folder: Path) -> None:
         if not self.real_folder(folder):
@@ -277,7 +275,7 @@ class Audit:
                         self.notice(f"{label}: unexpected file")
                     continue
                 label += f" ({', '.join(child.name for child in entries(path)) or 'empty'})"
-                self.compare(f"trash/{path.name}", label, path, snapshot(path))
+                self.compare(f"trash/{path.name}", label, path)
                 if self.baseline is None:
                     self.notice(f"{label}: retired skill is still on disk")
 
@@ -315,17 +313,20 @@ class Audit:
         elif not any(target.is_relative_to(checkout) for checkout in self.checkouts):
             self.fail(f"{label}: link to an unapproved source: {target}")
 
-    def check_unknown(self, path: Path) -> None:
+    def check_unknown(self, path: Path, problem: str = "skill has no approved source") -> None:
+        """Fail on content that an agent can load. An empty folder is not a finding."""
         label = self.label(path)
         if not path.is_dir():
             if path.suffix.lower() == ".md":
                 self.fail(f"{label}: unapproved skill file")
             else:
                 self.notice(f"{label}: unexpected file")
-        elif any(can_hold_skill(item) for item in walk(path, list_unreadable=True)):
+            return
+        found = walk(path, list_unreadable=True)
+        if any(can_hold_skill(item) for item in found):
             self.checked += 1
-            self.fail(f"{label}: skill has no approved source", describe_unapproved(path))
-        else:
+            self.fail(f"{label}: {problem}", describe(path, [str(item.relative_to(path)) for item in found]))
+        elif found:
             self.notice(f"{label}: folder has no SKILL.md; it can be a leftover")
 
     def private_checkouts(self) -> list[Path]:

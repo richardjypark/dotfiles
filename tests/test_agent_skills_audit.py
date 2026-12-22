@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import pty
+import runpy
 import select
 import shutil
 import subprocess
@@ -13,6 +16,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 from temp import temporary_directory  # noqa: E402
@@ -23,13 +27,32 @@ SCRIPT = ROOT / "dot_local/bin/executable_agent-skills-audit"
 HEALTH_CHECK = ROOT / "dot_local/bin/executable_chezmoi-health-check"
 APPROVED = ROOT / "private_dot_config/private_dotfiles/approved-agent-skills.json"
 REPO_SKILLS = ROOT / "private_dot_agents/private_skills"
+AUDIT_MAIN = runpy.run_path(str(SCRIPT))["main"]
+
+
+class Terminal(io.StringIO):
+    def isatty(self) -> bool:
+        return True
 
 
 class AgentSkillsAuditTest(unittest.TestCase):
-    def setUp(self) -> None:
+    opened: list[str] | None = None
+
+    @classmethod
+    def setUpClass(cls) -> None:
         context = temporary_directory()
-        self.temp = Path(context.__enter__()).resolve()
-        self.addCleanup(context.__exit__, None, None, None)
+        cls.root = Path(context.__enter__()).resolve()
+        cls.addClassCleanup(context.__exit__, None, None, None)
+        sys.addaudithook(cls.record_open)
+
+    @classmethod
+    def record_open(cls, event: str, arguments: tuple) -> None:
+        if cls.opened is not None and event in ("open", "os.listdir", "os.scandir") \
+                and isinstance(arguments[0], (str, bytes, os.PathLike)):
+            cls.opened.append(os.path.realpath(os.fsdecode(arguments[0])))
+
+    def setUp(self) -> None:
+        self.temp = self.root / self._testMethodName
         self.addCleanup(self.make_writable)
         self.home = self.temp / "home"
         self.source = self.temp / "source"
@@ -55,7 +78,7 @@ class AgentSkillsAuditTest(unittest.TestCase):
                         GIT_CONFIG_GLOBAL="/dev/null", GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@example.invalid",
                         GIT_COMMITTER_NAME="test", GIT_COMMITTER_EMAIL="test@example.invalid",
                         GIT_CEILING_DIRECTORIES=str(self.temp))
-        self.command = [sys.executable, str(SCRIPT), "--omarchy-skills", str(self.omarchy)]
+        self.command = [str(SCRIPT), "--omarchy-skills", str(self.omarchy)]
 
     def make_writable(self) -> None:
         for path in [self.omarchy, *self.omarchy.rglob("*")]:
@@ -65,20 +88,27 @@ class AgentSkillsAuditTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
+    def run_main(self, arguments: list[str], stdin: io.StringIO, stdout: io.StringIO) -> tuple[int, str]:
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(sys, "stdin", stdin), \
+                mock.patch.object(sys, "argv", [*self.command, *arguments]), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stdout):
+            return AUDIT_MAIN(), stdout.getvalue()
+
     def audit(self, expected: int, *arguments: str) -> str:
-        result = subprocess.run([*self.command, *arguments], env=self.env, capture_output=True, text=True,
-                                stdin=subprocess.DEVNULL)
-        output = result.stdout + result.stderr
-        self.assertEqual(result.returncode, expected, output)
-        self.assertNotIn("Traceback", output)
+        code, output = self.run_main(list(arguments), io.StringIO(), io.StringIO())
+        self.assertEqual(code, expected, output)
         return output
 
     def answer_prompt(self, answer: str) -> tuple[int, str]:
+        return self.run_main(["--accept"], Terminal(answer), Terminal())
+
+    def answer_prompt_in_a_real_terminal(self, answer: str) -> tuple[int, str]:
         parent, child = pty.openpty()
         output = b""
         deadline = time.monotonic() + 30
         os.write(parent, answer.encode())
-        process = subprocess.Popen([*self.command, "--accept"], env=self.env, stdin=child, stdout=child, stderr=child)
+        process = subprocess.Popen([sys.executable, *self.command, "--accept"], env=self.env, stdin=child, stdout=child,
+                                   stderr=child)
         try:
             while True:
                 if select.select([parent], [], [], 0.1)[0]:
@@ -115,7 +145,8 @@ class AgentSkillsAuditTest(unittest.TestCase):
         self.assertFalse(self.baseline.exists())
 
     def test_accepted_host_is_clean(self) -> None:
-        self.assertEqual(self.accept(), 0)
+        code, output = self.answer_prompt_in_a_real_terminal("yes\n")
+        self.assertEqual(code, 0, output)
         self.assertIn("0 failure(s), 0 notice(s)", self.audit(0))
         self.assertEqual(self.baseline.stat().st_mode & 0o777, 0o600)
 
@@ -179,6 +210,7 @@ class AgentSkillsAuditTest(unittest.TestCase):
         self.assertIn("SKILL.md [unreadable]", output)
         self.assertIn("[INCOMPLETE] jj: ", output)
         shutil.rmtree(self.skills / "react")
+        self.write(self.baseline, '{"skills": {}}')
         locked = self.skills / ".system/imagegen/locked"
         locked.mkdir()
         self.addCleanup(locked.chmod, 0o700)
@@ -186,8 +218,38 @@ class AgentSkillsAuditTest(unittest.TestCase):
         output = self.audit(2)
         self.assertIn("[INCOMPLETE] jj: ", output)
         self.assertIn("[INCOMPLETE] .system/imagegen: ", output)
+        self.baseline.unlink()
         self.assertEqual(self.accept(), 2)
         self.assertFalse(self.baseline.exists())
+
+    def test_vendor_files_are_read_only_when_a_baseline_exists(self) -> None:
+        skill = str(self.skills / ".system/imagegen/SKILL.md")
+        self.assertNotIn(skill, self.opened_by_the_audit())
+        self.accept()
+        self.assertIn(skill, self.opened_by_the_audit())
+
+    def opened_by_the_audit(self) -> list[str]:
+        type(self).opened = opened = []
+        try:
+            self.audit(0)
+        finally:
+            type(self).opened = None
+        return opened
+
+    def test_links_do_not_lead_the_audit_to_sensitive_files(self) -> None:
+        for name in (".ssh/id_ed25519", ".gnupg/key", ".aws/credentials", ".config/dotfiles/r2.env"):
+            self.write(self.home / name, "secret")
+            for skill in (".system/imagegen", "synced/account/pdf", ".trash/1-2/old"):
+                self.write(self.skills / skill / "SKILL.md", "x")
+                link = self.skills / skill / name.replace("/", "-")
+                link.symlink_to(self.home / name)
+                link.with_name(f"{link.name}-folder").symlink_to((self.home / name).parent)
+        self.accept()
+        opened = self.opened_by_the_audit()
+        self.assertIn(str(self.skills / ".system/imagegen/SKILL.md"), opened)
+        allowed = [str(path) for path in (self.skills, self.source, self.config / "approved-agent-skills.json",
+                                          self.baseline)]
+        self.assertEqual([path for path in opened if not path.startswith(tuple(allowed))], [])
 
     @unittest.skipIf(os.geteuid() == 0, "root can read every file")
     def test_unknown_folder_that_cannot_be_read_fails(self) -> None:
@@ -245,6 +307,18 @@ class AgentSkillsAuditTest(unittest.TestCase):
         self.assertEqual(self.accept(), 1)
         self.assertIn("2 failure(s)", self.audit(1))
 
+    def test_vendor_working_files_are_not_failures(self) -> None:
+        staging = self.skills / "synced/account/.staging"
+        (staging / "1-2").mkdir(parents=True)
+        self.assertNotIn(".staging", self.audit(0))
+        self.write(self.skills / "synced/account/state.db", "x")
+        self.write(staging / "1-2/part", "x")
+        output = self.audit(0)
+        self.assertIn("[NOTICE] synced/account/state.db: unexpected file", output)
+        self.assertIn("[NOTICE] synced/account/.staging: folder has no SKILL.md", output)
+        self.write(staging / "1-2/SKILL.md", "x")
+        self.assertIn("synced/account/.staging: claude skill name is not approved", self.audit(1))
+
     def test_local_list_approves_a_private_name(self) -> None:
         self.write(self.skills / "synced/account/mine/SKILL.md", "x")
         self.write(self.config / "approved-agent-skills.local.json", '{"claude": ["mine"]}')
@@ -275,8 +349,9 @@ class AgentSkillsAuditTest(unittest.TestCase):
         for name in (".system", ".trash", "synced/other"):
             (self.skills / name).symlink_to(self.temp / "elsewhere")
         output = self.audit(1)
-        for name in (".system", ".trash", "synced/other", "synced/account/SKILL.md"):
+        for name in (".system", ".trash", "synced/other"):
             self.assertIn(f"[FAIL] {name}: expected a real folder", output)
+        self.assertIn("[FAIL] synced/account/SKILL.md: unapproved skill file", output)
 
     def test_unexpected_and_missing_entries_are_notices(self) -> None:
         self.write(self.skills / "notes.txt", "x")
@@ -408,7 +483,7 @@ class AgentSkillsAuditTest(unittest.TestCase):
 
     def test_accept_needs_a_terminal_and_a_yes(self) -> None:
         self.assertIn("--accept needs a terminal", self.audit(2, "--accept"))
-        for answer in ("no\n", "\x04"):
+        for answer in ("no\n", ""):
             with self.subTest(answer=answer):
                 code, output = self.answer_prompt(answer)
                 self.assertEqual(code, 2)
