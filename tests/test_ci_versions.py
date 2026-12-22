@@ -55,6 +55,20 @@ class CiVersionTest(unittest.TestCase):
                 owner = action.split("/", 1)[0]
                 self.assertIn(owner, TRUSTED_OWNERS, f"{path.name} uses third-party action {action} near secrets")
 
+    def test_go_build_caches_stay_separate_and_away_from_secrets(self):
+        workflows = ROOT / ".github/workflows"
+        for path in sorted(workflows.glob("*.yml")):
+            text = path.read_text()
+            if "secrets." in text:
+                self.assertEqual(text.count("actions/setup-go@"), text.count("cache: false"), path.name)
+        self.assertRegex((workflows / "secret-scan.yml").read_text(),
+                         r"cache-dependency-path: \|\n\s+\.github/tools/go\.sum\n\s+\.github/workflows/secret-scan\.yml\n")
+
+    def test_pull_requests_use_intel_macos_and_pushes_use_apple_silicon(self):
+        text = (ROOT / ".github/workflows/repository-validation.yml").read_text()
+        self.assertIn("os: [ubuntu-24.04, macos-26]\n", text)
+        self.assertIn("matrix.os == 'macos-26' && github.event_name != 'push' && 'macos-26-intel' || matrix.os", text)
+
     def test_dependabot_separates_github_owned_and_third_party_actions(self):
         config = (ROOT / ".github/dependabot.yml").read_text()
         self.assertIn("github-owned-actions:", config)
