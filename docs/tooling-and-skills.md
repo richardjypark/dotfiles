@@ -55,20 +55,20 @@ For a one-off exception to the tracked client config, use a per-run override, su
 
 ### Agent Skills Audit
 
-A skill gives instructions to an agent that runs with your permissions, so treat it as code. `agent-skills-audit` checks each skill in `~/.agents/skills` by its source. It runs no skill code and makes no network call. `chezmoi-health-check` runs it too.
+A skill gives instructions to an agent that runs with your permissions, so treat it as code. `agent-skills-audit` checks each skill in `~/.agents/skills`, and in Pi's own `~/.pi/agent/skills`, by its source. It runs no skill code and makes no network call. `chezmoi-health-check` runs it too.
 
 | Source | Failure | Notice |
 | --- | --- | --- |
-| This repo | Any difference from `private_dot_agents/private_skills/`, which includes a source edit that is not applied yet | Skill not installed |
+| This repo | Any difference from `private_dot_agents/private_skills/`, which includes a source edit that is not applied yet, and a file that the source no longer has (chezmoi does not remove it) | Skill not installed |
 | Omarchy package | Link to another place, or files that your account can write | Broken link |
 | Codex (`.system/`), Claude (`synced/`) | Name not in the approved list | Content differs from the baseline |
-| Private repos | Link outside a configured checkout, or a checkout with local changes | New commit, or files that Git ignores |
-| Anything else with a `SKILL.md` | Always | |
+| Private repos | Link outside a configured checkout, or a checkout with local changes | New commit, or a change in the names of the files that Git ignores |
+| Anything else | A `SKILL.md`, a loose `.md` file, a link to a folder, or a folder that cannot be read | Other files, and folders without a `SKILL.md` |
 
-- Exit codes: 0 for no failure, 1 for a failure, and 2 for an incomplete check.
+- Exit codes: 0 for no failure, 1 for a failure, and 2 for an incomplete check, such as a file that cannot be read. An error in one skill does not stop the other checks, and a failure wins over an incomplete check. `--accept` also gives 2 when it does not save the baseline.
 - To approve a new vendor name, add it to `private_dot_config/private_dotfiles/approved-agent-skills.json` in a pull request. Put the name of a private claude.ai skill in the unmanaged `~/.config/dotfiles/approved-agent-skills.local.json`, which has the same format.
-- To accept changed content, run `agent-skills-audit --accept` in a terminal. The baseline is `~/.local/state/dotfiles/agent-skills-baseline.json`. `--accept` does not clear a failure. Agents must not run it.
-- The marks `script`, `executable`, `binary`, `node_modules`, and `link leaves the skill` show what to read first. They do not prove that a file is malware.
-- `.trash/` holds skills that were removed from the tree. The audit reports them because it is not known if each client ignores them.
+- To accept changed content, run `agent-skills-audit --accept` in a terminal. It lists the new and changed content first (at most 8 files for each skill), and it saves nothing when the check is incomplete. The baseline is `~/.local/state/dotfiles/agent-skills-baseline.json`; if it is damaged, delete it and run the command again. `--accept` does not clear a failure. Agents must not run it.
+- The marks `script`, `executable`, `binary`, `node_modules`, `unreadable`, and `link leaves the skill` show what to read first. They do not prove that a file is malware.
+- `.trash/` holds skills that were removed from the tree. Claude Code 2.1.354, Codex 0.177.4, and Pi 1.10.0 did not load skills from its subfolders in a test, so these are notices. Claude Code did load `.trash/SKILL.md`, so that file is a failure. Antigravity CLI was not tested.
 
-Limits: the audit finds a bad skill only after the install, so the skill can already have run. A program with your permissions can change the baseline, the local list, or the command. The audit does not cover plugins or the skill folders of other projects. The sandbox and the credential deny rules stay the main protection.
+Limits: the audit finds a bad skill only after the install, so the skill can already have run. A program with your permissions can change the baseline, the local list, or the command. The audit does not cover plugins, Pi packages, skills in `~/.gemini`, or the skill folders of other projects. The sandbox and the credential deny rules stay the main protection.
