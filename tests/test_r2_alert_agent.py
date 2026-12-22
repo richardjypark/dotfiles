@@ -513,7 +513,7 @@ class PollerTest(unittest.TestCase):
 
     def test_a_missing_key_does_not_make_ssh_use_the_personal_keys(self):
         import subprocess
-        key = self.tmp / "no-key"
+        key = self.tmp / "no key"
         self.config["ssh_key"] = str(key)
         self.poll()
         argv = next(argv for argv, _, _ in self.host.calls if argv[0] == "ssh")
