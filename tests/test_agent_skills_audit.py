@@ -452,7 +452,11 @@ class HealthCheckTest(unittest.TestCase):
             (2, "[INCOMPLETE] jj", "[WARN] Agent skills audit is incomplete\n[INCOMPLETE] jj"),
         ):
             with self.subTest(status=status, output=output):
-                self.assertIn(expected, self.health(status, output).stdout)
+                result = self.health(status, output)
+                self.assertIn(expected, result.stdout)
+                self.assertEqual(result.returncode, int("[FAIL]" in result.stdout), result.stdout)
+                if sys.platform != "darwin":
+                    self.assertEqual(result.returncode, int(status == 1), result.stdout)
 
     def test_missing_audit_command_is_a_warning(self) -> None:
         (self.tools / "agent-skills-audit").unlink()

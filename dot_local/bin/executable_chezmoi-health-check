@@ -668,3 +668,4 @@ else
 fi
 
 vecho ""
+[ "$FAIL_COUNT" -eq 0 ] || exit 1
