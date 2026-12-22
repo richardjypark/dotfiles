@@ -266,12 +266,18 @@ jq = "1.7.1"
         self.assertNotIn("feedbackDrafts", settings)
         self.assertEqual(settings["statusLine"]["refreshInterval"], 30)
         self.assertEqual(settings["vimInsertModeRemaps"], {"jj": "<Esc>"})
+        self.assertIs(settings["showThinkingSummaries"], True)
+        self.assertIs(settings["showClearContextOnPlanAccept"], True)
+        self.assertEqual(settings["maxProseWidth"], 100)
+        self.assertNotIn("model", settings)
         self.assertEqual(status, "")
-        chosen = {"vimInsertModeRemaps": {},
+        reading = {"showThinkingSummaries": False, "showClearContextOnPlanAccept": False, "maxProseWidth": 80}
+        chosen = {**reading, "vimInsertModeRemaps": {},
                   "statusLine": {"type": "command", "command": command, "refreshInterval": 5}}
         settings, status = self.apply_to(CLAUDE, ".claude/settings.json", json.dumps(chosen), parse=json.loads)
         self.assertEqual(settings["statusLine"], chosen["statusLine"])
         self.assertEqual(settings["vimInsertModeRemaps"], {})
+        self.assertEqual({key: settings[key] for key in reading}, reading)
         self.assertEqual(status, "")
 
     def test_claude_keeps_user_rules_and_adds_managed_rules_once(self):
@@ -302,6 +308,8 @@ jq = "1.7.1"
                            "autoMode": {"allow": ["$defaults", tests_allow]},
                            "skillOverrides": claude_managed_skill_overrides(),
                            "vimInsertModeRemaps": {"jk": "<Esc>"},
+                           "showThinkingSummaries": True, "showClearContextOnPlanAccept": False,
+                           "maxProseWidth": 90,
                            "skipDangerousModePermissionPrompt": False}, indent=1) + "\n"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -324,6 +332,8 @@ jq = "1.7.1"
             target.unlink()
             subprocess.run(command + ["apply", "--no-tty"], env=env, check=True, capture_output=True)
             created = json.loads(target.read_text())
+            self.assertEqual(created["model"], "claude-opus-5-6")
+            self.assertEqual(created["modelSettings"], {"claude-opus-5-6": {"effortLevel": "low"}})
             self.assertIs(created["skipDangerousModePermissionPrompt"], False)
             self.assertEqual(created["permissions"]["deny"], deny)
             self.assertEqual(created["autoMode"]["allow"], ["$defaults", tests_allow])

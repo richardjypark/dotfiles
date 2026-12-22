@@ -9,6 +9,8 @@
     none, so the cold-cache item and the branch stay current while idle.
   - vimInsertModeRemaps maps jj to Escape when the key is missing. It has an
     effect only with editorMode "vim". A map the user sets, such as {}, stays.
+  - showThinkingSummaries (true), showClearContextOnPlanAccept (true), and
+    maxProseWidth (100) are added when missing. Values the user sets stay.
   - feedbackDrafts is removed: Claude Code dropped this setting.
   - skipDangerousModePermissionPrompt = true is set back to false.
   - enableAllProjectMcpServers = true is removed, so project MCP servers need
@@ -33,14 +35,18 @@
   it. A file that apply changes is written again with sorted keys.
 */ -}}
 {{- $defaults := `{
-  "model": "claude-haiku-5-5",
+  "model": "claude-opus-5-6",
+  "modelSettings": {
+    "claude-opus-5-6": {
+      "effortLevel": "low"
+    }
+  },
   "statusLine": {
     "type": "command",
     "command": "bash ~/.claude/statusline.sh",
     "refreshInterval": 30
   },
-  "skipDangerousModePermissionPrompt": false,
-  "effortLevel": "high"
+  "skipDangerousModePermissionPrompt": false
 }
 ` -}}
 {{- $managedDeny := list
@@ -72,6 +78,11 @@
 {{- end -}}
 {{- if not (hasKey $settings "vimInsertModeRemaps") -}}
 {{-   $_ := set $settings "vimInsertModeRemaps" (dict "jj" "<Esc>") -}}
+{{- end -}}
+{{- range $key, $value := dict "showThinkingSummaries" true "showClearContextOnPlanAccept" true "maxProseWidth" 100 -}}
+{{-   if not (hasKey $settings $key) -}}
+{{-     $_ := set $settings $key $value -}}
+{{-   end -}}
 {{- end -}}
 {{- $_ := unset $settings "feedbackDrafts" -}}
 {{- if eq (toString (get $settings "skipDangerousModePermissionPrompt")) "true" -}}
