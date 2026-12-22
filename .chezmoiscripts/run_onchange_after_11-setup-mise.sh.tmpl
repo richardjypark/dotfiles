@@ -7,7 +7,7 @@ MISE_CONFIG_HASH="{{ include "private_dot_config/mise/conf.d/dotfiles.toml" | sh
 PYTHON_VERSION="{{ .python.version }}"
 RESOLVED_ROLE="{{ includeTemplate "resolved-role" . }}"
 PI_AUTORESEARCH_REPO="github.com/davebcn87/pi-autoresearch"
-PI_AUTORESEARCH_SOURCE="https://$PI_AUTORESEARCH_REPO@703a8f12ce80259d65bec41029c8136ce60686ff"
+PI_AUTORESEARCH_SOURCE="https://$PI_AUTORESEARCH_REPO@da4de3e3b1d68b5421494e521f681bfb6d83cee4"
 
 if ! command -v mise >/dev/null 2>&1; then
     case "$(uname -s)" in
