@@ -511,6 +511,16 @@ class PollerTest(unittest.TestCase):
         self.assertEqual([t.split("\n")[0] for t in self.sent],
                          ["prod: 1 new alert(s)", "prod: 1 new alert(s)", "prod triage note (model, unchecked):"])
 
+    def test_a_missing_key_does_not_make_ssh_use_the_personal_keys(self):
+        import subprocess
+        key = self.tmp / "no key"
+        self.config["ssh_key"] = str(key)
+        self.poll()
+        argv = next(argv for argv, _, _ in self.host.calls if argv[0] == "ssh")
+        settings = subprocess.run([argv[0], "-G", *argv[1:]], capture_output=True, text=True, check=True).stdout
+        self.assertEqual([line for line in settings.splitlines() if line.startswith("identityfile ")],
+                         [f"identityfile {key}"])
+
     def test_sigterm_saves_the_state(self):
         import signal
         import socket

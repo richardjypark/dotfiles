@@ -313,7 +313,7 @@ check_prepare_after_trunk_rewrite() {
     : > "$case_dir/seed/.chezmoidata.toml"
     git -C "$case_dir/seed" add -A && git -C "$case_dir/seed" commit -qm first || return 1
     git -C "$case_dir/seed" push -q "file://$case_dir/remote.git" master || return 1
-    jj git clone --quiet --colocate "file://$case_dir/remote.git" "$case_dir/repo" 2>/dev/null || return 1
+    jj git clone --quiet --colocate "file://$case_dir/remote.git" "$case_dir/repo" || return 1
     repo="$case_dir/repo"
     jj --quiet -R "$repo" new 'master@origin' || return 1
     mkdir "$repo/ignored" && printf 'local\n' > "$repo/ignored/cache.txt"
@@ -352,6 +352,7 @@ test_prepare_survives_rewritten_trunk() {
         "$SCRIPT_ROOT/dot_local/bin/executable_jj-sync-trunk" > "$root/bin/jj-sync-trunk"
     chmod +x "$root/bin/jj-sync-trunk"
     export HOME="$root"
+    export XDG_CONFIG_HOME="$root/.config"
     export PATH="$root/bin:${REAL_JJ%/*}:${REAL_GIT%/*}:/usr/bin:/bin"
     export GIT_CONFIG_GLOBAL="$root/gitconfig"
     printf '[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = master\n' > "$GIT_CONFIG_GLOBAL"

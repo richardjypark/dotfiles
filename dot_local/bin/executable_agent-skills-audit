@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""Report installed agent skills that do not come from an approved source.
+
+Exit codes: 0 no failure, 1 at least one failure, 2 the check is incomplete.
+A failure wins over an incomplete check. The report lists both.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import json
+import os
+import stat
+import subprocess
+import sys
+from pathlib import Path
+from typing import Iterator, Sequence
+
+
+VENDORS = ("claude", "codex")
+SCRIPT_SUFFIXES = {".bash", ".bat", ".cjs", ".cmd", ".js", ".mjs", ".ps1", ".py", ".rb", ".sh", ".ts", ".zsh"}
+BINARY_MAGIC = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
+VENDOR_METADATA = {".codex-system-skills.marker", ".last-complete-round", "manifest.json"}
+MAX_LISTED_FILES = 8
+
+
+class Incomplete(Exception):
+    pass
+
+
+def is_finder_file(path: Path) -> bool:
+    return path.name == ".DS_Store" and path.is_file() and not path.is_symlink()
+
+
+def is_vendor_metadata(path: Path) -> bool:
+    known = path.name in VENDOR_METADATA or path.name.startswith(".bucket-")
+    return known and path.is_file() and not path.is_symlink()
+
+
+def entries(folder: Path) -> list[Path]:
+    return sorted(path for path in folder.iterdir() if not is_finder_file(path))
+
+
+def walk(folder: Path, list_unreadable: bool = False) -> list[Path]:
+    """Return the files and the links. An unreadable folder is an error, or is in the list."""
+    found = []
+
+    def unreadable(error: OSError) -> None:
+        if not list_unreadable:
+            raise error
+        found.append(Path(error.filename))
+
+    for root, folders, files in os.walk(folder, onerror=unreadable):
+        links = [name for name in folders if os.path.islink(os.path.join(root, name))]
+        found += [Path(root) / name for name in files + links]
+    return sorted(path for path in found if not is_finder_file(path))
+
+
+def fingerprint(path: Path) -> str:
+    mode = path.lstat().st_mode
+    if stat.S_ISLNK(mode):
+        return f"link:{os.readlink(path)}"
+    if not stat.S_ISREG(mode):
+        return "special"
+    prefix = "executable" if mode & 0o111 else "file"
+    return f"{prefix}:{hashlib.sha256(path.read_bytes()).hexdigest()}"
+
+
+def snapshot(folder: Path) -> dict[str, str]:
+    start = len(str(folder)) + 1
+    return {str(path)[start:]: fingerprint(path) for path in walk(folder)}
+
+
+def can_hold_skill(path: Path) -> bool:
+    return path.name.lower() == "skill.md" or os.path.isdir(path)
+
+
+def risk_marks(folder: Path, name: str) -> list[str]:
+    path = folder / name
+    marks = []
+    if "node_modules" in Path(name).parts:
+        marks.append("node_modules")
+    if os.path.islink(path):
+        if not Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder)):
+            marks.append("link leaves the skill")
+        return marks
+    if os.path.isdir(path):
+        return [*marks, "unreadable"]
+    if not os.path.isfile(path):
+        return marks
+    try:
+        with path.open("rb") as handle:
+            start = handle.read(4)
+    except OSError:
+        return [*marks, "unreadable"]
+    if start.startswith(BINARY_MAGIC):
+        marks.append("binary")
+    elif path.suffix.lower() in SCRIPT_SUFFIXES or start.startswith(b"#!"):
+        marks.append("script")
+    if path.stat().st_mode & 0o111:
+        marks.append("executable")
+    return marks
+
+
+def describe(folder: Path, names: Sequence[str]) -> list[str]:
+    marked = [(name, risk_marks(folder, name)) for name in names]
+    marked.sort(key=lambda item: not item[1])
+    lines = [name + (f" [{', '.join(marks)}]" if marks else "") for name, marks in marked[:MAX_LISTED_FILES]]
+    if len(marked) > MAX_LISTED_FILES:
+        lines.append(f"and {len(marked) - MAX_LISTED_FILES} more")
+    return lines
+
+
+def read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise Incomplete(f"cannot read {path}: {error}") from error
+    if not isinstance(data, dict):
+        raise Incomplete(f"{path} must hold a JSON object")
+    return data
+
+
+def read_approved(managed: Path, local: Path) -> dict[str, set[str]]:
+    approved: dict[str, set[str]] = {vendor: set() for vendor in VENDORS}
+    for path in [managed, local] if os.path.lexists(local) else [managed]:
+        for vendor, names in read_json(path).items():
+            if vendor not in approved or not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+                raise Incomplete(f"{path} may hold only lists of names under: {', '.join(VENDORS)}")
+            approved[vendor].update(names)
+    return approved
+
+
+class Audit:
+    def __init__(self, home: Path, source: Path, omarchy: Path, approved: dict[str, set[str]]) -> None:
+        self.home = home
+        self.skills = home / ".agents/skills"
+        self.source = source / "private_dot_agents/private_skills"
+        self.omarchy = omarchy
+        self.approved = approved
+        self.checkouts: list[Path] = []
+        self.failures: list[list[str]] = []
+        self.incomplete: list[list[str]] = []
+        self.notices: list[list[str]] = []
+        self.checked = 0
+
+    def fail(self, message: str, files: Sequence[str] = ()) -> None:
+        self.failures.append([message, *files])
+
+    def notice(self, message: str, files: Sequence[str] = ()) -> None:
+        self.notices.append([message, *files])
+
+    @contextlib.contextmanager
+    def step(self, label: str) -> Iterator[None]:
+        """Record an error in one check, so that it does not stop the other checks."""
+        try:
+            yield
+        except (Incomplete, OSError, RuntimeError, UnicodeDecodeError) as error:
+            self.incomplete.append([f"{label}: {error}"])
+
+    def label(self, path: Path) -> str:
+        if path.is_relative_to(self.skills):
+            return str(path.relative_to(self.skills))
+        return f"~/{path.relative_to(self.home)}"
+
+    def run(self) -> None:
+        with self.step("client links"):
+            self.check_client_links()
+        with self.step("private-skills.repos"):
+            self.checkouts = self.private_checkouts()
+        with self.step("~/.pi/agent/skills"):
+            self.check_pi_folder(self.home / ".pi/agent/skills")
+        if not self.skills.is_dir():
+            self.notice(f"{self.skills} does not exist")
+            return
+        if not self.source.is_dir():
+            raise Incomplete(f"cannot find the repo skills in {self.source}")
+        repo_names = {path.name for path in entries(self.source) if path.is_dir()}
+        for path in entries(self.skills):
+            with self.step(path.name):
+                if path.name == ".system":
+                    self.check_vendor_folder("codex", path)
+                elif path.name == "synced":
+                    self.check_synced(path)
+                elif path.name == ".trash":
+                    self.check_trash(path)
+                elif path.name in repo_names:
+                    self.check_repo_skill(path)
+                else:
+                    self.check_other(path)
+        for name in sorted(repo_names):
+            if not os.path.lexists(self.skills / name):
+                self.notice(f"{name}: repo skill is not installed")
+        for checkout in self.checkouts:
+            with self.step(f"private checkout {checkout}"):
+                self.check_checkout(checkout)
+
+    def check_client_links(self) -> None:
+        for client in (".claude", ".codex"):
+            link = self.home / client / "skills"
+            same = link.is_symlink() and os.path.realpath(link) == os.path.realpath(self.skills)
+            if os.path.lexists(link) and not same:
+                self.fail(f"~/{client}/skills is not a link to ~/.agents/skills")
+
+    def check_pi_folder(self, folder: Path) -> None:
+        if not folder.is_dir() or os.path.realpath(folder) == os.path.realpath(self.skills):
+            return
+        for path in entries(folder):
+            with self.step(self.label(path)):
+                self.check_other(path)
+
+    def real_folder(self, path: Path) -> bool:
+        if path.is_symlink() or not path.is_dir():
+            self.fail(f"{self.label(path)}: expected a real folder")
+            return False
+        return True
+
+    def check_vendor_folder(self, vendor: str, folder: Path) -> None:
+        if not self.real_folder(folder):
+            return
+        for path in entries(folder):
+            if is_vendor_metadata(path):
+                continue
+            with self.step(self.label(path)):
+                if path.is_symlink() or path.name in self.approved[vendor]:
+                    if self.real_folder(path):
+                        self.checked += 1
+                else:
+                    self.check_unknown(path, f"{vendor} skill name is not approved")
+
+    def check_synced(self, folder: Path) -> None:
+        if not self.real_folder(folder):
+            return
+        for account in entries(folder):
+            if is_vendor_metadata(account):
+                continue
+            with self.step(self.label(account)):
+                self.check_vendor_folder("claude", account)
+
+    def check_trash(self, folder: Path) -> None:
+        if not self.real_folder(folder):
+            return
+        for path in entries(folder):
+            label = self.label(path)
+            with self.step(label):
+                if path.is_dir() and not path.is_symlink():
+                    names = ", ".join(child.name for child in entries(path)) or "empty"
+                    self.notice(f"{label} ({names}): retired skill is still on disk")
+                elif path.name.lower() == "skill.md":
+                    self.fail(f"{label}: Claude Code loads this file as a skill")
+                else:
+                    self.notice(f"{label}: unexpected file")
+
+    def check_repo_skill(self, path: Path) -> None:
+        if not self.real_folder(path):
+            return
+        self.checked += 1
+        source, installed = snapshot(self.source / path.name), snapshot(path)
+        changed = sorted(name for name in source if installed.get(name) != source[name])
+        extra = sorted(installed.keys() - source.keys())
+        if changed:
+            self.fail(f"{path.name}: differs from the repo source; run chezmoi diff", describe(path, changed))
+        if extra:
+            self.fail(f"{path.name}: holds files that are not in the repo source; chezmoi does not remove them",
+                      describe(path, extra))
+
+    def check_other(self, path: Path) -> None:
+        if path.is_symlink():
+            self.check_link(path)
+        else:
+            self.check_unknown(path)
+
+    def check_link(self, path: Path) -> None:
+        label = self.label(path)
+        self.checked += 1
+        try:
+            target = path.resolve(strict=True)
+        except (OSError, RuntimeError):
+            self.notice(f"{label}: broken link to {os.readlink(path)}")
+            return
+        if target.parent == self.omarchy.resolve():
+            writable = [item for item in [target, *target.rglob("*")] if os.access(item, os.W_OK)]
+            if writable:
+                self.fail(f"{label}: your account can write the Omarchy skill {writable[0]}")
+        elif not any(target.is_relative_to(checkout) for checkout in self.checkouts):
+            self.fail(f"{label}: link to an unapproved source: {target}")
+
+    def check_unknown(self, path: Path, problem: str = "skill has no approved source") -> None:
+        """Fail on content that an agent can load. An empty folder is not a finding."""
+        label = self.label(path)
+        if not path.is_dir():
+            if path.suffix.lower() == ".md":
+                self.fail(f"{label}: unapproved skill file")
+            else:
+                self.notice(f"{label}: unexpected file")
+            return
+        found = walk(path, list_unreadable=True)
+        if any(can_hold_skill(item) for item in found):
+            self.checked += 1
+            self.fail(f"{label}: {problem}", describe(path, [str(item.relative_to(path)) for item in found]))
+        elif found:
+            self.notice(f"{label}: folder has no SKILL.md; it can be a leftover")
+
+    def private_checkouts(self) -> list[Path]:
+        config = self.home / ".config/dotfiles/private-skills.repos"
+        if not config.is_file():
+            return []
+        found = []
+        for line in config.read_text(encoding="utf-8").splitlines():
+            fields = line.split()
+            if not fields or fields[0].startswith("#"):
+                continue
+            if len(fields) > 1:
+                relative = fields[1].removeprefix("~/") if fields[1] != "~" else ""
+                path = self.home / relative
+            else:
+                name = fields[0].rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
+                path = self.home / ".local/share/private-skills" / name
+            if path.is_dir():
+                found.append(path.resolve())
+            else:
+                self.notice(f"private checkout is missing: {path}")
+        return found
+
+    def git(self, checkout: Path, *arguments: str) -> str:
+        command = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", str(checkout), *arguments]
+        try:
+            result = subprocess.run(command, capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=30,
+                                    stdin=subprocess.DEVNULL, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise Incomplete(str(error)) from error
+        if result.returncode != 0:
+            raise Incomplete(" ".join(result.stderr.split()))
+        return result.stdout.rstrip("\n")
+
+    def check_checkout(self, checkout: Path) -> None:
+        output = self.git(checkout, "status", "--porcelain", "-z", "--untracked-files=all")
+        if any(line and not is_finder_file(checkout / line[3:]) for line in output.split("\0")):
+            self.fail(f"private checkout has local changes: {checkout}")
+
+
+def printable(text: str) -> str:
+    return text.encode("unicode_escape").decode("ascii")
+
+
+def report(audit: Audit) -> None:
+    for mark, findings in (("FAIL", audit.failures), ("INCOMPLETE", audit.incomplete), ("NOTICE", audit.notices)):
+        for message, *files in findings:
+            print(f"[{mark}] {printable(message)}" + (":" if files else ""))
+            for line in files:
+                print(f"    {printable(line)}")
+    print(f"Agent skills: {audit.checked} checked, {len(audit.failures)} failure(s), {len(audit.notices)} notice(s), "
+          f"{len(audit.incomplete)} incomplete")
+
+
+def main() -> int:
+    home = Path.home()
+    config = home / ".config/dotfiles"
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--source", type=Path, help="chezmoi source directory",
+                        default=Path(os.environ.get("CHEZMOI_SOURCE_DIR") or home / ".local/share/chezmoi"))
+    parser.add_argument("--approved", type=Path, default=config / "approved-agent-skills.json",
+                        help="managed list of approved vendor skill names")
+    parser.add_argument("--omarchy-skills", type=Path, default=Path("/usr/share/omarchy/default/agents/skills"),
+                        help="folder of the packaged Omarchy skills")
+    options = parser.parse_args()
+
+    try:
+        approved = read_approved(options.approved, config / "approved-agent-skills.local.json")
+        audit = Audit(home, options.source, options.omarchy_skills, approved)
+        with audit.step("agent skills"):
+            audit.run()
+        report(audit)
+    except (Incomplete, OSError) as error:
+        print(f"[INCOMPLETE] {printable(str(error))}", file=sys.stderr)
+        return 2
+    if audit.failures:
+        return 1
+    return 2 if audit.incomplete else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

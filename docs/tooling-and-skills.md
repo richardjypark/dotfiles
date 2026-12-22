@@ -13,7 +13,7 @@ uv remains the Python owner.
 - `czm`: macOS maintenance wrapper with compatible no-argument full maintenance plus `--system-only`, `--plan`, and `--verbose`. Full mode requires a clean current JJ change, preserves greedy-cask upgrades, atomically bumps pins, uses JJ diff output for conditional final apply, and treats final Homebrew cleanup as warning-only housekeeping.
 - `czclean`: managed `~/.local/bin/czclean` manual storage cleanup helper. It defaults to dry-run, runs conservative package-manager/temp cleanup with `--yes`, and keeps Claude history, Docker cleanup, Docker volumes, chezmoi download cache deletion, and aggressive pruning behind explicit flags.
 - `czvc`: managed `~/.local/bin/czvc` command that checks pinned versions and exits non-zero when API/network errors make the check incomplete.
-- `chezmoi-health-check`: managed `~/.local/bin/chezmoi-health-check` command that audits key tools, config files, bootstrap security defaults, and agent configuration safety/routing checks.
+- `chezmoi-health-check`: managed `~/.local/bin/chezmoi-health-check` command that audits key tools, config files, bootstrap security defaults, and agent configuration safety/routing checks. It exits 1 when a check fails, so `czu --reviewed` then keeps the previous receipt. Warnings do not change the exit status.
 - `dotfiles-secret-scan`: managed `~/.local/bin/dotfiles-secret-scan` command that runs redacted gitleaks scans over full Git history, the current worktree, or staged Git changes for hook usage. It installs the pinned gitleaks version into the user cache when gitleaks is missing and Go is available.
 - `dotfiles-push`: managed publisher for one explicit JJ bookmark. It checks private source paths, outgoing commit emails, and secrets before pushing. Each clone can use it through a repo-local `jj push` alias; see `docs/secrets-management.md`.
 - `chezmoi-rerun-script`: managed `~/.local/bin/chezmoi-rerun-script` command that clears remembered `run_onchange_*` state for a given source script so the next apply reruns it.
@@ -52,3 +52,23 @@ Hooks run outside the sandbox, so a hook may run only files that sandboxed comma
 Claude Code sends the name and description of each skill it can start on every request, so skills you never use still cost tokens. `private_dot_claude/modify_private_settings.json` adds a `skillOverrides` entry of `user-invocable-only` to `~/.claude/settings.json` for each skill in its `$managedSkillOverrides` list that the file does not name yet: the skills that sync from claude.ai (`anthropic-skills:*`, such as the widget builders and the morning brief) and bundled skills that this setup does not use. Claude no longer sees them, and `/name` still runs them. To give Claude one of them again, set its entry to `on`; apply keeps a state you set. `claude-api` stays visible because `/doctor prompt-audit` hands off to it. The Claude Code skills docs say that the `/skills` menu saves to `.claude/settings.local.json`, which this repo tracks, so set states in `~/.claude/settings.json` instead. `claude -p /context` lists the skills in the listing and their token cost without a model call.
 
 For a one-off exception to the tracked client config, use a per-run override, such as `codex -c 'projects."/path/to/repo".trust_level="untrusted"'` or `claude --settings /path/to/settings.json --setting-sources user,project,local`.
+
+### Agent Skills Audit
+
+A skill gives instructions to an agent that runs with your permissions, so treat it as code. `agent-skills-audit` checks each skill in `~/.agents/skills`, and in Pi's own `~/.pi/agent/skills`, by its source. It runs no skill code and makes no network call. It does not follow links inside a skill, so a link cannot lead it to a private file such as an SSH key. `chezmoi-health-check` runs it too.
+
+| Source | Failure | Notice |
+| --- | --- | --- |
+| This repo | Any difference from `private_dot_agents/private_skills/`, which includes a source edit that is not applied yet, and a file that the source no longer has (chezmoi does not remove it) | Skill not installed |
+| Omarchy package | Link to another place, or files that your account can write | Broken link |
+| Codex (`.system/`), Claude (`synced/`) | A skill whose name is not in the approved list | A file that is not part of a skill |
+| Private repos | Link outside a configured checkout, or a checkout with local changes | Missing checkout |
+| Anything else | A `SKILL.md`, a loose `.md` file, a link to a folder, or a folder that cannot be read | Other files, and folders without a `SKILL.md`. An empty folder is not reported |
+
+- Exit codes: 0 for no failure, 1 for a failure, and 2 for an incomplete check, such as a file that cannot be read. An error in one skill does not stop the other checks, and a failure wins over an incomplete check.
+- To approve a new vendor name, add it to `private_dot_config/private_dotfiles/approved-agent-skills.json` in a pull request. Put the name of a private claude.ai skill in the unmanaged `~/.config/dotfiles/approved-agent-skills.local.json`, which has the same format.
+- The audit does not read the files of an approved vendor skill, and it does not compare the commits of a private repo. Vendors change their skills often, so a report of each change would hide the important findings.
+- The marks `script`, `executable`, `binary`, `node_modules`, `unreadable`, and `link leaves the skill` show what to read first. They do not prove that a file is malware.
+- `.trash/` holds skills that were removed from the tree. Claude Code 2.1.354, Codex 0.177.4, and Pi 1.10.0 did not load skills from its subfolders in a test, so these are notices. Claude Code did load `.trash/SKILL.md`, so that file is a failure. Antigravity CLI was not tested. To clear a notice, delete the folder.
+
+Limits: the audit finds a bad skill only after the install, so the skill can already have run. A program with your permissions can change an approved skill, the local list, or the command. The audit does not cover plugins, Pi packages, skills in `~/.gemini`, or the skill folders of other projects. The sandbox and the credential deny rules stay the main protection.

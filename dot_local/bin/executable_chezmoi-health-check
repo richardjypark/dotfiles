@@ -356,6 +356,25 @@ else
     check_warn "$SHARED_SKILLS_DIR missing"
 fi
 
+if is_installed agent-skills-audit; then
+    skills_audit_status=0
+    skills_audit_output="$(CHEZMOI_SOURCE_DIR="$CHEZMOI_SOURCE_DIR" agent-skills-audit 2>&1)" || skills_audit_status=$?
+    if [ "$skills_audit_status" -eq 1 ]; then
+        check_fail "Agent skills audit found an unapproved or changed skill"
+    elif [ "$skills_audit_status" -ne 0 ]; then
+        check_warn "Agent skills audit is incomplete"
+    elif [[ "$skills_audit_output" == *"[NOTICE]"* ]]; then
+        check_warn "Agent skills audit has notices to review"
+    else
+        check_pass "Agent skills come from approved sources"
+    fi
+    if [ "$skills_audit_status" -ne 0 ] || [[ "$skills_audit_output" == *"[NOTICE]"* ]]; then
+        eecho "$skills_audit_output"
+    fi
+else
+    check_warn "agent-skills-audit is not installed"
+fi
+
 if [ -d "$HOME/.codex" ] || is_installed codex; then
     # shellcheck disable=SC2088 # display label, not a path to expand
     check_symlink_target "$HOME/.codex/skills" "$SHARED_SKILLS_DIR" "~/.codex/skills"
@@ -649,3 +668,4 @@ else
 fi
 
 vecho ""
+[ "$FAIL_COUNT" -eq 0 ] || exit 1
