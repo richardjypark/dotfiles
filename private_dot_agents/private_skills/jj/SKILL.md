@@ -5,7 +5,7 @@ description: "Use Jujutsu (jj) for Git-backed version control: status and histor
 
 # Jujutsu Workflow
 
-Load `references/jj-reference.md` for history shaping, conflicts, recovery, and revsets.
+Load `references/jj-reference.md` for history shaping, workspaces, conflicts, recovery, and revsets.
 
 ## Workflow
 
