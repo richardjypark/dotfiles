@@ -67,20 +67,21 @@ This repo checks both file names and secret values:
    dot_local/bin/executable_dotfiles-secret-scan --staged
    ```
 
-Enable the Git hooks and the guarded JJ push alias in each clone:
+`chezmoi apply` prepares the source clone on each computer:
 
-```bash
-git config core.hooksPath .githooks
-jj config set --repo aliases.push \
-  '["util", "exec", "--", "dotfiles-push"]'
-```
+- `core.hooksPath` starts the Git hooks in `.githooks/`.
+- The push address of `origin` is `file:///use-dotfiles-push`, which does not
+  exist, so a raw `git push` or `jj git push` fails. `dotfiles-push` replaces
+  the address only for its own run.
+- `jj push` starts `dotfiles-push` in this repo. In other repos, it is
+  `jj git push`.
 
-Run `chezmoi apply` to install `dotfiles-push`, or use the source command before
-the first apply:
+`chezmoi-health-check` gives a warning for a clone without this setup. Before
+the first apply, use the source command:
 
 ```bash
 dot_local/bin/executable_dotfiles-push --bookmark my-change --remote origin
-# After installation and local alias setup:
+# After the first apply:
 jj push --bookmark my-change --remote origin
 ```
 
@@ -93,9 +94,9 @@ push.
 
 Git's pre-commit hook checks staged changes. Its pre-push hook checks outgoing
 commits and scans history. Hooks prefer the current source scanner.
-JJ does not run Git hooks: raw `jj git push` bypasses these local checks.
-Use `dotfiles-push` or the repository's `jj push` alias. The `jp` shortcut uses
-that alias. CI runs after data has reached GitHub; it cannot
+JJ does not run Git hooks, so only the blocked push address stops a raw
+`jj git push`. Use `dotfiles-push` or `jj push`. The `jp` shortcut uses
+`jj push`. CI runs after data has reached GitHub; it cannot
 prevent the first publication of a secret. Push protection adds an independent
 check for supported secret types.
 

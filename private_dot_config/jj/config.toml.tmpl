@@ -54,3 +54,9 @@ trunk-sync = ["util", "exec", "--", "jj-sync-trunk"]
 
 [snapshot]
 auto-update-stale = true
+
+# In the public dotfiles repo, check private names and secrets before each push.
+[[--scope]]
+--when.repositories = ["~/.local/share/chezmoi"]
+[--scope.aliases]
+push = ["util", "exec", "--", "dotfiles-push"]

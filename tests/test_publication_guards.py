@@ -23,6 +23,9 @@ OWNER = "richardjypark"
 LABELLED_KEY = "blue_heron" + "_ed25519"
 OTHER_REPOSITORY = OWNER + "/blue-heron"
 NAME_LIST = "# made-up names\n\ngrey-wagtail\nred-owl\n!red-owl-trail\n"
+REAL_JJ = shutil.which("jj")
+if REAL_JJ and shutil.which("mise"):
+    REAL_JJ = subprocess.run(["mise", "which", "jj"], capture_output=True, text=True).stdout.strip() or REAL_JJ
 SPEC = importlib.util.spec_from_file_location("check_public_files", GUARD)
 guard_module = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard_module)
@@ -687,6 +690,94 @@ sys.exit({self.REAL_GH_EXIT})
         (tools / "python3").symlink_to(sys.executable)
         result = self.run_command(first, "--version", env={**self.env, "PATH": f"{path}{os.pathsep}{tools}"})
         self.assertEqual((result.returncode, len(self.sent())), (127, 1), result.stderr)
+
+
+class CloneSetup(Fixture):
+    """chezmoi apply prepares a clone: the Git hooks run, and only dotfiles-push has a push address that works."""
+
+    SETUP = ROOT / ".chezmoiscripts/run_after_43-setup-publication-guard.sh"
+    BLOCKED = "file:///use-dotfiles-push"
+    ADDRESS = f"https://example.invalid/{OWNER}/dotfiles.git"
+
+    def setUp(self):
+        super().setUp()
+        self.remote = self.temp / f"server/{OWNER}/dotfiles.git"
+        settings = self.temp / "gitconfig"
+        settings.write_text(f'[url "{self.temp}/server/"]\n\tinsteadOf = https://example.invalid/\n')
+        self.env["GIT_CONFIG_GLOBAL"] = str(settings)
+        self.env.pop("CHEZMOI_SOURCE_DIR", None)
+        self.run_ok("git", "clone", "-q", "--bare", str(self.repo), str(self.remote))
+        self.clone = self.temp / ".local/share/chezmoi"
+        self.run_ok("git", "clone", "-q", self.ADDRESS, str(self.clone))
+        (self.temp / ".local/lib").symlink_to(ROOT / "dot_local/private_lib")
+
+    def setting(self, name):
+        return self.run_command("git", "config", "--local", "--get-all", name, cwd=self.clone).stdout.strip()
+
+    def test_a_new_clone_gets_the_hooks_and_the_blocked_push_address(self):
+        first = self.run_ok("bash", str(self.SETUP))
+        self.assertEqual((self.setting("core.hooksPath"), self.setting("remote.origin.pushurl")), (".githooks", self.BLOCKED))
+        self.assertEqual(first.stdout.count("Publication guard: set "), 2)
+        self.assertEqual(self.run_ok("bash", str(self.SETUP)).stdout, "")
+        self.assertEqual(self.run_ok("git", "remote", "get-url", "--push", "origin", cwd=self.clone).stdout.strip(), self.BLOCKED)
+        self.assertNotEqual(self.run_command("git", "ls-remote", self.BLOCKED, cwd=self.clone).returncode, 0)
+        self.run_ok("git", "fetch", "-q", "origin", cwd=self.clone)
+        (self.clone / "notes.txt").write_text("see red-owl\n")
+        self.run_ok("git", "add", "notes.txt", cwd=self.clone)
+        self.assert_blocked(self.run_command("git", "commit", "-qm", "test: fixture", cwd=self.clone), "list line 4")
+
+    def test_each_wrong_value_is_replaced(self):
+        for address in ("git@example.invalid:one.git", self.BLOCKED):
+            self.run_ok("git", "config", "--add", "remote.origin.pushurl", address, cwd=self.clone)
+        self.run_ok("git", "config", "core.hooksPath", ".git/hooks", cwd=self.clone)
+        self.run_ok("bash", str(self.SETUP))
+        self.assertEqual((self.setting("core.hooksPath"), self.setting("remote.origin.pushurl")), (".githooks", self.BLOCKED))
+
+    def test_setup_changes_only_a_clone_of_this_repository(self):
+        other = "https://example.invalid/other/dotfiles.git"
+        for address, source in ((self.ADDRESS, self.temp / "no-clone"), (other, self.clone),
+                                (self.ADDRESS.replace("dotfiles", "dotfiles-old"), self.clone),
+                                (self.ADDRESS.replace(OWNER, f"other-{OWNER}"), self.clone)):
+            with self.subTest(address=address, source=source.name):
+                self.run_ok("git", "remote", "set-url", "origin", address, cwd=self.clone)
+                self.run_ok("bash", str(self.SETUP), env={**self.env, "CHEZMOI_SOURCE_DIR": str(source)})
+                self.assertEqual((self.setting("core.hooksPath"), self.setting("remote.origin.pushurl")), ("", ""))
+
+    @unittest.skipUnless(REAL_JJ, "jj is required for a push to the test remote")
+    def test_only_dotfiles_push_replaces_the_blocked_address(self):
+        (self.bin / "jj").unlink()
+        (self.bin / "jj").symlink_to(REAL_JJ)
+        (self.bin / "dotfiles-push").symlink_to(PUBLISH)
+        self.write_tool("receive", f'#!/bin/sh\necho receive >> "{self.temp}/calls"\nexec git-receive-pack "$@"\n')
+        chezmoi = self.temp / "chezmoi.toml"
+        chezmoi.write_text(f'[data.jj]\nname = "test"\nemail = "{PUBLIC_EMAIL}"\n')
+        config = self.temp / "jj.toml"
+        config.write_text(self.run_ok("chezmoi", "--config", str(chezmoi), "--source", str(self.temp), "execute-template",
+                                      input=(ROOT / "private_dot_config/jj/config.toml.tmpl").read_text()).stdout)
+        self.env.update(JJ_CONFIG=str(config), XDG_CONFIG_HOME=str(self.temp / "config"), GIT_CONFIG_COUNT="1",
+                        GIT_CONFIG_KEY_0="remote.origin.receivepack", GIT_CONFIG_VALUE_0=str(self.bin / "receive"))
+        self.run_ok("bash", str(self.SETUP))
+        for folder, push in ((self.clone, '["util", "exec", "--", "dotfiles-push"]'), (self.temp / "other", '["git", "push"]')):
+            self.run_ok("jj", "git", "init", "--colocate", str(folder))
+            self.assertIn(push, self.run_ok("jj", "config", "list", "--include-defaults", "aliases.push", cwd=folder).stdout)
+
+        def publish(text, *command):
+            (self.clone / "notes.txt").write_text(text)
+            self.run_ok("jj", "commit", "-m", "test: fixture", cwd=self.clone)
+            self.run_ok("jj", "bookmark", "set", "fix/example", "-r", "@-", cwd=self.clone)
+            result = self.run_command(*command, "--bookmark", "fix/example", cwd=self.clone)
+            commit = self.run_ok("git", "rev-parse", "fix/example", cwd=self.clone).stdout
+            return result, self.run_command("git", "rev-parse", "fix/example", cwd=self.remote).stdout == commit
+
+        for text, command in (("one\n", ("bash", str(PUBLISH))), ("two\n", ("jj", "push"))):
+            result, arrived = publish(text, *command)
+            self.assertEqual((result.returncode, arrived), (0, True), result.stderr)
+        self.assertEqual(self.calls().count("receive"), 2)
+        self.assertEqual(self.setting("remote.origin.pushurl"), self.BLOCKED)
+        self.run_ok("git", "config", "remote.origin.pushurl", "file:///another-address", cwd=self.clone)
+        result, arrived = publish("three\n", "bash", str(PUBLISH))
+        self.assertEqual((bool(result.returncode), arrived), (True, False))
+        self.assertIn("another-address", result.stderr)
 
 
 if __name__ == "__main__":

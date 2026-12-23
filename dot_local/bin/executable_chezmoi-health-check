@@ -536,6 +536,14 @@ if [ "$(resolved_chezmoi_role)" != "server" ] && command -v gh >/dev/null 2>&1; 
         check_warn "Some shells start a gh that does not check text for private names (~/.local/bin must be in front in PATH)"
     fi
 fi
+if [[ "$(git -C "$CHEZMOI_SOURCE_DIR" config --get remote.origin.url 2>/dev/null)" =~ (^|[/:])richardjypark/dotfiles(\.git)?/?$ ]]; then
+    if [ "$(git -C "$CHEZMOI_SOURCE_DIR" config --get core.hooksPath)" = .githooks ] \
+        && [ "$(git -C "$CHEZMOI_SOURCE_DIR" config --get-all remote.origin.pushurl)" = file:///use-dotfiles-push ]; then
+        check_pass "Only dotfiles-push can push from $CHEZMOI_SOURCE_DIR"
+    else
+        check_warn "A raw push from $CHEZMOI_SOURCE_DIR has no check for private names; run chezmoi apply"
+    fi
+fi
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
     vecho ""
