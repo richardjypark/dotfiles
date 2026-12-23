@@ -50,8 +50,10 @@ This repo checks both file names and secret values:
    the same rules: issue and pull request titles and bodies, issue, review and
    commit comments, and the logs of the Actions runs of the last eight days. It
    prints only the rule, the GitHub link and the line, and fails on a finding.
-   It does not scan pull request review summaries, the wiki or Actions
-   artifacts. A finding in a log needs the same steps as any leak (see
+   The secret rules do not read pull request review summaries, the wiki or
+   Actions artifacts. For new text by you and your bots, the job also applies
+   the rules for [private references](#private-references). A finding in a log
+   needs the same steps as any leak (see
    [If a secret leaks](#if-a-secret-leaks)); then delete the run's logs.
 2. **Local helper:** `dotfiles-secret-scan` runs the same redacted checks from a
    clone. Before `chezmoi apply` has rendered the helper, run the source script
@@ -278,6 +280,23 @@ Text that you type on the GitHub web page or in the mobile app has no check
 before it is public. The same is true for `gh` with a full path such as
 `/opt/homebrew/bin/gh`, and for a shell in which `~/.local/bin` is not in front.
 `chezmoi-health-check` gives a warning for the last case.
+
+### Weekly check of GitHub text
+
+This check finds private names that went around the other checks. On a computer
+with the list, `czm` and `czl` start it when the last complete check is six or
+more days old. It reads each new title, text, comment, review, branch name and
+commit on GitHub, from 2026-12-24 on. A finding is a warning with the GitHub
+link. `chezmoi-health-check` repeats it until the next check, and also reports a
+check that is more than eight days old. To start it at any time:
+
+```bash
+python3 scripts/scan-github-text.py --private-names
+```
+
+After a finding in a text or a comment, change the text, and delete the old
+revision from its edit history on GitHub. The timeline keeps an old title, and
+a name in a merged commit stays public.
 
 ### Private references
 

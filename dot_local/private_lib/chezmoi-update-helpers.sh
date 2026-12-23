@@ -160,6 +160,13 @@ maintenance_run() {
     "$@"
 }
 
+scan_github_text() {
+    local script="$CHEZMOI_SOURCE_DIR_RESOLVED/scripts/scan-github-text.py"
+    [ -f "$script" ] || return 0
+    maintenance_run python3 "$script" --private-names --weekly \
+        || printf '%s: warning: the weekly check of GitHub text for private names did not pass; see the lines above.\n' "$1" >&2
+}
+
 chezmoi_jj_diff_summary() {
     resolve_chezmoi_source_dir || return $?
     jj -R "$CHEZMOI_SOURCE_DIR_RESOLVED" diff -r @ --summary

@@ -251,6 +251,17 @@ def outgoing(root, remote, heads):
     return [*heads, "--not", f"--remotes={remote}"]
 
 
+def check_commits(rules, root, selection):
+    """Check each commit that these rev-list arguments select."""
+    rows = git(root, "rev-list", "--reverse", "--parents", *selection).decode().splitlines()
+    trees, failures = {}, []
+    for commit, *parents in map(str.split, rows):
+        for revision in {commit, *parents} - trees.keys():
+            trees[revision] = tree_files(root, revision)
+        failures += check_commit(rules, root, commit, trees[commit], [trees[parent] for parent in parents])
+    return failures, len(rows)
+
+
 def check_texts(rules, items):
     return [failure for where, text in items for failure in rules.in_text(rules.hide(where), text)]
 
@@ -292,13 +303,8 @@ def check(args, rules):
         else:
             base = git(root, "rev-parse", "--verify", f"{args.base}^{{commit}}").decode().strip()
             selection = [f"{base}..{head}"]
-    rows = git(root, "rev-list", "--reverse", "--parents", *selection).decode().splitlines() if selection else []
-    trees = {}
-    for commit, *parents in map(str.split, rows):
-        for revision in {commit, *parents} - trees.keys():
-            trees[revision] = tree_files(root, revision)
-        failures += check_commit(rules, root, commit, trees[commit], [trees[parent] for parent in parents])
-    return sorted(set(failures)), f"{len(rows)} outgoing commits"
+    found, count = check_commits(rules, root, selection) if selection else ([], 0)
+    return sorted(set(failures + found)), f"{count} outgoing commits"
 
 
 def main():

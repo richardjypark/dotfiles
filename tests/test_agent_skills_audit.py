@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import datetime
 import json
 import os
 import runpy
@@ -463,8 +464,8 @@ class HealthCheckTest(unittest.TestCase):
         path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         path.chmod(0o755)
 
-    def health(self, status: int, output: str) -> subprocess.CompletedProcess:
-        env = {"HOME": str(self.home), "PATH": f"{self.tools}:/usr/bin:/bin", "CHEZMOI_ROLE": "workstation",
+    def health(self, status: int, output: str, first: Path = Path("/nonexistent")) -> subprocess.CompletedProcess:
+        env = {"HOME": str(self.home), "PATH": f"{first}:{self.tools}:/usr/bin:/bin", "CHEZMOI_ROLE": "workstation",
                "CHEZMOI_SOURCE_DIR": str(ROOT), "AUDIT_STATUS": str(status), "AUDIT_OUTPUT": output}
         return subprocess.run(["bash", str(HEALTH_CHECK)], env=env, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL)
@@ -486,6 +487,35 @@ class HealthCheckTest(unittest.TestCase):
     def test_missing_audit_command_is_a_warning(self) -> None:
         (self.tools / "agent-skills-audit").unlink()
         self.assertIn("[WARN] agent-skills-audit is not installed", self.health(0, "").stdout)
+
+    def test_private_name_checks_have_a_health_result(self) -> None:
+        names = self.home / ".config/dotfiles/private-names.txt"
+        scan = self.home / ".local/state/chezmoi-maintenance/github-text-scan.json"
+        self.assertIn("[WARN] Private name list is missing", self.health(0, "").stdout)
+        for path in (names, scan):
+            path.parent.mkdir(parents=True, mode=0o700)
+        names.touch(mode=0o600)
+        started = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for findings, expected in ((None, "[WARN] The weekly check of GitHub text"), (0, "[PASS] GitHub text was checked"),
+                                   (2, "[WARN] The last check of GitHub text for private names has 2 finding(s)")):
+            with self.subTest(findings=findings):
+                if findings is not None:
+                    scan.write_text(json.dumps({"startedAt": started, "findings": findings}), encoding="utf-8")
+                self.assertIn(expected, self.health(0, "").stdout)
+
+    def test_each_shell_must_start_the_gh_that_checks_text(self) -> None:
+        checked = self.home / ".local/bin/gh"
+        checked.parent.mkdir()
+        for first, login, expected in (("gh", "gh", "[WARN]"), ("gh", checked, "[WARN]"),
+                                       (checked, "gh", "[WARN]"), (checked, checked, "[PASS]")):
+            with self.subTest(first=str(first), login=str(login)):
+                self.tool("gh", "exit 0")
+                self.tool("zsh", f'[ "$1" != -lc ] || echo "{login if login != "gh" else self.tools / "gh"}"')
+                if first == checked:
+                    shutil.copy(self.tools / "gh", checked)
+                output = self.health(0, "", first=checked.parent).stdout
+                message = "gh checks text for this repo" if expected == "[PASS]" else "Some shells start a gh"
+                self.assertIn(f"{expected} {message}", output)
 
 
 class RepoDataTest(unittest.TestCase):
