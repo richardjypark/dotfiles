@@ -361,6 +361,20 @@ test_prepare_survives_rewritten_trunk() {
     check_prepare_after_trunk_rewrite "$root/stale-off" false || return 1
 }
 
+test_prompt_without_newline_shows_at_once() {
+    local root shown=""
+    new_test_temp_dir root
+    TEST_FIXTURE_ROOT="$root"
+    mkfifo "$root/in" "$root/out"
+    sanitize_terminal_noise < "$root/in" > "$root/out" &
+    exec 8> "$root/in" 9< "$root/out"
+    printf 'overwrite/skip/quit> ' >&8
+    IFS= read -r -t 10 -n 21 shown <&9 || true
+    exec 8>&- 9<&-
+    wait
+    expect_eq "$shown" 'overwrite/skip/quit> ' "the filter hides a prompt that has no newline"
+}
+
 run_test() {
     local name="$1" fn="$2" before_failures status
     printf '[TEST] %s\n' "$name"
@@ -396,6 +410,7 @@ run_test "chezmoi commands use selected source" test_chezmoi_commands_use_select
 run_test "duplicate source argument" test_duplicate_source_argument_is_rejected
 run_test "failure propagation" test_prepare_failures_propagate
 run_test "rewritten trunk" test_prepare_survives_rewritten_trunk
+run_test "prompt without a newline" test_prompt_without_newline_shows_at_once
 
 printf '\nTests passed: %s\nFailures: %s\nSkipped: %s\n' "$PASS_COUNT" "$FAIL_COUNT" "$SKIP_COUNT"
 [ "$FAIL_COUNT" -eq 0 ] || exit 1
