@@ -17,7 +17,6 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
 
 - `.chezmoidata.toml`
   - `python.version`
-  - `[pinned.go]`
   - `[pinned.chezmoi]` (the prerequisites minimum and the CI install) and `[pinned.tailscale]`, each with its release SHA-256 values. Bump the chezmoi version and both `.deb` checksums in `bootstrap-vps.sh` too; `tests/test_ci_versions.py` compares the versions
   - `[pinned.antigravity_cli]` `version`, `build`, `linux_x86_64_sha256`, and `linux_arm64_sha256` (Linux only; macOS follows the Homebrew cask `antigravity-cli`). Read `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json` and `linux_arm64.json`: each `url` holds `<version>-<build>`. Download both tarballs, confirm each SHA-512 equals the manifest `sha512`, then pin the SHA-256 of each file.
 - `.chezmoiexternal.toml.tmpl`
@@ -26,7 +25,7 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
   - `PI_AUTORESEARCH_SOURCE` in `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl` and the `packages` entry in `dot_pi/agent/settings.json`.
 - Project-specific Erlang, Elixir, Node, and package-manager versions belong in each project's `mise.toml`.
 - `.github/workflows/*.yml`
-  - `go-version` follows the `[pinned.go]` minor line, every workflow sets top-level `permissions: {}`, secret-bearing workflows use only GitHub-owned actions, and any `jdx/mise-action` pins share one commit. `tests/test_ci_versions.py` checks these rules.
+  - Every workflow sets top-level `permissions: {}`, secret-bearing workflows use only GitHub-owned actions, and any `jdx/mise-action` pins share one commit. `tests/test_ci_versions.py` checks these rules.
   - PyYAML in `tests/lib/pyyaml-path.sh` has no updater. Bump `PYYAML_VERSION` and `PYYAML_SHA256` together; take the sdist SHA256 from the PyPI JSON API (`https://pypi.org/pypi/PyYAML/<version>/json`).
 - `.github/tools/ci-binaries.toml`
   - Checksum-pinned Linux `x86_64` release tarballs for CI (`mise` in `safe-daily-updates.yml` and `zizmor` in `repository-validation.yml`), installed by `scripts/install-ci-binary.py`. Choose releases at least seven days old and verify each tarball SHA-256 before bumping.
@@ -47,8 +46,6 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
   - Removes the pinned tools from `~/.config/mise/config.toml`. It reads their names from `conf.d`, so a new pin needs no edit here.
 - `.chezmoiscripts/run_onchange_after_36-setup-antigravity-cli.sh.tmpl`
   - Keep the release URL layout (`<version>-<build>/linux-x64|linux-arm/…`) aligned with `[pinned.antigravity_cli]`.
-- `.chezmoiscripts/run_onchange_after_29-setup-ibkr-data-deps.sh.tmpl`
-  - Keep managed Go setup aligned with `.chezmoidata.toml` `[pinned.go]`.
 
 ## Documentation Touchpoints
 

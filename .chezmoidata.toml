@@ -18,10 +18,6 @@ build = "5270640559783936"
 linux_x86_64_sha256 = "65bbc9ed7e880eece4a7ff8a81c16fd7f469010384080708a531cf3f1fe1520e"
 linux_arm64_sha256 = "f52384af98841b81c8ed47748301688a3df011e47da67c5f0592c525a64f2a36"
 
-[pinned.go]
-version = "go1.26.10"
-linux_x86_64_sha256 = "ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5"
-
 [pinned.tailscale]
 version = "1.106.4"
 linux_x86_64_sha256 = "b2ed0c7b6109669d690ceef57e9112a0fc24f45c5cafacdc2ae999a91d1050f1"
