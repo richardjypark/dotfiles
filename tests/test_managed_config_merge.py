@@ -265,7 +265,7 @@ jq = "1.7.1"
         settings, status = self.apply_to(CLAUDE, ".claude/settings.json", json.dumps(live), parse=json.loads)
         self.assertNotIn("feedbackDrafts", settings)
         self.assertEqual(settings["statusLine"]["refreshInterval"], 30)
-        self.assertEqual(settings["vimInsertModeRemaps"], {"jj": "<Esc>"})
+        self.assertEqual(settings["vimInsertModeRemaps"], {"jk": "<Esc>"})
         self.assertIs(settings["showThinkingSummaries"], True)
         self.assertIs(settings["showClearContextOnPlanAccept"], True)
         self.assertEqual(settings["maxProseWidth"], 100)
@@ -307,7 +307,7 @@ jq = "1.7.1"
                            "permissions": {"defaultMode": "acceptEdits", "allow": ["Read"], "deny": deny},
                            "autoMode": {"allow": ["$defaults", tests_allow]},
                            "skillOverrides": claude_managed_skill_overrides(),
-                           "vimInsertModeRemaps": {"jk": "<Esc>"},
+                           "vimInsertModeRemaps": {"jj": "<Esc>"},
                            "showThinkingSummaries": True, "showClearContextOnPlanAccept": False,
                            "maxProseWidth": 90,
                            "skipDangerousModePermissionPrompt": False}, indent=1) + "\n"
