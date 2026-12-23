@@ -66,6 +66,12 @@
 .pi/agent/models.json
 .config/systemd/user/pi-maintenance-agent.service
 .config/systemd/user/pi-maintenance-agent.timer
+.config/systemd/user/dotfiles-update-check.service
+.config/systemd/user/dotfiles-update-check.timer
+.config/systemd/user/timers.target.wants/dotfiles-update-check.timer
+.local/bin/dotfiles-update-check
+.local/state/chezmoi-maintenance/arch-check-db
+.local/state/chezmoi-maintenance/last-update-check.txt
 autoresearch.checks.sh
 .agents/skills/jj/agents
 .agents/skills/chezmoi-script-maintainer/agents
