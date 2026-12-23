@@ -32,6 +32,10 @@ class CiVersionTest(unittest.TestCase):
         self.assertTrue(values)
         self.assertEqual({value for _, value in values}, {minor}, values)
 
+    def test_bootstrap_installs_the_pinned_chezmoi_version(self):
+        pinned = tomllib.loads((ROOT / ".chezmoidata.toml").read_text())["pinned"]["chezmoi"]["version"]
+        self.assertIn(f"PINNED_CHEZMOI_VERSION:-{pinned}}}", (ROOT / "bootstrap-vps.sh").read_text())
+
     def test_workflows_share_one_mise_action_commit(self):
         uses = [line.strip() for path in (ROOT / ".github/workflows").glob("*.yml")
                 for line in path.read_text().splitlines() if "jdx/mise-action@" in line]
