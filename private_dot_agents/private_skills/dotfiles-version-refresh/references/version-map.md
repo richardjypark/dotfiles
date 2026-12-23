@@ -20,7 +20,7 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
   - `[pinned.chezmoi]` (the prerequisites minimum and the CI install) and `[pinned.tailscale]`, each with its release SHA-256 values. Bump the chezmoi version and both `.deb` checksums in `bootstrap-vps.sh` too; `tests/test_ci_versions.py` compares the versions
   - `[pinned.antigravity_cli]` `version`, `build`, `linux_x86_64_sha256`, and `linux_arm64_sha256` (Linux only; macOS follows the Homebrew cask `antigravity-cli`). Read `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json` and `linux_arm64.json`: each `url` holds `<version>-<build>`. Download both tarballs, confirm each SHA-512 equals the manifest `sha512`, then pin the SHA-256 of each file.
 - `.chezmoiexternal.toml.tmpl`
-  - Oh My Zsh archive commit URL and the zsh-syntax-highlighting and zsh-autosuggestions tags
+  - The commit URLs of Oh My Zsh, zsh-syntax-highlighting and zsh-autosuggestions. A release has only a tag, so pin its commit: `gh api repos/zsh-users/<name>/commits/<tag> --jq .sha`. `tests/test_ci_versions.py` refuses a tag or branch URL.
 - Project-specific Erlang, Elixir, Node, and package-manager versions belong in each project's `mise.toml`.
 - `.github/workflows/*.yml`
   - Every workflow sets top-level `permissions: {}`, secret-bearing workflows use only GitHub-owned actions, and any `jdx/mise-action` pins share one commit. `tests/test_ci_versions.py` checks these rules.

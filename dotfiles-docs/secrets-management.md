@@ -131,7 +131,10 @@ Expected GitHub settings:
   role can always bypass it. The maintenance App has contents write, which
   otherwise lets it push to any branch that has no rules, such as an open
   pull request branch of the admin. With this ruleset, a stolen App key can
-  write only its own routine branches, and `dependency-policy` limits those.
+  write only two kinds of branch. `dependency-policy` limits the routine
+  branches. It does not limit a `dependabot/**/*` branch, because it checks the
+  author of the pull request and not the account that pushed. Before you merge
+  a Dependabot pull request, check that Dependabot made each commit.
 - Ruleset "Restrict tags to admins" (since 2026-12-13): block creation,
   update and deletion of all tags; the Repository admin role can always
   bypass it. The repository has no tags or releases.

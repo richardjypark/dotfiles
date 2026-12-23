@@ -24,6 +24,12 @@ class CiVersionTest(unittest.TestCase):
         pinned = tomllib.loads((ROOT / ".chezmoidata.toml").read_text())["pinned"]["chezmoi"]["version"]
         self.assertIn(f"PINNED_CHEZMOI_VERSION:-{pinned}}}", (ROOT / "bootstrap-vps.sh").read_text())
 
+    def test_shell_plugin_archives_are_pinned_by_commit(self):
+        urls = re.findall(r'(?m)^url = "([^"]+)"', (ROOT / ".chezmoiexternal.toml.tmpl").read_text())
+        self.assertGreaterEqual(len(urls), 3)
+        for url in urls:
+            self.assertRegex(url, r"^https://github\.com/[\w-]+/[\w-]+/archive/[0-9a-f]{40}\.tar\.gz$")
+
     def test_workflows_share_one_mise_action_commit(self):
         uses = [line.strip() for path in (ROOT / ".github/workflows").glob("*.yml")
                 for line in path.read_text().splitlines() if "jdx/mise-action@" in line]
