@@ -33,7 +33,6 @@ The repo keeps five skills: `jj`, `chezmoi-script-maintainer`, `chezmoi-bootstra
 
 `private_dot_agents/private_skills/` renders to `~/.agents/skills/`. Each client reads that one tree:
 
-- Pi discovers `~/.agents/skills` directly.
 - Antigravity CLI (`agy`) discovers `~/.agents/skills` directly, with `~/.gemini` taking precedence on name collisions.
 - `~/.codex/skills` → symlink to `~/.agents/skills`.
 - `~/.claude/skills` → symlink to `~/.agents/skills`.

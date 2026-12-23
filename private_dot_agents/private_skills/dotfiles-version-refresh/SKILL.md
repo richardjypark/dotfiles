@@ -11,7 +11,7 @@ Read `references/version-map.md` first: it lists the pins that need manual edits
 
 1. mise owns the cross-platform tools in `private_dot_config/mise/conf.d/`. The daily `safe-daily-updates` workflow moves each one to the newest release in its major version that is at least seven days old and opens a pull request. `czvc` lists newer releases.
 2. For a major version or an urgent fix, edit the exact version in `conf.d/`, then regenerate `mise.lock` and check it with the commands in `references/version-map.md`.
-3. For the other pins (Python, chezmoi, Tailscale, the Antigravity CLI, the zsh externals, and the `pi-autoresearch` commit), edit every location in `references/version-map.md` by hand.
+3. For the other pins (Python, chezmoi, Tailscale, the Antigravity CLI, and the zsh externals), edit every location in `references/version-map.md` by hand.
 4. Keep versions pinned and deterministic, and keep `refreshPeriod` values aligned with the current policy. Update `README.md` when user-visible behavior or commands change.
 
 ## Stop and ask

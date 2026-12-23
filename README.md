@@ -74,7 +74,7 @@ Nonempty `CHEZMOI_ROLE` and `CHEZMOI_PROFILE` values override them for one run;
 mise is the one installer for the cross-platform command-line tools. Every
 host gets jj, Neovim, ripgrep, Starship, uv, and fzf
 (`private_dot_config/mise/conf.d/dotfiles.toml`). Workstations also get Node,
-pnpm, yarn, Bun, Codex, Claude Code, and Pi (`conf.d/workstation.toml`).
+pnpm, yarn, Bun, Codex, and Claude Code (`conf.d/workstation.toml`).
 `private_dot_config/mise/mise.lock` holds a sha256 checksum for each tool on
 nine platforms, and mise refuses a download that does not match. Global tools
 run in locked mode (`locked = true`, `locked_scopes = ["global"]` in
@@ -90,9 +90,9 @@ changes the managed lock, and chezmoi then reports drift. Do not
 Projects choose their own Node and Elixir/Erlang versions with mise; uv owns
 Python. See [developer platforms](dotfiles-docs/developer-platforms.md) for the
 mixed-monorepo example, package sets, lint checks, and the optional free
-Colima path. Servers skip the workstation tools unless Pi is
-enabled. Each apply deletes Node versions that no mise config selects, unless a
-`~/.local/bin` link still uses one.
+Colima path. Servers skip the workstation tools. Each apply deletes Node
+versions that no mise config selects, unless a `~/.local/bin` link still uses
+one.
 
 Interactive shells keep a reachable inherited SSH agent, including forwarded
 agents with no loaded keys. macOS uses the session agent when available; Linux
@@ -219,7 +219,6 @@ Shell preview behavior:
 
 | Optional tool | Server default | Opt-in marker | Runtime |
 | --- | --- | --- | --- |
-| Pi CLI and the other workstation mise tools | Skip | `~/.config/dotfiles/pi-cli.enabled` | mise |
 | Private skills | Same as workstation | `~/.config/dotfiles/private-skills.repos`: one `<git-url> [<checkout-dir>]` per line | Git; clones to `~/.local/share/private-skills/<repo>` by default, links each `skills/<name>/` into `~/.agents/skills/`, pulls only on a forced update (`czuf`) |
 
 Examples:
@@ -241,38 +240,15 @@ chmod 600 ~/.config/dotfiles/bootstrap-private.env
 $EDITOR ~/.config/dotfiles/bootstrap-private.env
 ```
 
-Create an untracked local Pi settings override file for this repository if you want to use a different model/provider locally without changing tracked defaults:
-
-```bash
-mkdir -p ~/.config/dotfiles/pi
-cp ~/.pi/agent/settings.json ~/.config/dotfiles/pi/settings.local.json
-# edit model/thinking settings as needed
-$EDITOR ~/.config/dotfiles/pi/settings.local.json
-```
-
-If `~/.config/dotfiles/pi/settings.local.json` exists, `chezmoi apply` will prefer it over the tracked `~/.pi/agent/settings.json` for this machine.
-Without it, `chezmoi apply` sets only the tracked keys in `~/.pi/agent/settings.json`
-and keeps keys that Pi writes, such as `theme`. Keys left by a removed local
-override also stay; remove them by hand if you do not want them.
-The local settings file must be a JSON object with the managed
-`pi-autoresearch` package pin in its `packages` array. A local keybindings
-override must also be a JSON object. The override writer keeps unchanged
-files and sets changed target files to mode `0600`.
-After you remove a local settings override, the next `chezmoi apply` sets the
-tracked keys again. After you remove a local keybindings override, accept
-chezmoi's prompt to restore the managed default, or run a scoped
-`chezmoi apply --force` for that Pi target.
-
 ### Partly managed agent configs
 
-Codex, mise, Pi, and Claude Code write their own state to their config files,
+Codex, mise, and Claude Code write their own state to their config files,
 so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 
 | Target | Source | Kept |
 | --- | --- | --- |
 | `~/.codex/config.toml` | `private_dot_codex/modify_private_config.toml` | Hook trust records, TUI notices, other projects |
 | `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Tools that `conf.d` does not pin, such as `jq`; a pinned tool, such as Omarchy's `claude = "latest"`, is removed |
-| `~/.pi/agent/settings.json` | `dot_pi/agent/settings.json`, merged by `run_after_98-pi-local-overrides` | Keys such as `theme` (the `packages` list stays managed) |
 | `~/.claude/settings.json` | `private_dot_claude/modify_private_settings.json` | All keys other than the managed safety rules and the retired `feedbackDrafts`; missing interface defaults are added |
 | `~/.gemini/antigravity-cli/settings.json` | `dot_gemini/antigravity-cli/modify_private_settings.json` | All keys other than the managed `statusLine` (`command`, `type`, `stack_with_default`) |
 
@@ -318,15 +294,6 @@ Workstations get Google's Antigravity CLI, `agy`, from
   Then `agy -p "<prompt>" --output-format text` runs one prompt without a TTY,
   so another agent can call it. Do not copy its sign-in into other tools;
   Google's terms forbid that.
-
-## Pi CLI
-
-On workstations, mise installs the pinned `pi` release binary, and `chezmoi apply` installs the `pi-autoresearch` package from a pinned git commit.
-The scheduled `pi-maintenance-agent` is retired and its source is removed. It applied, committed, and pushed `master` directly, and only one automatic writer may exist.
-
-- On every Linux host with user systemd, `chezmoi apply` still stops and disables `pi-maintenance-agent.timer` and `pi-maintenance-agent.service` if they exist. Apply fails if a unit stays active or enabled, and it warns when user systemd is unavailable.
-- Apply no longer manages the old units or `~/.local/share/pi-maintenance-agent`. Remove them, the `pi-maintenance-agent.enabled` marker, and `pi-maintenance-agent.env` by hand on hosts that had them.
-- Routine dependency proposals moved to `.github/workflows/safe-daily-updates.yml`. It runs daily and on manual dispatch from the default branch, updates the mise pins, and publishes one pull request through a scoped App only when publication is opted in.
 
 ## Script Contract
 

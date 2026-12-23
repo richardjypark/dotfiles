@@ -80,12 +80,9 @@ logs/*
 # Role comes from an explicit override, saved local data, or legacy host fallback.
 # Keep hostname fallback for backward compatibility (legacy; prefer role/profile).
 {{ $role := includeTemplate "resolved-role" . }}
-{{ $server_node_opt_in := or (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-cli.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi-maintenance-agent.enabled")) (stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "openrouter-agent.enabled")) }}
 {{ if eq $role "server" }}
-# Servers get only the base mise tools unless an agent marker needs Node.
-{{ if not $server_node_opt_in }}
+# Servers get only the base mise tools.
 .config/mise/conf.d/workstation.toml
-{{ end }}
 
 # Homebrew - macOS only
 .chezmoiscripts/10-setup-homebrew.sh
@@ -122,7 +119,7 @@ Library/
 {{ if eq $profile "omarchy" }}
 # Keep Omarchy's terminal defaults, but manage .zshrc so Ghostty starts Herdr.
 # Manage .zshenv with it: .zshrc activates mise only when .zshenv sets
-# DOTFILES_MISE_BIN, and Node CLIs such as pi need that.
+# DOTFILES_MISE_BIN.
 .config/ghostty/config
 .config/starship.toml
 
@@ -159,9 +156,3 @@ Library/
 .local/share/openrouter-agent
 .local/share/pi-maintenance-agent
 .local/share/pi-cli
-# Pi writes its own keys (for example theme) to settings.json, so
-# run_after_98-pi-local-overrides merges the managed keys instead.
-.pi/agent/settings.json
-{{ if stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "pi" "keybindings.local.json") }}
-.pi/agent/keybindings.json
-{{ end }}

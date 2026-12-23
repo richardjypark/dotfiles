@@ -258,7 +258,7 @@ if is_installed mise; then
     else
         check_pass "mise tools: every configured version is installed"
     fi
-    for tool in jj nvim rg starship uv fzf node codex claude bun pi; do
+    for tool in jj nvim rg starship uv fzf node codex claude bun; do
         (cd "$HOME" && mise which "$tool" >/dev/null 2>&1) || continue
         TOOL_PATH="$(command -v "$tool" 2>/dev/null || true)"
         case "$TOOL_PATH" in

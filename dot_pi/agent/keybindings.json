@@ -1,5 +1,0 @@
-{
-  "tui.input.tab": ["tab"],
-  "app.message.followUp": ["alt+enter", "ctrl+x"],
-  "app.models.clearAll": []
-}

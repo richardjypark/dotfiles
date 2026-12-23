@@ -62,6 +62,10 @@
 .pi/agent/agents/jj.md
 .pi/agent/extensions/jj-fast-command.ts
 .pi/agent/extensions/subagent
+.pi/agent/keybindings.json
+.pi/agent/models.json
+.config/systemd/user/pi-maintenance-agent.service
+.config/systemd/user/pi-maintenance-agent.timer
 autoresearch.checks.sh
 .agents/skills/jj/agents
 .agents/skills/chezmoi-script-maintainer/agents

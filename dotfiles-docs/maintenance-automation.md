@@ -215,8 +215,7 @@ age gate runs in the trusted workflow that produces the candidate.
    `DOTFILES_MAINTENANCE_APP_SLUG`. The slug excludes the `[bot]` suffix.
    Leave `DOTFILES_MAINTENANCE_AUTOMERGE` unset until the first App PR passes
    step 7.
-5. Enable Dependabot alerts and security update proposals. Verify that the old
-   `pi-maintenance-agent.timer` and `.service` are inactive on each Linux host.
+5. Enable Dependabot alerts and security update proposals.
 6. Run a report on the default branch, then set
    `DOTFILES_MAINTENANCE_PUBLISH=true`. The first daily run with an eligible
    update publishes the pilot PR. No eligible change produces no PR.

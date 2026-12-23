@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
-"""Offline checks for the daily mise update workflow and the retired Pi timer."""
+"""Offline checks for the daily mise update workflow."""
 
-import os
 from pathlib import Path
-import shutil
-import subprocess
 import sys
 import unittest
-
-from lib.temp import temporary_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,54 +29,6 @@ class DailyUpdates(unittest.TestCase):
         config = (ROOT / "private_dot_config/mise/conf.d/dotfiles.toml").read_text()
         self.assertIn('minimum_release_age = "7d"', config)
         self.assertIn("lockfile_auto_prune = false", config)
-
-    def test_timer_guard_repeats(self):
-        script = ROOT / ".chezmoiscripts/run_after_38-setup-pi-maintenance-agent.sh.tmpl"
-        with temporary_directory() as directory:
-            home = Path(directory)
-            helper = home / ".local/lib/chezmoi-helpers.sh"
-            helper.parent.mkdir(parents=True)
-            helper.write_text('eecho() { echo "$*" >&2; }\n')
-            (home / ".config/dotfiles").mkdir(parents=True)
-            (home / ".config/dotfiles/pi-maintenance-agent.enabled").touch()
-            stub = home / "systemctl"
-            log = home / "calls"
-            stub.write_text(f'#!{sys.executable}\n' + '''
-import os, sys
-from pathlib import Path
-args = sys.argv[1:]
-with open(os.environ["CALL_LOG"], "a") as stream:
-    stream.write(" ".join(args) + "\\n")
-if "show" in args:
-    print(os.environ.get("TEST_LOAD_STATE", "loaded"))
-elif "disable" in args and os.environ.get("TEST_DISABLE_FAIL"):
-    sys.exit(1)
-elif "stop" in args and os.environ.get("TEST_STOP_FAIL"):
-    sys.exit(1)
-elif "is-active" in args:
-    print(os.environ.get("TEST_ACTIVE_STATE", "inactive"))
-    sys.exit(3)
-elif "is-enabled" in args:
-    print("disabled")
-    sys.exit(1)
-''')
-            stub.chmod(0o755)
-            env = {**os.environ, "HOME": str(home), "PATH": f"{home}:{os.environ['PATH']}", "CALL_LOG": str(log)}
-            for _ in range(2):
-                subprocess.run(["bash", str(script)], env=env, check=True)
-            self.assertEqual(log.read_text().count("--user disable --now pi-maintenance-agent.timer"), 2)
-            self.assertNotIn("--user enable ", log.read_text())
-            for changes, success in (({"TEST_LOAD_STATE": "not-found"}, True),
-                                     ({"TEST_DISABLE_FAIL": "1"}, False),
-                                     ({"TEST_STOP_FAIL": "1"}, False),
-                                     ({"TEST_ACTIVE_STATE": "active"}, False)):
-                with self.subTest(changes=changes):
-                    result = subprocess.run(["bash", str(script)], env={**env, **changes}, capture_output=True)
-                    self.assertEqual(result.returncode == 0, success)
-            calls = log.read_text()
-            no_systemd = {**env, "PATH": str(home / "missing-bin")}
-            subprocess.run([shutil.which("bash"), str(script)], env=no_systemd, check=True)
-            self.assertEqual(log.read_text(), calls)
 
 
 if __name__ == "__main__":

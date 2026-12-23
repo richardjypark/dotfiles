@@ -21,8 +21,6 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
   - `[pinned.antigravity_cli]` `version`, `build`, `linux_x86_64_sha256`, and `linux_arm64_sha256` (Linux only; macOS follows the Homebrew cask `antigravity-cli`). Read `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json` and `linux_arm64.json`: each `url` holds `<version>-<build>`. Download both tarballs, confirm each SHA-512 equals the manifest `sha512`, then pin the SHA-256 of each file.
 - `.chezmoiexternal.toml.tmpl`
   - Oh My Zsh archive commit URL and the zsh-syntax-highlighting and zsh-autosuggestions tags
-- `pi-autoresearch` commit
-  - `PI_AUTORESEARCH_SOURCE` in `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl` and the `packages` entry in `dot_pi/agent/settings.json`.
 - Project-specific Erlang, Elixir, Node, and package-manager versions belong in each project's `mise.toml`.
 - `.github/workflows/*.yml`
   - Every workflow sets top-level `permissions: {}`, secret-bearing workflows use only GitHub-owned actions, and any `jdx/mise-action` pins share one commit. `tests/test_ci_versions.py` checks these rules.
@@ -41,7 +39,7 @@ Name only the tools you changed, so the other entries stay byte-identical. Do no
 ## Script Touchpoints
 
 - `.chezmoiscripts/run_onchange_after_11-setup-mise.sh.tmpl`
-  - Installs the locked mise tools, Python from `python.version`, and the pinned `pi-autoresearch` commit. Its hash covers the two `conf.d` files and `mise.lock`, so a pin change reruns it.
+  - Installs the locked mise tools and Python from `python.version`. Its hash covers the two `conf.d` files and `mise.lock`, so a pin change reruns it.
 - `private_dot_config/mise/modify_config.toml`
   - Removes the pinned tools from `~/.config/mise/config.toml`. It reads their names from `conf.d`, so a new pin needs no edit here.
 - `.chezmoiscripts/run_onchange_after_36-setup-antigravity-cli.sh.tmpl`

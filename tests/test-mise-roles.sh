@@ -33,11 +33,6 @@ server="$(render_ignore CHEZMOI_ROLE=server CHEZMOI_PROFILE=standard)"
 [[ "$server" == *'.config/mise/conf.d/workstation.toml'* ]] || fail 'servers must skip the workstation tools'
 [[ "$server" != *'.config/mise/conf.d/dotfiles.toml'* ]] || fail 'servers must get the base tools'
 
-mkdir -p "$HOME/.config/dotfiles"
-touch "$HOME/.config/dotfiles/pi-cli.enabled"
-opted_in="$(render_ignore CHEZMOI_ROLE=server CHEZMOI_PROFILE=standard)"
-[[ "$opted_in" != *'.config/mise/conf.d/workstation.toml'* ]] || fail 'an agent marker must give a server the Node tools'
-
 omarchy="$(render_ignore CHEZMOI_ROLE=workstation CHEZMOI_PROFILE=omarchy)"
 [[ "$omarchy" != *'.config/mise/conf.d/omarchy.toml'* ]] || fail 'Omarchy must keep its own Starship'
 
