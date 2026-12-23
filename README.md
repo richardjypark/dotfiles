@@ -88,7 +88,7 @@ changes the managed lock, and chezmoi then reports drift. Do not
 `chezmoi re-add` that lock: this repo is public.
 
 Projects choose their own Node and Elixir/Erlang versions with mise; uv owns
-Python. See [developer platforms](docs/developer-platforms.md) for the
+Python. See [developer platforms](dotfiles-docs/developer-platforms.md) for the
 mixed-monorepo example, package sets, lint checks, and the optional free
 Colima path. Servers skip the workstation tools unless Pi is
 enabled. Each apply deletes Node versions that no mise config selects, unless a
@@ -122,9 +122,9 @@ available if `chezmoi-health-check` reports policy drift.
 | `czclean` | Managed wrapper command in `~/.local/bin/czclean`: storage cleanup helper. Defaults to dry-run; `czclean --yes` runs safe 14-day Homebrew and `chezmoi-downloads` pruning, symlink-checked `mise prune`, `mise cache clear`, `go clean -cache`, and package-manager cache cleanup (also run by `czm`, `czl`, and a weekly workstation LaunchAgent/systemd timer). Opt-in flags: `--cache-age-days`, `--xcode`, `--app-caches`, `--claude`, `--claude-history`, `--docker`, `--docker-volumes`, `--chezmoi-cache`, `--aggressive`. | Reclaim package-manager, temporary, and opt-in tool cache bloat safely. |
 | `czvc` | Runs `mise outdated` from your home directory. The daily GitHub workflow, not this command, changes the pins. | See which mise tools have newer releases. |
 | `chezmoi-health-check` | Managed helper in `~/.local/bin/chezmoi-health-check`: audits key tool installs, config files, bootstrap security defaults, and agent configuration safety/routing checks. It exits 1 when a check fails. | Run after bootstrap/apply or when debugging local drift. |
-| `agent-skills-audit` | Reports skills in `~/.agents/skills` and `~/.pi/agent/skills` that have no approved source. It changes nothing. | After you install or update agent tools. `chezmoi-health-check` also runs it. See [agent skills audit](docs/tooling-and-skills.md#agent-skills-audit). |
+| `agent-skills-audit` | Reports skills in `~/.agents/skills` and `~/.pi/agent/skills` that have no approved source. It changes nothing. | After you install or update agent tools. `chezmoi-health-check` also runs it. See [agent skills audit](dotfiles-docs/tooling-and-skills.md#agent-skills-audit). |
 | `dotfiles-secret-scan` | Managed helper in `~/.local/bin/dotfiles-secret-scan`: runs redacted gitleaks scans over full Git history, the current worktree, or staged Git changes. It installs the pinned gitleaks version into the user cache when needed and Go is available. | Check for leaked secrets, personal access tokens, private keys, and credential-like values before publishing dotfiles changes. |
-| `dotfiles-push --bookmark NAME [--remote NAME] [--dry-run]` | Checks private source paths, outgoing commit emails, and secrets before pushing one exact JJ bookmark. | Publish this repository. See [secrets management](docs/secrets-management.md) to activate Git hooks and the repository's guarded `jj push` alias on each machine. |
+| `dotfiles-push --bookmark NAME [--remote NAME] [--dry-run]` | Checks private source paths, outgoing commit emails, and secrets before pushing one exact JJ bookmark. | Publish this repository. See [secrets management](dotfiles-docs/secrets-management.md) to activate Git hooks and the repository's guarded `jj push` alias on each machine. |
 | `chezmoi-rerun-script <source-script-path>` | Managed helper in `~/.local/bin/chezmoi-rerun-script`: clears chezmoi's remembered `run_onchange_*` state for the given source script so the next `chezmoi apply` reruns it. | Recover from manual deletions or force a one-off rerun of a bootstrap/setup script after local drift. |
 | `jj-sync-trunk` / `jj trunk-sync` | Managed helper in `~/.local/bin/jj-sync-trunk`: detects the current repo's remote default branch and sets a repo-local `trunk()` override when jj's built-in/common trunk resolution is missing or not durable. | Fix or verify per-repo jj trunk behavior without hardcoding `dev`, `main`, or `master` globally. |
 
@@ -133,7 +133,7 @@ Aliases in `~/.config/shell/alias.sh` are convenience shortcuts only.
 Repo-managed `jj fetch` is intentionally quiet (`jj git fetch --quiet`); run raw `jj git fetch` when you want rebase/abandon diagnostics.
 
 Maintenance mode contract:
-- Only the daily GitHub workflow changes pins. It moves each mise tool to the newest release in the same major version that is at least seven days old. When `DOTFILES_MAINTENANCE_PUBLISH=true`, it opens one pull request through a scoped App and the protected PR path. See [maintenance automation](docs/maintenance-automation.md) for setup, tests and activation gates.
+- Only the daily GitHub workflow changes pins. It moves each mise tool to the newest release in the same major version that is at least seven days old. When `DOTFILES_MAINTENANCE_PUBLISH=true`, it opens one pull request through a scoped App and the protected PR path. See [maintenance automation](dotfiles-docs/maintenance-automation.md) for setup, tests and activation gates.
 - `--plan` performs no fetch/rebase/config write, package installation, tracked-source mutation, or home-directory apply. It may perform network reads and cache writes while checking remote trunk and package updates.
 - `--verbose` exports `VERBOSE=true` and prints command/synchronization details. Unknown flags exit with status 2.
 - `CHEZMOI_SOURCE_DIR` (or the backward-compatible `CHEZMOI_DIR`) must name an absolute validated JJ workspace root. If unset, wrappers use `chezmoi source-path`; they no longer silently fall back to a conventional directory.
@@ -182,7 +182,7 @@ An apply that reruns the timer setup enables checks again on an Omarchy
 workstation. Other roles and profiles skip the timer and disable an existing
 enabled timer. Since 2026-12-13, GitHub merges the publication App's routine
 pull requests automatically after the required checks pass; see
-[maintenance automation](docs/maintenance-automation.md).
+[maintenance automation](dotfiles-docs/maintenance-automation.md).
 
 ### Sync a jj Repo to Its Remote Default Branch
 
@@ -388,14 +388,14 @@ its readiness check. Release installers stage and check a new binary before
 they replace the old one. The helper checksum in each `run_onchange` script makes a helper
 change trigger that script again. `run_after` scripts run on each apply.
 
-See `docs/architecture-and-performance.md` for implementation details.
+See `dotfiles-docs/architecture-and-performance.md` for implementation details.
 
 ## Advanced Docs
 
 - `ARCHITECTURE.md`
 - `plans/README.md`
-- `docs/file-layout.md`
-- `docs/bootstrap-and-flags.md`
-- `docs/architecture-and-performance.md`
-- `docs/tooling-and-skills.md`
-- `docs/secrets-management.md`
+- `dotfiles-docs/file-layout.md`
+- `dotfiles-docs/bootstrap-and-flags.md`
+- `dotfiles-docs/architecture-and-performance.md`
+- `dotfiles-docs/tooling-and-skills.md`
+- `dotfiles-docs/secrets-management.md`

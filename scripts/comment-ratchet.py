@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Count code comments in repo-authored scripts and hold each file to a baseline.
 
-The baseline in tests/comment-baseline.tsv only goes down. See docs/adr/0001-no-code-comments.md.
+The baseline in tests/comment-baseline.tsv only goes down. See dotfiles-docs/adr/0001-no-code-comments.md.
 
   comment-ratchet.py --check            fail if a file has more or fewer comment lines than its baseline
   comment-ratchet.py --update           lower the baseline to the current counts; refuse any increase
@@ -31,6 +31,7 @@ INCLUDE = (
     "dot_local/bin/*",
     "dot_local/private_lib/*",
     "private_dot_claude/executable_*",
+    "private_dot_claude/hooks/*",
     "scripts/*",
     "tests/*",
 )
@@ -185,7 +186,7 @@ def check() -> int:
              if current.get(path, 0) < allowed}
     for path, (count, allowed) in sorted(over.items()):
         print(f"{path}: {count} comment lines, baseline allows {allowed}. Delete the new comment; "
-              "put a decision in docs/adr/ and other text in names or tests.")
+              "put a decision in dotfiles-docs/adr/ and other text in names or tests.")
     for path, (count, allowed) in sorted(under.items()):
         print(f"{path}: {count} comment lines, below the baseline of {allowed}. "
               "Run scripts/comment-ratchet.py --update to lock in the reduction.")

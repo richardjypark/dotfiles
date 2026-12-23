@@ -7,7 +7,7 @@ Agent guide for this chezmoi dotfiles source repo, for every terminal agent.
 - This repo is the source of truth for a chezmoi-managed home directory. Edit the source files here, not the rendered files in `~/`.
 - The goals are an idempotent `chezmoi apply`, secure defaults, and small changes that are easy to review.
 - `CHEZMOI_ROLE=server` skips heavy tools. `CHEZMOI_PROFILE=omarchy` keeps the Omarchy defaults on Arch.
-- `ARCHITECTURE.md` maps the subsystems, and `docs/file-layout.md` maps source paths to targets. Read them when a change crosses subsystems or changes path ownership.
+- `ARCHITECTURE.md` maps the subsystems, and `dotfiles-docs/file-layout.md` maps source paths to targets. Read them when a change crosses subsystems or changes path ownership.
 - Prefer `jj` for history changes. Read-only Git inspection is fine. `dot_chezmoi.toml.tmpl` enables chezmoi `git.autoCommit` and disables auto-push, so `chezmoi add` and `chezmoi edit` can create commits: check `jj status` before and after them.
 - Load the matching skill from `private_dot_agents/private_skills/` before domain work: setup scripts, bootstrap and hardening, version pins, the Brave policy, or jj history.
 - When a skill and this file disagree, this file wins. The user's request wins over both, except for the safety rules.
@@ -33,7 +33,7 @@ These rules hold even when a request asks otherwise. A rule that names an approv
 
 - Check `jj status`, then commit only the paths you changed, and list each one. Use a conventional prefix (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`). For bootstrap and script changes, say how behavior changes.
 - Push only with `dotfiles-push --bookmark <name> --remote origin` (source: `dot_local/bin/executable_dotfiles-push`). It checks private paths, commit emails, and secrets. Raw `jj git push` does not run Git hooks. Use a GitHub no-reply address for new commits.
-- Changes reach `master` only through a pull request that merges after the required checks pass: push a branch, then run `gh pr create --base master --head <name> --fill` and `gh pr merge <name> --auto --merge --delete-branch`. If `gh pr merge` says "not mergeable" just after the push, run it once more. After the merge, run `jj git fetch` and `jj rebase -r @ -d master`. Do not bypass or weaken the `master` rulesets (`docs/secrets-management.md`).
+- Changes reach `master` only through a pull request that merges after the required checks pass: push a branch, then run `gh pr create --base master --head <name> --fill` and `gh pr merge <name> --auto --merge --delete-branch`. If `gh pr merge` says "not mergeable" just after the push, run it once more. After the merge, run `jj git fetch` and `jj rebase -r @ -d master`. Do not bypass or weaken the `master` rulesets (`dotfiles-docs/secrets-management.md`).
 - Stay with the pull request until it merges: wait with `gh pr checks <name> --watch --required`, then read `gh pr view <name> --json state,mergeStateStatus`. For `BEHIND`, run `gh pr update-branch <name>`. For `DIRTY` (a conflict), run `jj git fetch` and `jj new <name> master`, resolve the conflict, run the tests, describe the merge, move the bookmark to it, and push again. Do not rebase a pushed branch to update it. The `rerun-runner-failures` workflow reruns a required job that got no GitHub runner. A macOS job can stay queued for 15 minutes before that rerun: do not cancel the run.
 - Load the `jj` skill before rebase, bookmark, or push operations.
 
@@ -64,8 +64,9 @@ These checks fail when an agent breaks the rule. A rule above without a check is
 - Setup-script tests isolated from the host toolchain: `SetupFixture` in `tests/test_setup_recovery.py` (that file only).
 - Client-neutral skill text: `tests/test_agent_instructions.py`.
 - No bypasses in tracked Claude settings: `private_dot_claude/modify_private_settings.json` resets them on apply and keeps the credential-file deny rules in user settings for every project; `tests/test_agent_instructions.py`, `tests/test_managed_config_merge.py`.
-- No new code comments in repo-authored scripts (`docs/adr/0001-no-code-comments.md`): `tests/test_comment_ratchet.py` against `tests/comment-baseline.tsv`. Lower it with `python3 scripts/comment-ratchet.py --update`.
+- No new code comments in repo-authored scripts (`dotfiles-docs/adr/0001-no-code-comments.md`): `tests/test_comment_ratchet.py` against `tests/comment-baseline.tsv`. Lower it with `python3 scripts/comment-ratchet.py --update`.
 - Publication: `dotfiles-push`, the Git hook, `tests/test_publication_guards.py`, and the `secret-scan` workflow. Claude Code denies raw `git push` and `jj git push`.
-- Claude Code harness rules in `.claude/settings.local.json`: deny rules for secret reads (Secrets), ask rules for history rewrites and `chezmoi apply` (History, Validation), and hooks in `.claude/hooks/` that make the backup bundle (Backup) and block a recursive `rm` of critical targets: `ClaudeHarnessRulesTest` in `tests/test_agent_instructions.py`. Other clients follow these rules from this file only.
+- Claude Code harness rules in `.claude/settings.local.json`: deny rules for secret reads (Secrets), ask rules for history rewrites and `chezmoi apply` (History, Validation), and a hook in `.claude/hooks/` that makes the backup bundle (Backup): `ClaudeHarnessRulesTest` in `tests/test_agent_instructions.py`. Other clients follow these rules from this file only.
+- No recursive `rm` of critical targets, in every project: `private_dot_claude/hooks/executable_block-critical-rm.py`, which `private_dot_claude/modify_private_settings.json` keeps in the Claude Code user settings; `tests/test_agent_instructions.py`, `tests/test_managed_config_merge.py`.
 - `master` changes through pull requests: the GitHub rulesets.
 - The Brave policy: `.chezmoiscripts/run_after_41-setup-brave-policy.sh` sets it on every apply. No test guards its removal.

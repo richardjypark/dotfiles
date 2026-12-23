@@ -4,7 +4,8 @@
 A permission rule cannot do this: `*` is a wildcard there, so `Bash(rm -rf *)` matches every
 recursive rm, temp directories included. This hook reads the targets instead. It blocks bare
 globs and dot paths, the root, system directories, the home directory and its top-level entries,
-key directories, and this repo with its history. Exit 2 blocks the command in every permission mode.
+key directories, and the current project and the dotfiles repo with their history. chezmoi installs
+it in ~/.claude/hooks/, and the user settings run it in every project. Exit 2 blocks the command in every permission mode.
 
 It reads command text, so it is a backstop, not a boundary: a path it cannot resolve, such as an
 unknown variable, goes on to the normal permission check and the sandbox.
@@ -23,7 +24,8 @@ SEPARATORS = ";&|()\n`"
 KEYWORDS = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until", "time"}
 TEXT_ONLY = {"echo", "printf", "grep", "rg", "git", "jj", "man", "which", "type"}
 SHELLS = {"bash", "sh", "zsh", "dash", "eval", "su"}
-SYSTEM = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr")
+SYSTEM = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr",
+          "/Library", "/System")
 HEREDOC = re.compile(r"^(?P<head>[^\n]*<<-?\s*(['\"]?)(?P<tag>\w+)\2[^\n]*\n)(?P<body>.*?)^\t*(?P=tag)[ \t]*$",
                      re.MULTILINE | re.DOTALL)
 SHELL_WORD = re.compile(r"\b(bash|sh|zsh|dash)\b")
@@ -55,6 +57,7 @@ class Checker:
     def __init__(self, cwd: str, repo: str) -> None:
         self.home = os.path.normpath(Path.home())
         self.repo = os.path.normpath(repo)
+        self.repos = (self.repo, f"{self.home}/.local/share/chezmoi")
         self.cwd: str | None = cwd
         self.variables: dict[str, str | None] = {"CLAUDE_PROJECT_DIR": self.repo}
 
@@ -93,11 +96,12 @@ class Checker:
         if path is None:
             return False
         below = path.rstrip("/") + "/"
-        if self.home.startswith(below) or self.repo.startswith(below) or path in (self.home, self.repo):
+        if any(root == path or root.startswith(below) for root in (self.home, *self.repos)):
             return True
         if os.path.dirname(path) in ("/", self.home):
             return True
-        trees = (*SYSTEM, f"{self.home}/.ssh", f"{self.home}/.gnupg", f"{self.repo}/.git", f"{self.repo}/.jj")
+        history = [f"{repo}/{name}" for repo in self.repos for name in (".git", ".jj")]
+        trees = (*SYSTEM, f"{self.home}/.ssh", f"{self.home}/.gnupg", *history)
         return any(path.startswith(tree + "/") or path == tree for tree in trees)
 
     def rm_target(self, arguments: list[str]) -> str | None:

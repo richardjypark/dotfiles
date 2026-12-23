@@ -31,6 +31,10 @@ def claude_managed_skill_overrides():
     return {name: "user-invocable-only" for name in re.findall(r'"([^"]+)"', block)}
 
 
+RM_HOOK = {"matcher": "Bash", "hooks": [
+    {"type": "command", "command": "python3 -I ~/.claude/hooks/block-critical-rm.py", "timeout": 10}]}
+
+
 class MergeCase(NamedTuple):
     source: str
     target: str
@@ -301,6 +305,16 @@ jq = "1.7.1"
                          {**managed, "anthropic-skills:pdf": "on", "my-own-skill": "off"})
         self.assertEqual(status, "")
 
+    def test_claude_adds_the_rm_hook_once_and_keeps_other_hooks(self):
+        mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-hook"}]}
+        for before, after in (({}, [RM_HOOK]), ({"hooks": {"PreToolUse": [mine]}}, [mine, RM_HOOK]),
+                              ({"hooks": {"PreToolUse": [RM_HOOK, mine]}}, [RM_HOOK, mine])):
+            with self.subTest(before=before):
+                settings, status = self.apply_to(CLAUDE, ".claude/settings.json", json.dumps(before),
+                                                 parse=json.loads)
+                self.assertEqual(settings["hooks"]["PreToolUse"], after)
+                self.assertEqual(status, "")
+
     def test_claude_keeps_safe_settings_byte_for_byte(self):
         deny, tests_allow = claude_managed_rules()
         live = json.dumps({"model": "sonnet",
@@ -308,6 +322,7 @@ jq = "1.7.1"
                            "autoMode": {"allow": ["$defaults", tests_allow]},
                            "skillOverrides": claude_managed_skill_overrides(),
                            "vimInsertModeRemaps": {"jj": "<Esc>"},
+                           "hooks": {"PreToolUse": [RM_HOOK]},
                            "showThinkingSummaries": True, "showClearContextOnPlanAccept": False,
                            "maxProseWidth": 90,
                            "skipDangerousModePermissionPrompt": False}, indent=1) + "\n"
@@ -338,6 +353,7 @@ jq = "1.7.1"
             self.assertEqual(created["permissions"]["deny"], deny)
             self.assertEqual(created["autoMode"]["allow"], ["$defaults", tests_allow])
             self.assertEqual(created["skillOverrides"], claude_managed_skill_overrides())
+            self.assertEqual(created["hooks"], {"PreToolUse": [RM_HOOK]})
             self.assertEqual(subprocess.run(command + ["status"], env=env, check=True,
                                             capture_output=True, text=True).stdout, "")
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)

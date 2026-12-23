@@ -82,3 +82,17 @@ autoresearch.checks.sh
 .config/shell/tmux-ssh-wrapper.sh
 .cache/chezmoi-npm-publish-time
 .cache/chezmoi-version-check-seven-day-*.txt
+docs/adr/0001-no-code-comments.md
+docs/adr/0002-installer-activation-and-path.md
+docs/adr/0003-bash-3-2-and-bsd-portability.md
+docs/adr/0004-jj-colocated-source-sync.md
+docs/adr/0005-brave-policy-durable-mcx.md
+docs/adr/0006-token-and-secret-handling-in-tools.md
+docs/adr/0007-test-harness-isolation.md
+docs/architecture-and-performance.md
+docs/bootstrap-and-flags.md
+docs/developer-platforms.md
+docs/file-layout.md
+docs/maintenance-automation.md
+docs/secrets-management.md
+docs/tooling-and-skills.md
