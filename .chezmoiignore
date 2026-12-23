@@ -134,7 +134,6 @@ Library/
 {{ $omarchy_host := or (eq $profile "omarchy") (or $omarchy_config $omarchy_share) }}
 {{ if not $omarchy_host }}
 .config/hypr
-.config/waybar
 .local/bin/omarchy-screenshot-active-window-clipboard
 {{ end }}
 
