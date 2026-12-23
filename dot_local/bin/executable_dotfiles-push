@@ -4,6 +4,7 @@ set -euo pipefail
 remote=origin
 bookmark=""
 dry_run=0
+guard_args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --remote)
@@ -17,8 +18,9 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --dry-run) dry_run=1; shift ;;
+    --no-name-list) guard_args+=(--no-name-list); shift ;;
     -h|--help)
-      printf 'Usage: dotfiles-push --bookmark NAME [--remote NAME] [--dry-run]\n'
+      printf 'Usage: dotfiles-push --bookmark NAME [--remote NAME] [--dry-run] [--no-name-list]\n'
       exit 0
       ;;
     *) printf 'ERROR: unsupported push argument\n' >&2; exit 2 ;;
@@ -34,9 +36,9 @@ guard="$repo_root/scripts/check-public-files.py"
 scanner="$repo_root/dot_local/bin/executable_dotfiles-secret-scan"
 [[ -f "$guard" && -x "$scanner" ]] || { printf 'ERROR: source publication guards are missing\n' >&2; exit 1; }
 
-jj status --quiet
+jj status --quiet >/dev/null
 target="$(git rev-parse --verify "refs/heads/$bookmark^{commit}")"
-python3 "$guard" --source "$repo_root" --remote "$remote" --head "$target" --branch="$bookmark"
+python3 "$guard" --source "$repo_root" --remote "$remote" --head "$target" --branch="$bookmark" ${guard_args[@]+"${guard_args[@]}"}
 "$scanner" --all --source "$repo_root"
 [[ "$(git rev-parse --verify "refs/heads/$bookmark^{commit}")" == "$target" ]] || {
   printf 'ERROR: the bookmark changed during the scan; run the checks again\n' >&2

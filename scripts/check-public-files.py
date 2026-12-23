@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Reject private paths, personal emails and private references before publication.
+"""Reject private paths, personal emails, private names and private references before publication.
 
 Every new file version, path, commit message, author and branch name is checked. The output
-gives the rule and the location of a finding, never the text that matched.
+gives the rule and the location of a finding, never the text that matched. The private names
+are only in a local list, which is not in this repository.
 """
 
 import argparse
 import base64
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -32,6 +34,9 @@ PUBLIC_KEY = re.compile(r"(?<![\w+/])AAAA[A-Za-z0-9+/]{40,}")
 PUBLIC_KEY_TYPE = re.compile(rb"(?:sk-)?(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-nistp\d+)(?:@openssh\.com)?")
 OTHER_REPOSITORY = re.compile(rf"(?<![\w-]){OWNER}/(?!{REPOSITORY}(?:\.git)?(?![\w-]))[\w.-]+", re.I)
 MERGED_BRANCH = re.compile(r"pull request #\d+ from $")
+NAMES_FILE = "~/.config/dotfiles/private-names.txt"
+SEPARATOR = r"(?:\\?[-_.\s\u00ad\u200b-\u200d\u2010-\u2015\u2060\u2212\ufeff]|\\[nrt])"
+SHORTEST_NAME, LONG_NAME = 4, 8
 MAX_LINES = 50
 
 
@@ -79,30 +84,95 @@ def other_repositories(text):
             yield match.span()
 
 
-RULES = (("SSH key file name with a label", key_file_names), ("SSH public key", public_keys),
-         ("Link to another repository of the account", other_repositories))
+GENERAL_RULES = (("SSH key file name with a label", key_file_names), ("SSH public key", public_keys),
+                 ("Link to another repository of the account", other_repositories))
 
 
-def findings(text):
-    return [(label, start, end) for label, rule in RULES for start, end in rule(text)]
+def letters(text):
+    return sum(map(str.isalnum, text))
 
 
-def in_name(where, text):
-    return [f"{label}: {where}" for label, _, _ in findings(text)]
+def name_pattern(name):
+    """Accept any separators between the words, also escaped ones such as \\n in source code.
+
+    A short name needs a separator, and must start a word.
+    """
+    words = [re.escape(word) for word in re.split(f"{SEPARATOR}+", name) if word]
+    if letters(name) < LONG_NAME:
+        return re.compile(r"(?:(?<![^\W_])|(?<=\\[nrt]))" + f"{SEPARATOR}+".join(words), re.I)
+    return re.compile(f"{SEPARATOR}*".join(words), re.I)
 
 
-def in_text(where, text):
-    return [f"{label}: {where} line " + str(text.count("\n", 0, start) + 1) for label, start, _ in findings(text)]
+class Rules:
+    """The general rules and the private names. A finding has a label and a span, never the text."""
+
+    def __init__(self, names=(), exceptions=()):
+        self.names, self.exceptions, self.used = names, exceptions, set()
+
+    def find(self, text):
+        found = [(label, start, end) for label, rule in GENERAL_RULES for start, end in rule(text)]
+        return found + [(f"Private name (list line {line})", *match.span()) for line, pattern in self.names
+                        for match in pattern.finditer(text) if not self.excepted(text, *match.span())]
+
+    def excepted(self, text, start, end):
+        lines = {line for line, exact in self.exceptions
+                 if text.find(exact, max(0, end - len(exact)), start + len(exact)) >= 0}
+        self.used |= lines
+        return bool(lines)
+
+    def in_name(self, where, text):
+        return [f"{label}: {where}" for label, _, _ in self.find(text)]
+
+    def in_text(self, where, text):
+        return [f"{label}: {where} line " + str(text.count("\n", 0, start) + 1) for label, start, _ in self.find(text)]
+
+    def shown(self, path):
+        """Quote a path for the output, with each private part hidden."""
+        text, out, at = path.decode(errors="replace"), "", 0
+        for _, start, end in sorted(self.find(text), key=lambda item: item[1]):
+            if end > at:
+                out += text[at:max(at, start)] + "[hidden]"
+                at = end
+        return json.dumps(out + text[at:])
 
 
-def shown(path):
-    """Quote a path for the output, with each private part hidden."""
-    text, out, at = path.decode(errors="replace"), "", 0
-    for _, start, end in sorted(findings(text), key=lambda item: item[1]):
-        if end > at:
-            out += text[at:max(at, start)] + "[hidden]"
-            at = end
-    return json.dumps(out + text[at:])
+def read_names(text):
+    """Parse the list: a name on each line, "!" before an exact exception, "#" before a note."""
+    names, exceptions = [], []
+    for line, entry in enumerate(map(str.strip, text.split("\n")), 1):
+        if entry.startswith("!"):
+            exceptions.append((line, entry[1:].strip()))
+        elif entry and not entry.startswith("#"):
+            if letters(entry) < SHORTEST_NAME:
+                raise CheckError(f"{NAMES_FILE} line {line}: a name needs {SHORTEST_NAME} or more letters and digits")
+            names.append((line, name_pattern(entry)))
+    if not names:
+        raise CheckError(f"{NAMES_FILE} has no names")
+    for line, exact in exceptions:
+        matches = [pattern.search(exact) for _, pattern in names]
+        if not any(match and match.span() != (0, len(exact)) for match in matches):
+            raise CheckError(f"{NAMES_FILE} line {line}: an exception must be longer than the listed name that it contains")
+    return Rules(names, exceptions)
+
+
+def load_rules(without_list=False, needs_list=True):
+    path = Path(NAMES_FILE).expanduser()
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        if needs_list and not without_list:
+            raise CheckError(f"the private name list {NAMES_FILE} is missing, so nothing was checked. Copy the list to "
+                             "this computer. Use --no-name-list for one run only when the user approves it") from None
+        return Rules()
+    if without_list:
+        raise CheckError(f"--no-name-list is only for a computer that does not have {NAMES_FILE}")
+    try:
+        mode, text = path.stat().st_mode, path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise CheckError(f"{NAMES_FILE} cannot be read") from None
+    if mode & 0o077:
+        raise CheckError(f"{NAMES_FILE} must have mode 600")
+    return read_names(text)
 
 
 def ignored_paths(root, paths):
@@ -136,37 +206,37 @@ def blobs(root, oids):
         at += 1
 
 
-def check_files(root, where, files, parents):
+def check_files(rules, root, where, files, parents):
     """Check what no parent has, so that a merge of published text passes."""
     paths = set().union(*parents)
     known = {oid for parent in parents for oid in parent.values()}
     failures = []
     for path in files.keys() - paths:
-        failures += in_name(f"{where}, path {shown(path)}", path.decode(errors="replace"))
+        failures += rules.in_name(f"{where}, path {rules.shown(path)}", path.decode(errors="replace"))
     new = {oid: path for path, oid in files.items() if oid not in known}
     for oid, data in blobs(root, sorted(new)):
-        failures += in_text(f"{where}, {shown(new[oid])}", data.decode(errors="replace"))
+        failures += rules.in_text(f"{where}, {rules.shown(new[oid])}", data.decode(errors="replace"))
     return failures
 
 
-def check_commit(root, commit, files, parents):
+def check_commit(rules, root, commit, files, parents):
     where = f"Commit {commit[:12]}"
-    failures = [f"{where} contains a private/ignored path: {shown(path)}" for path in ignored_paths(root, files)]
+    failures = [f"{where} contains a private/ignored path: {rules.shown(path)}" for path in ignored_paths(root, files)]
     details = git(root, "show", "-s", "--format=%ae%x00%ce%x00%an%x00%cn%x00%B", commit).decode(errors="replace").split("\0")
     if len(details) != 5 or not all(NOREPLY.fullmatch(email) for email in details[:2]):
         failures.append(f"{where} needs GitHub no-reply author and committer emails")
     for field, text in zip(("author email", "committer email", "author name", "committer name"), details):
-        failures += in_name(f"{where}, {field}", text)
-    failures += in_text(f"{where}, message", details[-1])
-    return failures + check_files(root, where, files, parents)
+        failures += rules.in_name(f"{where}, {field}", text)
+    failures += rules.in_text(f"{where}, message", details[-1])
+    return failures + check_files(rules, root, where, files, parents)
 
 
-def check_tag(root, oid):
+def check_tag(rules, root, oid):
     """Check annotated tags and return the object that they point to."""
     failures = []
     while git(root, "cat-file", "-t", oid).strip() == b"tag":
         target, text = git(root, "cat-file", "tag", oid).decode(errors="replace").split("\n", 1)
-        failures += in_text(f"Tag {oid[:12]}", text)
+        failures += rules.in_text(f"Tag {oid[:12]}", text)
         oid = target.split()[1]
     return oid, failures
 
@@ -186,26 +256,28 @@ def push_records(lines):
             yield fields[1], fields[2]
 
 
-def check(args):
+def check(args, rules):
     root = Path(git(args.source, "rev-parse", "--show-toplevel").decode().strip())
     tracked = [path for path in git(root, "ls-files", "--cached", "-z").split(b"\0") if path]
-    failures = [f"Tracked private/ignored path: {shown(path)}" for path in ignored_paths(root, tracked)]
+    failures = [f"Tracked private/ignored path: {rules.shown(path)}" for path in ignored_paths(root, tracked)]
     selection = []
-    if args.staged:
+    if args.tracked:
+        failures += check_files(rules, root, "Current files", staged_files(root), [])
+    elif args.staged:
         bases = [name for name in ("HEAD", "MERGE_HEAD") if git(root, "rev-parse", "-q", "--verify", name, allowed=(0, 1))]
-        failures += check_files(root, "Staged change", staged_files(root), [tree_files(root, base) for base in bases])
+        failures += check_files(rules, root, "Staged change", staged_files(root), [tree_files(root, base) for base in bases])
     elif args.pre_push:
         heads = []
         for oid, reference in push_records(sys.stdin):
-            head, found = check_tag(root, oid)
+            head, found = check_tag(rules, root, oid)
             heads.append(head)
-            failures += found + in_name("branch or tag name", reference)
+            failures += found + rules.in_name("branch or tag name", reference)
         selection = outgoing(root, args.pre_push, heads) if heads else []
     elif args.remote or args.base:
         if not args.branch:
             raise CheckError("--branch is missing, so the branch name has no check. Run chezmoi apply, or use "
                              "dot_local/bin/executable_dotfiles-push from this checkout")
-        failures += in_name("branch name", args.branch)
+        failures += rules.in_name("branch name", args.branch)
         head = git(root, "rev-parse", "--verify", f"{args.head}^{{commit}}").decode().strip()
         if args.remote:
             selection = outgoing(root, args.remote, [head])
@@ -217,7 +289,7 @@ def check(args):
     for commit, *parents in map(str.split, rows):
         for revision in {commit, *parents} - trees.keys():
             trees[revision] = tree_files(root, revision)
-        failures += check_commit(root, commit, trees[commit], [trees[parent] for parent in parents])
+        failures += check_commit(rules, root, commit, trees[commit], [trees[parent] for parent in parents])
     return sorted(set(failures)), len(rows)
 
 
@@ -225,15 +297,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", default=".")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--tracked", action="store_true", help="check all tracked files, for example after a change of the name list")
     group.add_argument("--staged", action="store_true", help="check the staged files against HEAD")
     group.add_argument("--base", help="check commits after this base through --head")
     group.add_argument("--remote", help="check --head commits absent from this remote's local refs")
     group.add_argument("--pre-push", metavar="REMOTE", help="read Git pre-push records from stdin")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--branch", help="the branch name that the push or pull request makes public")
+    parser.add_argument("--no-name-list", action="store_true", help="run only the general rules on a computer without the private name list")
     args = parser.parse_args()
+    needs_list = bool(args.tracked or args.base or args.remote or args.pre_push)
     try:
-        failures, commits = check(args)
+        rules = load_rules(args.no_name_list, needs_list)
+        if not rules.names and (needs_list or args.staged):
+            print("WARNING: this computer has no private name list, so only the general rules run.", file=sys.stderr)
+        failures, commits = check(args, rules)
     except CheckError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
@@ -247,7 +325,8 @@ def main():
         print("Change each commit that has the reported text; a later commit does not remove it. "
               "See dotfiles-docs/secrets-management.md.", file=sys.stderr)
         return 1
-    print(f"Public-file check passed ({commits} outgoing commits checked).")
+    used = f" Exceptions used: list lines {', '.join(map(str, sorted(rules.used)))}." if rules.used else ""
+    print(f"Public-file check passed ({commits} outgoing commits checked).{used}")
     return 0
 
 

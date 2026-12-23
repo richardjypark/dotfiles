@@ -41,7 +41,8 @@ This repo checks both file names and secret values:
    weekly schedule, and manual dispatch. Other branches are scanned by their
    pull request and, before every push, by `dotfiles-push`. It also rejects
    tracked ignored files, personal email addresses and
-   [private references](#private-references) in new commits. Scanner
+   [private references](#private-references) in new commits. It has no list of
+   the [private names](#private-names), because its logs are public. Scanner
    output is fully redacted. The default branch requires the `gitleaks` check; see
    [Publishing to master](#publishing-to-master). On the weekly schedule and on
    manual dispatch, a second job, `github-text`, runs
@@ -216,6 +217,44 @@ including SSH/cloud credentials, authentication state, and shell history.
 rules, including files added with `git add -f`. It also checks intermediate
 outgoing commits, so adding a private file and deleting it before pushing
 does not pass the check. Keep intentional public exceptions explicit and narrow.
+
+### Private names
+
+The names of private repositories, projects, domains, hosts, clients and
+accounts are only in `~/.config/dotfiles/private-names.txt`. They are not in
+this repo, also not as hashes, because a short name is easy to guess. Create
+the file with one name on each line:
+
+```bash
+(umask 077; printf '%s\n' blue-heron red-owl > ~/.config/dotfiles/private-names.txt)
+```
+
+- Write a separator between the words. The entry `blue-heron` finds
+  `Blue_Heron`, `blue.heron`, `blue heron` and `blueheron`.
+- A name needs four or more letters and digits. A name with fewer than eight
+  must start a word and needs its separator: `red-owl` finds `red_owl`, but not
+  `redowl`.
+- A line that starts with `#` is a note.
+
+`scripts/check-public-files.py` checks staged files before a Git commit, and
+the branch name and each new commit before a push. A finding gives the location
+and the list line number, never the name. After you change the list, check the
+current files:
+
+```bash
+python3 scripts/check-public-files.py --tracked
+```
+
+For a false match, change the text or make the entry longer. If the text must
+stay, add an exception line: `!` and the exact longer text, such as
+`!red-owl-trail`.
+
+A list that is missing, empty, not readable, or open to other users stops the
+push. chezmoi does not manage the file, so copy it to each computer from which
+you publish (`scp -p`). On a computer without the list,
+`dotfiles-push --no-name-list` permits one push with only the rules below. That
+flag does not work where the list exists. The CI job and the publication App
+use it.
 
 ### Private references
 

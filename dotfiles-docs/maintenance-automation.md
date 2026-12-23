@@ -111,7 +111,9 @@ checksum-pinned `mise` binary from `.github/tools/ci-binaries.toml`
 (`scripts/install-ci-binary.py`), then installs jj and gitleaks from checked
 versions before it mints the App token. It runs trusted publication code, uses
 explicit changed paths and a no-reply App identity, and pushes through
-`dotfiles-push`. It runs no candidate code with that token. If a
+`dotfiles-push`. The runner has no private name list, so the publisher uses
+`--no-name-list`; the `dependency-policy` check permits only version data on
+its branch. It runs no candidate code with that token. If a
 branch push succeeds but PR creation fails, a retry can recover the same run's
 branch only after it verifies the App identity, parent and exact source bytes.
 

@@ -518,6 +518,12 @@ vecho ""
 vecho "--- Private Runtime Permissions ---"
 check_private_runtime_path "$HOME/.gnupg" "GnuPG directory"
 check_private_runtime_path "$HOME/.config/dotfiles" "Local dotfiles input directory"
+PRIVATE_NAMES="$HOME/.config/dotfiles/private-names.txt"
+if [ -e "$PRIVATE_NAMES" ] || [ -L "$PRIVATE_NAMES" ]; then
+    check_private_runtime_path "$PRIVATE_NAMES" "Private name list"
+elif [ "$(resolved_chezmoi_role)" != "server" ]; then
+    check_warn "Private name list is missing, so dotfiles-push refuses to publish from this computer"
+fi
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
     vecho ""
