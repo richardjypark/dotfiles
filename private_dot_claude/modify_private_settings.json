@@ -7,7 +7,7 @@
     holds the old tracked default command. Other status lines stay.
   - statusLine.refreshInterval is set to 30 when the tracked status line has
     none, so the cold-cache item and the branch stay current while idle.
-  - vimInsertModeRemaps maps jj to Escape when the key is missing. It has an
+  - vimInsertModeRemaps maps jk to Escape when the key is missing. It has an
     effect only with editorMode "vim". A map the user sets, such as {}, stays.
   - showThinkingSummaries (true), showClearContextOnPlanAccept (true), and
     maxProseWidth (100) are added when missing. Values the user sets stay.
@@ -77,7 +77,7 @@
 {{-   end -}}
 {{- end -}}
 {{- if not (hasKey $settings "vimInsertModeRemaps") -}}
-{{-   $_ := set $settings "vimInsertModeRemaps" (dict "jj" "<Esc>") -}}
+{{-   $_ := set $settings "vimInsertModeRemaps" (dict "jk" "<Esc>") -}}
 {{- end -}}
 {{- range $key, $value := dict "showThinkingSummaries" true "showClearContextOnPlanAccept" true "maxProseWidth" 100 -}}
 {{-   if not (hasKey $settings $key) -}}
