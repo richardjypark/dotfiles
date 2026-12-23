@@ -44,6 +44,20 @@ tailscale_brew_cask_token() {
     printf '%s\n' "tailscale"
 }
 
+packaged_tailscale() {
+    local candidate
+    while IFS= read -r candidate; do
+        [ "$candidate" -ef "$HOME/.local/bin/tailscale" ] || return 0
+    done < <(type -aP tailscale)
+    return 1
+}
+
+if [ "$(uname -s)" = Linux ] && [ -f "$HOME/.local/bin/tailscale" ] && packaged_tailscale \
+    && ! pgrep -f "$HOME/.local/bin/tailscaled" >/dev/null 2>&1; then
+    rm -f "$HOME/.local/bin/tailscale" "$HOME/.local/bin/tailscaled"
+    eecho "Removed the second Tailscale copy from ~/.local/bin; the system package provides Tailscale."
+fi
+
 if should_skip_state "$TAILSCALE_STATE"; then
     INSTALLED_TAILSCALE_VERSION="$(current_tailscale_version)"
     if tailscale_binary_ready && [ -n "$INSTALLED_TAILSCALE_VERSION" ] \
@@ -206,7 +220,7 @@ elif [ "$OS_FAMILY" = "linux" ]; then
         install_checked_binary "$tsd_bin" "$HOME/.local/bin/tailscaled"
     )
 
-    if is_force_update; then
+    if is_force_update && ! packaged_tailscale; then
         if install_via_pinned_tarball; then
             vecho "Tailscale installation method: pinned tarball"
             eecho "Note: tailscaled service setup may require manual root configuration."
@@ -217,7 +231,7 @@ elif [ "$OS_FAMILY" = "linux" ]; then
             eecho "Error: Could not install Tailscale automatically."
             exit 1
         fi
-    elif install_via_package_manager; then
+    elif install_via_package_manager || packaged_tailscale; then
         ALLOW_VERSION_LAG="true"
         vecho "Tailscale installation method: package manager"
     elif install_via_pinned_tarball; then
