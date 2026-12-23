@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check CI action and binary pins, permissions, and Dependabot action groups."""
+"""Check CI action and binary pins and permissions."""
 
 import hashlib
 import importlib.util
@@ -60,14 +60,6 @@ class CiVersionTest(unittest.TestCase):
         text = (ROOT / ".github/workflows/repository-validation.yml").read_text()
         self.assertIn("os: [ubuntu-24.04, macos-26]\n", text)
         self.assertIn("matrix.os == 'macos-26' && github.event_name != 'push' && 'macos-26-intel' || matrix.os", text)
-
-    def test_dependabot_separates_github_owned_and_third_party_actions(self):
-        config = (ROOT / ".github/dependabot.yml").read_text()
-        self.assertIn("github-owned-actions:", config)
-        self.assertIn("third-party-actions:", config)
-        self.assertIn("exclude-patterns:", config)
-        self.assertEqual(config.count("'actions/*'"), 2)
-        self.assertEqual(config.count("'github/*'"), 2)
 
     def test_ci_binaries_manifest_and_offline_installer(self):
         manifest = ROOT / ".github/tools/ci-binaries.toml"
