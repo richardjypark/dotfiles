@@ -1,5 +1,4 @@
 README*
-plans/[0-9]*.md
 
 # The agent guide applies to this repo only. Clients read it from the repo
 # root; a copy in ~ would load in every project under the home directory.
@@ -18,22 +17,16 @@ CLAUDE.md
 .githooks/
 .gitleaksignore
 
-# Repo-only tests and tools; do not render them into $HOME.
+# Repo-only docs, bootstrap scripts, tests, and tools. Run them from the clone;
+# general names such as ~/scripts can mix with personal files.
+ARCHITECTURE.md
+bootstrap-vps.sh
+plans/
+scripts/
 tests/
 examples/
 packages/
 ansible/
-scripts/check-public-files.py
-scripts/check-mise-pins.py
-scripts/refresh-mise-pins.py
-scripts/publish-maintenance-candidate.py
-scripts/close-outdated-prs.py
-scripts/dependabot-auto-merge.py
-scripts/comment-ratchet.py
-scripts/check-gitleaks-rules.py
-scripts/scan-github-text.py
-scripts/rerun-runner-failures.py
-scripts/install-ci-binary.py
 
 # Ignore compiled zsh files
 *.zwc
