@@ -59,7 +59,7 @@ DEFAULTS = {
     "ssh_key": "~/.ssh/r2_alert_agent_ed25519",
     "known_hosts": "~/.ssh/known_hosts",
     "host_label": "prod",
-    "claude_bin": "~/.local/share/mise/installs/claude/2.1.322/claude",
+    "claude_bin": "~/.local/share/mise/installs/claude/latest/claude",
     "model": "claude-haiku-5-5",
     "calls_per_hour": 4,
     "calls_per_day": 20,
