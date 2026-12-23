@@ -126,14 +126,17 @@ class Rules:
     def in_text(self, where, text):
         return [f"{label}: {where} line " + str(text.count("\n", 0, start) + 1) for label, start, _ in self.find(text)]
 
-    def shown(self, path):
-        """Quote a path for the output, with each private part hidden."""
-        text, out, at = path.decode(errors="replace"), "", 0
+    def hide(self, text):
+        """Replace each private part of a text for the output."""
+        out, at = "", 0
         for _, start, end in sorted(self.find(text), key=lambda item: item[1]):
             if end > at:
                 out += text[at:max(at, start)] + "[hidden]"
                 at = end
-        return json.dumps(out + text[at:])
+        return out + text[at:]
+
+    def shown(self, path):
+        return json.dumps(self.hide(path.decode(errors="replace")))
 
 
 def read_names(text):
@@ -161,8 +164,9 @@ def load_rules(without_list=False, needs_list=True):
         path.lstat()
     except FileNotFoundError:
         if needs_list and not without_list:
-            raise CheckError(f"the private name list {NAMES_FILE} is missing, so nothing was checked. Copy the list to "
-                             "this computer. Use --no-name-list for one run only when the user approves it") from None
+            raise CheckError(f"the private name list {NAMES_FILE} is missing, so nothing was checked. Create it, or copy "
+                             "it from another computer (dotfiles-docs/secrets-management.md). Use --no-name-list for "
+                             "one run only when the user approves it") from None
         return Rules()
     if without_list:
         raise CheckError(f"--no-name-list is only for a computer that does not have {NAMES_FILE}")
@@ -247,6 +251,10 @@ def outgoing(root, remote, heads):
     return [*heads, "--not", f"--remotes={remote}"]
 
 
+def check_texts(rules, items):
+    return [failure for where, text in items for failure in rules.in_text(rules.hide(where), text)]
+
+
 def push_records(lines):
     for line in lines:
         fields = line.split()
@@ -290,7 +298,7 @@ def check(args, rules):
         for revision in {commit, *parents} - trees.keys():
             trees[revision] = tree_files(root, revision)
         failures += check_commit(rules, root, commit, trees[commit], [trees[parent] for parent in parents])
-    return sorted(set(failures)), len(rows)
+    return sorted(set(failures)), f"{len(rows)} outgoing commits"
 
 
 def main():
@@ -302,16 +310,21 @@ def main():
     group.add_argument("--base", help="check commits after this base through --head")
     group.add_argument("--remote", help="check --head commits absent from this remote's local refs")
     group.add_argument("--pre-push", metavar="REMOTE", help="read Git pre-push records from stdin")
+    group.add_argument("--texts", action="store_true", help="read a JSON list of [place, text] pairs from stdin, such as pull request text")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--branch", help="the branch name that the push or pull request makes public")
     parser.add_argument("--no-name-list", action="store_true", help="run only the general rules on a computer without the private name list")
     args = parser.parse_args()
-    needs_list = bool(args.tracked or args.base or args.remote or args.pre_push)
+    needs_list = bool(args.tracked or args.base or args.remote or args.pre_push or args.texts)
     try:
         rules = load_rules(args.no_name_list, needs_list)
         if not rules.names and (needs_list or args.staged):
             print("WARNING: this computer has no private name list, so only the general rules run.", file=sys.stderr)
-        failures, commits = check(args, rules)
+        if args.texts:
+            items = json.load(sys.stdin)
+            failures, checked = check_texts(rules, items), f"{len(items)} texts"
+        else:
+            failures, checked = check(args, rules)
     except CheckError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
@@ -322,11 +335,11 @@ def main():
         print("\n".join(failures[:MAX_LINES]), file=sys.stderr)
         if len(failures) > MAX_LINES:
             print(f"... and {len(failures) - MAX_LINES} more", file=sys.stderr)
-        print("Change each commit that has the reported text; a later commit does not remove it. "
-              "See dotfiles-docs/secrets-management.md.", file=sys.stderr)
+        advice = "" if args.texts else "Change each commit that has the reported text; a later commit does not remove it. "
+        print(f"{advice}See dotfiles-docs/secrets-management.md.", file=sys.stderr)
         return 1
     used = f" Exceptions used: list lines {', '.join(map(str, sorted(rules.used)))}." if rules.used else ""
-    print(f"Public-file check passed ({commits} outgoing commits checked).{used}")
+    print(f"Public-file check passed ({checked} checked).{used}")
     return 0
 
 

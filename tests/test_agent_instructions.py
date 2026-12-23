@@ -113,7 +113,8 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
         for text in ("~/.config/dotfiles/private-names.txt", "`--no-name-list` only when the user approves"):
             self.assertIn(text, safety)
         self.assertIn("scripts/check-public-files.py", agents.split("## Enforced checks", 1)[1])
-        self.assertIn("Bash(*dotfiles-push *--no-name-list*)", self.settings()["permissions"]["ask"])
+        for command in ("*dotfiles-push", "gh", "*/gh"):
+            self.assertIn(f"Bash({command} *--no-name-list*)", self.settings()["permissions"]["ask"])
 
     def test_rm_hook_blocks_critical_targets_and_ignores_temp_files(self) -> None:
         settings = self.settings()

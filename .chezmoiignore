@@ -84,6 +84,9 @@ logs/*
 # Servers get only the base mise tools.
 .config/mise/conf.d/workstation.toml
 
+# The gh wrapper checks text for this repo. Servers do not publish to it.
+.local/bin/gh
+
 # Homebrew - macOS only
 .chezmoiscripts/10-setup-homebrew.sh
 

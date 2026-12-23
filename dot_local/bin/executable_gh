@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Check text for private names before gh sends it to the public dotfiles repository.
+
+A command that only reads, or that is for another repository, starts the real gh at once. For
+each other command, scripts/check-public-files.py reads the arguments and text files first.
+Then gh runs without prompts, editor and browser, because no check sees text from there.
+"""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+SOURCE = Path(os.environ.get("CHEZMOI_SOURCE_DIR") or "~/.local/share/chezmoi").expanduser()
+FLAG = "--no-name-list"
+THIS_REPOSITORY = re.compile(r"(?:^|[/:])richardjypark/dotfiles(?:\.git)?/?$", re.I)
+THIS_PAGE = re.compile(r"https?://(?:www\.)?github\.com/richardjypark/dotfiles(?:/|$)", re.I)
+ENDPOINT = re.compile(r"(?:https://api\.github\.com)?/?(?:graphql$|repos/([^/]+/[^/?]+)(.*))", re.I)
+COMMIT_ENDPOINT = re.compile(r"/(?:contents/|git/|merges$|pulls/\d+/merge$)")
+UNREADABLE = re.compile(r"(?:-[ew]|--(?:editor|web|attach))(?:=|$)")
+READ_GROUPS = set("__complete __completeNoDesc alias at attestation auth browse cache co codespace completion config "
+                  "copilot cs event ext extension extensions gpg-key help licenses org preview rs ruleset run search "
+                  "secret skill skills ssh-key status version".split())
+READ_COMMANDS = set("check checkout checks co delete diff disable download enable get list lock ls pin ready status "
+                    "unlock unpin update-branch verify view watch".split())
+OTHER_REPOSITORY = (["repo", "clone"], ["repo", "create"], ["repo", "fork"], ["repo", "new"])
+MERGE_VALUES = ("-A", "--author-email", "-b", "--body", "-F", "--body-file", "--match-head-commit", "-t", "--subject",
+                "-R", "--repo")
+PULL_FIELDS = "number,title,body,headRefName,headRefOid,baseRefName"
+
+
+def refuse(reason):
+    raise SystemExit(f"ERROR: {reason}. Nothing was sent to GitHub.")
+
+
+def first_bytes(path):
+    with open(path, "rb") as file:
+        return file.read(100)
+
+
+def real_gh():
+    """Return the first gh in PATH that is not a copy of this file."""
+    for path in (os.path.join(folder, "gh") for folder in os.get_exec_path()):
+        if os.path.isfile(path) and os.access(path, os.R_OK | os.X_OK) and first_bytes(path) != first_bytes(__file__):
+            return path
+    print("ERROR: gh is not installed", file=sys.stderr)
+    raise SystemExit(127)
+
+
+def git(folder, *args):
+    result = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, errors="replace")
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def this_remote(folder):
+    """Return the name of the remote that is the public repository."""
+    for line in git(folder, "config", "--get-regexp", r"^remote\..*\.url$").splitlines():
+        key, _, url = line.partition(" ")
+        if THIS_REPOSITORY.search(url):
+            return key[len("remote."):-len(".url")]
+    return ""
+
+
+def option(args, long, short=None):
+    """Return the last value of an option, in each form that gh accepts."""
+    value = ""
+    for arg, following in zip(args, [*args[1:], ""]):
+        if arg in (long, short):
+            value = following
+        elif arg.startswith(long + "="):
+            value = arg[len(long) + 1:]
+        elif short and arg.startswith(short):
+            value = arg[2:].lstrip("=")
+    return value
+
+
+def positionals(args, valued=("-R", "--repo")):
+    rest, found = iter(args), []
+    for arg in rest:
+        if arg in valued:
+            next(rest, None)
+        elif not arg.startswith("-"):
+            found.append(arg)
+    return found
+
+
+def sends_text(args, words):
+    """Say whether a command can publish text. A command that is not known here counts as yes."""
+    if not words or args[-1] in ("-h", "--help"):
+        return False
+    if words[0] == "api":
+        method = option(args, "--method", "-X").upper()
+        has_fields = any(arg.startswith(("-f", "-F", "--field", "--raw-field", "--input")) for arg in args)
+        return method not in ("GET", "HEAD", "DELETE") if method else has_fields
+    return (len(words) > 1 and words[0] not in READ_GROUPS and words[1] not in READ_COMMANDS
+            and words not in OTHER_REPOSITORY)
+
+
+def for_this_repository(args, words):
+    named = option(args, "--repo", "-R")
+    if words[0] == "api":
+        endpoint = next(filter(None, map(ENDPOINT.match, args)), None)
+        if not endpoint:
+            return False
+        named = endpoint[1] if endpoint[1] and endpoint[1][0] not in "{:" else ""
+    elif any(map(THIS_PAGE.match, args)):
+        return True
+    elif words[0] == "repo" and len(args) > 2 and "/" in args[2] and not args[2].startswith("-"):
+        named = args[2]
+    named = named or os.environ.get("GH_REPO")
+    return bool(THIS_REPOSITORY.search(named) if named else this_remote("."))
+
+
+def read_texts(args):
+    """Return [place, text] for each argument, and for each file and the input that it names."""
+    items, given, previous = [], None, ""
+    for number, arg in enumerate(args, 1):
+        place = f"argument {number}" + (f" ({previous})" if previous.startswith("-") else "")
+        previous = arg
+        items.append([place, arg])
+        names = {arg, arg.partition("=")[2], arg.partition("=@")[2], arg.partition("#")[0]}
+        if re.match(r"-[A-Za-z]", arg):
+            names.add(arg[2:])
+        if "-" in names and given is None:
+            given = sys.stdin.buffer.read()
+            items.append(["standard input", given.decode(errors="replace")])
+        for name in sorted(names - {"", "-"}):
+            if os.path.exists(name) and not os.path.isdir(name):
+                if name.startswith("/dev/") or not os.path.isfile(name):
+                    refuse(f"argument {number} is not a regular file, so gh cannot read it after the check. Use - for standard input")
+                try:
+                    items.append([f"file of {place}", Path(name).read_bytes().decode(errors="replace")])
+                except OSError:
+                    refuse(f"the file of argument {number} cannot be read")
+    return items, given
+
+
+def run_guard(root, flags, *mode, items=None):
+    guard = root / "scripts/check-public-files.py"
+    if not guard.is_file():
+        refuse("the dotfiles checkout has no scripts/check-public-files.py")
+    data = None if items is None else json.dumps(items)
+    if subprocess.run([sys.executable, str(guard), "--source", str(root), *mode, *flags],
+                      input=data, text=True, stdout=sys.stderr).returncode:
+        refuse("the publication check did not pass")
+
+
+def branch_commits(args, root, remote):
+    """Return each local version of the branch of a new pull request."""
+    head = option(args, "--head", "-H").rpartition(":")[2]
+    if not head:
+        refuse("gh pr create needs --head BRANCH. Without it, gh can push a branch that had no check")
+    base = option(args, "--base", "-B") or "master"
+    heads = [name for name in (f"refs/heads/{head}", f"refs/remotes/{remote}/{head}")
+             if git(root, "rev-parse", "--quiet", "--verify", name)]
+    if not heads:
+        refuse("the dotfiles checkout does not have the branch of --head. Fetch it first")
+    return [(base, commit, head) for commit in heads]
+
+
+def pull_request(gh, args, root, remote):
+    """Return the text and the head commit of a pull request, and fetch the commits when necessary."""
+    named = option(args, "--repo", "-R")
+    result = subprocess.run([gh, "pr", "view", *positionals(args, MERGE_VALUES)[2:3], *(["--repo", named] if named else []),
+                             "--json", PULL_FIELDS], capture_output=True, encoding="utf-8")
+    if result.returncode:
+        refuse("gh pr view cannot read the pull request. Name it in the command")
+    pull = json.loads(result.stdout)
+    head = pull["headRefOid"]
+    if not git(root, "cat-file", "-t", head):
+        git(root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", remote,
+            f"refs/pull/{pull['number']}/head")
+    texts = [["title of the pull request", pull["title"]], ["body of the pull request", pull["body"]]]
+    return texts, (pull["baseRefName"], head, pull["headRefName"])
+
+
+def main():
+    args = [arg for arg in sys.argv[1:] if arg != FLAG]
+    flags = [FLAG] if FLAG in sys.argv[1:] else []
+    gh, words = real_gh(), positionals(args)[:2]
+    if not sends_text(args, words) or not for_this_repository(args, words):
+        os.execv(gh, [gh, *args])
+    if words[0] in ("pr", "issue") and any(map(UNREADABLE.match, args)):
+        refuse("no check can read the text of --editor, --web or --attach. Use --title and --body-file")
+    if words[0] == "api" and any(match and COMMIT_ENDPOINT.match(match[2] or "") for match in map(ENDPOINT.match, args)):
+        refuse("no check can read a commit from gh api. Use dotfiles-push, or gh pr merge")
+    folder = next((folder for folder in (Path.cwd(), SOURCE) if this_remote(folder)), SOURCE)
+    root, remote = Path(git(folder, "rev-parse", "--show-toplevel") or folder), this_remote(folder)
+    items, given = read_texts(args)
+    commits = []
+    if words in (["pr", "create"], ["pr", "new"]):
+        commits = branch_commits(args, root, remote)
+    elif words == ["pr", "merge"] and not any(arg.startswith("--disable-auto") for arg in args):
+        texts, commit = pull_request(gh, args, root, remote)
+        items, commits = items + texts, [commit]
+        if not option(args, "--match-head-commit"):
+            args += ["--match-head-commit", commit[1]]
+    run_guard(root, flags, "--texts", items=items)
+    for base, head, branch in commits:
+        run_guard(root, flags, "--base", f"refs/remotes/{remote}/{base}", "--head", head, f"--branch={branch}")
+    env = {**os.environ, "GH_PROMPT_DISABLED": "1", "GH_EDITOR": "false", "GH_BROWSER": "false"}
+    if given is None:
+        os.execve(gh, [gh, *args], env)
+    raise SystemExit(subprocess.run([gh, *args], input=given, env=env).returncode)
+
+
+if __name__ == "__main__":
+    main()

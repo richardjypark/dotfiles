@@ -237,9 +237,10 @@ the file with one name on each line:
 - A line that starts with `#` is a note.
 
 `scripts/check-public-files.py` checks staged files before a Git commit, and
-the branch name and each new commit before a push. A finding gives the location
-and the list line number, never the name. After you change the list, check the
-current files:
+the branch name and each new commit before a push. The [gh wrapper](#the-gh-wrapper)
+uses it for pull request and issue text. A finding gives the location and the
+list line number, never the name. After you change the list, check the current
+files:
 
 ```bash
 python3 scripts/check-public-files.py --tracked
@@ -252,9 +253,31 @@ stay, add an exception line: `!` and the exact longer text, such as
 A list that is missing, empty, not readable, or open to other users stops the
 push. chezmoi does not manage the file, so copy it to each computer from which
 you publish (`scp -p`). On a computer without the list,
-`dotfiles-push --no-name-list` permits one push with only the rules below. That
-flag does not work where the list exists. The CI job and the publication App
-use it.
+`dotfiles-push --no-name-list` permits one push with only the rules below, and
+`gh ... --no-name-list` permits one command. The flag does not work where the
+list exists. The CI job and the publication App use it.
+
+### The gh wrapper
+
+On workstations, `~/.local/bin/gh` is a small wrapper in front of the real `gh`.
+A command that only reads, or that is for another repository, starts the real
+`gh` at once. For each other command, the wrapper checks all arguments, the text
+files and standard input first. If a check fails, `gh` does not start.
+
+- `gh pr create` needs `--head BRANCH`, because without it `gh` can push the
+  branch itself. The wrapper also checks the commits of that branch, which
+  `--fill` uses.
+- `gh pr merge` checks the title, the text, the branch name and all commits of
+  the pull request. It then adds `--match-head-commit`, so that `gh` accepts only
+  the checked commit. `--disable-auto` always works.
+- The wrapper refuses text that it cannot read: the editor, `--web`, `--attach`,
+  and commits or merges through `gh api`. It also turns off the prompts of `gh`.
+  Use `--title` and `--body-file`.
+
+Text that you type on the GitHub web page or in the mobile app has no check
+before it is public. The same is true for `gh` with a full path such as
+`/opt/homebrew/bin/gh`, and for a shell in which `~/.local/bin` is not in front.
+`chezmoi-health-check` gives a warning for the last case.
 
 ### Private references
 

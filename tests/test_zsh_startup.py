@@ -80,6 +80,23 @@ class ZshStartupTest(unittest.TestCase):
                 str(home / ".local/bin"), str(python / "cpython-3.12.12-linux-x86_64-gnu/bin"), str(home / "bin"),
                 "/usr/bin", "/usr/local/bin", "/bin"])
 
+    def test_login_commands_find_managed_tools_before_homebrew(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            shims = home / ".local/share/mise/shims"
+            shims.mkdir(parents=True)
+            homebrew = home / "homebrew/bin"
+            for name in ("zshenv", "zlogin"):
+                (home / f".{name}").write_bytes((ROOT / f"dot_{name}").read_bytes())
+            (home / ".zprofile").write_text(f'export PATH="{homebrew}:$PATH"\n')
+            env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
+            result = subprocess.run(["zsh", "-lc", 'print -r -- "$PATH"'], env=env, capture_output=True, text=True, check=True)
+            entries = [entry for entry in result.stdout.strip().split(":") if entry.startswith(str(home))]
+            self.assertEqual(entries, [str(shims), str(home / ".local/bin"), str(homebrew), str(home / ".bun/bin")])
+            result = subprocess.run(["zsh", "-fic", f'source "{ROOT / "dot_zlogin"}"; print -r -- "$PATH"'],
+                                    env=env, capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout.strip(), "/usr/bin:/bin", "path.sh sets the order for a prompt")
+
     def test_zshrc_init_cache_survives_a_failed_generator(self):
         rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
                                   input=(ROOT / "dot_zshrc.tmpl").read_text(),

@@ -43,6 +43,8 @@ for the complete naming and execution rules.
 | `dot_local/bin/executable_czu` | `~/.local/bin/czu` | Managed executable |
 | `dot_local/bin/executable_dotfiles-update` | `~/.local/bin/dotfiles-update` | Interactive Omarchy and reviewed dotfiles update |
 | `dot_local/bin/executable_brew-cask-audit` | `~/.local/bin/brew-cask-audit` | macOS workstation update-triggered Homebrew cask signature, plist, and socket audit |
+| `dot_local/bin/executable_gh` | `~/.local/bin/gh` | Checks text for this repo, then starts the real `gh`; workstations only |
+| `dot_zlogin` | `~/.zlogin` | Puts the managed tools first in `PATH` for login commands without a prompt |
 | `dot_local/bin/executable_agent-skills-audit` | `~/.local/bin/agent-skills-audit` | Read-only report of agent skills without an approved source |
 | `private_dot_config/private_dotfiles/approved-agent-skills.json` | `~/.config/dotfiles/approved-agent-skills.json` | Approved Claude and Codex skill names; private names go in the unmanaged `approved-agent-skills.local.json` |
 | `dot_local/bin/executable_quickshell-log-prune` | `~/.local/bin/quickshell-log-prune` | Removes logs of stopped Quickshell instances from the runtime directory |
