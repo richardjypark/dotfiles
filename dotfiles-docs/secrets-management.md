@@ -120,11 +120,11 @@ Expected GitHub settings:
   `dependency-policy` commit status, with the branch up to date; no bypass
   actors.
 - Actions policy "allow-pull-request-target-for-trusted-gates" (active):
-  allow only `pull_request_target` for `maintenance-policy.yml` and
-  `dependabot-auto-merge.yml`. From December 2, 2026, GitHub blocks
-  `pull_request_target` in public repositories that have no Actions event
-  policy. Both workflows check out the base commit and read the pull request
-  only as Git data, so they must stay on `pull_request_target`.
+  allow only `pull_request_target` for `maintenance-policy.yml`. From
+  December 2, 2026, GitHub blocks `pull_request_target` in public repositories
+  that have no Actions event policy. The workflow checks out the base commit
+  and reads the pull request only as Git data, so it must stay on
+  `pull_request_target`.
 - Ruleset "Restrict branch writes to admins" (since 2026-12-13): block
   creation, update and deletion of every branch except `~DEFAULT_BRANCH`,
   `maintenance/routine-pins/*` and `dependabot/**/*`; the Repository admin

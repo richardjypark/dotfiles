@@ -3,15 +3,7 @@
 GitHub prepares repository tool updates. Each machine installs merged source
 through chezmoi. Native package updates remain a separate host operation.
 
-## Background host checks
-
-Linux Omarchy workstations use `dotfiles-update-check.timer` for read-only
-checks after login and daily. The service checks the live remote default HEAD,
-Arch packages, and optional AUR packages. It saves a private report under
-`${XDG_STATE_HOME:-$HOME/.local/state}/chezmoi-maintenance/last-update-check.txt`.
-It reports incomplete checks as failures and sends a desktop notification when
-action is needed. It does not fetch/rebase, apply home files, change pins, or
-install packages.
+## Host updates
 
 The user starts installation with `dotfiles-update` in a terminal. The command
 requires `OMARCHY_PATH` and clean source matching the cached trunk, describes a blank current JJ
@@ -19,8 +11,7 @@ change without replacing an existing message, saves an external
 history bundle, runs `omarchy update`, then runs trusted `czu --reviewed`.
 Defer an Omarchy reboot until the command finishes. If Omarchy's first prompt
 is canceled, it can still return success and allow the dotfiles step to run.
-An update error stops the command. This host check does not activate the GitHub
-publication schedule or replace the pin proposal and PR checks below.
+An update error stops the command.
 
 ## Current delivery
 
@@ -43,71 +34,15 @@ major version needs a manual change. The pins outside mise
 (chezmoi, Tailscale, Go, the zsh plugins and the Antigravity CLI)
 are manual changes too.
 
-Dependabot separately proposes weekly GitHub Actions and CI tool updates with
-a seven-day routine cooldown. GitHub-owned actions (`actions/*` and `github/*`)
-share one proposal (`github-owned-actions`), and third-party actions share a
-separate proposal (`third-party-actions`) so third-party bumps do not block
-automatic merge of GitHub-owned action updates. The CI tools gitleaks and
-actionlint, which the workflows build from `.github/tools/go.mod`, share one
-more.
-
-The workflow `dependabot-auto-merge` turns on automatic merge for a narrow set
-of Dependabot proposals; GitHub merges them only after the four required checks
-pass. It runs on `pull_request_target`, so the workflow and
-`scripts/dependabot-auto-merge.py` always come from the default branch, and it
-reads the proposal only as Git data. A proposal is eligible only when:
-
-- `dependabot[bot]` opened it from this repository against the default branch;
-- every commit is a verified Dependabot commit from GitHub, or a GitHub
-  "Update branch" merge of the default branch;
-- it changes only `.github/tools/go.mod` and `go.sum` with the manifest, or
-  only existing workflow files;
-- each changed direct dependency is a patch or minor increase (a patch increase
-  for 0.x), with no added or removed dependency and no other manifest edit;
-- in a workflow file, the only changed lines are
-  `uses: owner/repo@<sha> # vX.Y.Z` pins of GitHub-owned actions (`actions/*`
-  or `github/*`): the SHA changes and the version is a patch or minor increase;
-- the default branch ruleset requires the four checks with base freshness.
-
-Everything else, including third-party actions, other workflow edits, new
-workflows, majors, lockfile-only proposals and unsigned commits, stays a
-manual review.
-
-`GITHUB_TOKEN` cannot merge a change to a workflow file. For an eligible
-GitHub Actions proposal, the `decide` job only reports it, and the `enable`
-job turns on automatic merge with a token from the merge App. That job checks
-out nothing and runs one `gh pr merge` command. When the App is not
-configured, the job is skipped and the proposal stays a manual merge. The 7-day
-Dependabot cooldown gives time to find a compromised release before it merges.
-
-To configure the merge App:
-
-1. Create a GitHub App that is separate from the publication App, and install
-   it on this repository only. Grant Contents, Pull requests and Workflows
-   read and write, and no other permission. Turn off its webhook. Record an
-   owner and a key replacement procedure.
-2. Create the `dependabot-auto-merge` environment with no reviewers, and limit
-   its deployment branches to the default branch. Store the App private key
-   there as the secret `DEPENDABOT_MERGE_APP_PRIVATE_KEY`.
-3. Set the repository variable `DEPENDABOT_MERGE_APP_CLIENT_ID`.
-
-Do not give workflow writes to the publication App: it publishes upstream
-release content. A proposal that becomes
-ineligible after a new push has automatic merge turned off again. The strict
-checks still block a proposal that falls behind the default branch; use
-"Update branch" or `@dependabot rebase`, and automatic merge continues.
+Dependabot separately proposes weekly updates with a seven-day cooldown, which
+gives time to find a compromised release. One pull request holds the GitHub
+Actions. One holds the CI tools gitleaks and actionlint, which the workflows
+build from `.github/tools/go.mod`. Nothing merges them automatically: read the
+change, then run `gh pr merge <number> --auto --merge`.
 
 When a Dependabot pull request is behind the base branch, comment
 `@dependabot rebase`. Do not use the update-branch button. After another
 account pushes to the branch, Dependabot stops its automatic rebases.
-
-The `close-outdated-prs` workflow runs each day. It closes a pull request when
-the base branch already contains all of its changes. It also closes a pull
-request that has had no activity for 30 days. It does not close an inactive
-Dependabot pull request. When such a pull request closes, Dependabot skips that
-version, and a security update can stop. To keep a pull request open, add the
-`keep-open` label. A manual dispatch only reports, unless you set `close` to
-true.
 
 ### Pull requests that do not merge
 
@@ -206,7 +141,8 @@ age gate runs in the trusted workflow that produces the candidate.
 1. Merge the implementation through the normal protected PR path.
 2. Create and install a GitHub App on this repository only. Grant contents and
    pull-request reads/writes. Leave workflow writes, administration and ruleset
-   bypass ungranted. Record an owner and key replacement procedure.
+   bypass ungranted, because this App publishes upstream release content. Record
+   an owner and key replacement procedure.
 3. Create the `dotfiles-maintenance` environment. Restrict deployment to the
    repository default branch. Store `DOTFILES_MAINTENANCE_APP_PRIVATE_KEY` there
    as a secret through the normal GitHub secret process. Keep the key out of

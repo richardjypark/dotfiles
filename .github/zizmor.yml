@@ -3,6 +3,5 @@ rules:
     ignore:
       # Audited workflows that check out only the trusted base commit or read
       # GitHub API metadata, and never execute pull request code.
-      - dependabot-auto-merge.yml
       - maintenance-policy.yml
       - rerun-runner-failures.yml

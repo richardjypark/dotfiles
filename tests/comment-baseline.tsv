@@ -1,10 +1,7 @@
 # Allowed comment lines per file. Only lower these; see scripts/comment-ratchet.py.
 5	.chezmoiscripts/run_onchange_after_95-remove-home-agent-guides.sh
 2	dot_local/bin/executable_dotfiles-update
-1	dot_local/bin/executable_dotfiles-update-check
 1	dot_local/private_lib/chezmoi-update-helpers.sh
-2	scripts/close-outdated-prs.py
-1	scripts/dependabot-auto-merge.py
 1	scripts/lib/tailnet-access.sh
 4	scripts/publish-maintenance-candidate.py
 6	scripts/server-lockdown-tailscale.sh

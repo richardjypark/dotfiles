@@ -8,16 +8,8 @@ updates:
       default-days: 7
     open-pull-requests-limit: 3
     groups:
-      github-owned-actions:
-        patterns:
-          - 'actions/*'
-          - 'github/*'
-      third-party-actions:
-        patterns:
-          - '*'
-        exclude-patterns:
-          - 'actions/*'
-          - 'github/*'
+      actions:
+        patterns: ['*']
     commit-message:
       prefix: chore(ci)
   # gitleaks and actionlint for CI. tools.go keeps them direct requirements,
