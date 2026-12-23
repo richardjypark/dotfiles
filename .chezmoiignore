@@ -130,21 +130,10 @@ Library/
 {{ end }}
 {{ end }}
 
-# r2-next alert agent (r2-monorepo docs/operations/alert-agent.md): Omarchy
-# only, and only after the owner creates ~/.config/dotfiles/r2-alert-agent.enabled
-# once the SSH key, Telegram bot, and Claude token exist.
+# Desktop files that only a host with Omarchy can use.
 {{ $omarchy_config := stat (joinPath .chezmoi.homeDir ".config" "omarchy" "current") }}
 {{ $omarchy_share := stat (joinPath .chezmoi.homeDir ".local" "share" "omarchy") }}
 {{ $omarchy_host := or (eq $profile "omarchy") (or $omarchy_config $omarchy_share) }}
-{{ $r2_alert_agent_enabled := stat (joinPath .chezmoi.homeDir ".config" "dotfiles" "r2-alert-agent.enabled") }}
-{{ if not (and $r2_alert_agent_enabled $omarchy_host) }}
-.local/bin/r2-alert-agent
-.config/r2-alert-agent
-.config/systemd/user/r2-alert-agent.service
-.config/systemd/user/r2-alert-agent.timer
-{{ end }}
-
-# Desktop files that only a host with Omarchy can use.
 {{ if not $omarchy_host }}
 .config/hypr
 .config/waybar
