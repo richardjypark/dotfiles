@@ -276,7 +276,7 @@ chezmoi_prepare_jj_update() {
 }
 
 sanitize_terminal_noise() {
-    perl -pe 's/\eO//g; s/\e\[\?997;1n//g'
+    perl -e '$| = 1; while (sysread STDIN, $_, 65536) { s/\eO//g; s/\e\[\?997;1n//g; print }'
 }
 
 run_with_optional_output_sanitizer() {
