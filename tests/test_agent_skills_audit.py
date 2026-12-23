@@ -517,6 +517,24 @@ class HealthCheckTest(unittest.TestCase):
                 message = "gh checks text for this repo" if expected == "[PASS]" else "Some shells start a gh"
                 self.assertIn(f"{expected} {message}", output)
 
+    def test_a_clone_that_permits_a_raw_push_is_a_warning(self) -> None:
+        origin, blocked = "git@github.com:richardjypark/dotfiles.git", "file:///use-dotfiles-push"
+        for url, hooks, address, expected in (
+            (origin, ".githooks", blocked, "[PASS] Only dotfiles-push can push"),
+            (origin, "", blocked, "[WARN] A raw push"),
+            (origin, ".githooks", "", "[WARN] A raw push"),
+            ("git@github.com:other/dotfiles.git", "", "", None),
+        ):
+            with self.subTest(url=url, hooks=hooks, address=address):
+                self.tool("git", f"""for name; do :; done
+case "$name" in
+  remote.origin.url) echo "{url}" ;;
+  core.hooksPath) echo "{hooks}" ;;
+  remote.origin.pushurl) echo "{address}" ;;
+esac""")
+                lines = [line for line in self.health(0, "").stdout.splitlines() if "raw push" in line or "can push" in line]
+                self.assertEqual([line.startswith(expected or "-") for line in lines], [True] * bool(expected), lines)
+
 
 class RepoDataTest(unittest.TestCase):
     def test_approved_list_is_sorted_and_unique(self) -> None:

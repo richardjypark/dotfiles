@@ -48,4 +48,10 @@ push_args=(git push --ignore-working-copy --remote "$remote" --bookmark "exact:$
 if [[ "$dry_run" -eq 1 ]]; then
   push_args+=(--dry-run)
 fi
+blocked=file:///use-dotfiles-push
+if [[ "$(git config --get-all "remote.$remote.pushurl" || true)" == "$blocked" ]]; then
+  address="$(git remote get-url "$remote")"
+  count="${GIT_CONFIG_COUNT:-0}"
+  export GIT_CONFIG_COUNT="$((count + 1))" "GIT_CONFIG_KEY_$count=url.$address.insteadOf" "GIT_CONFIG_VALUE_$count=$blocked"
+fi
 exec jj "${push_args[@]}"
