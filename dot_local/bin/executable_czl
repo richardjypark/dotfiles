@@ -113,4 +113,6 @@ if command -v czclean >/dev/null 2>&1; then
     fi
 fi
 
+scan_github_text czl
+
 echo "==> czl complete."

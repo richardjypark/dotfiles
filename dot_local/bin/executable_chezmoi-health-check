@@ -521,6 +521,11 @@ check_private_runtime_path "$HOME/.config/dotfiles" "Local dotfiles input direct
 PRIVATE_NAMES="$HOME/.config/dotfiles/private-names.txt"
 if [ -e "$PRIVATE_NAMES" ] || [ -L "$PRIVATE_NAMES" ]; then
     check_private_runtime_path "$PRIVATE_NAMES" "Private name list"
+    if GITHUB_SCAN="$(python3 "$CHEZMOI_SOURCE_DIR/scripts/scan-github-text.py" --status 2>/dev/null)"; then
+        check_pass "$GITHUB_SCAN"
+    else
+        check_warn "${GITHUB_SCAN:-Cannot read the result of the weekly check of GitHub text for private names}"
+    fi
 elif [ "$(resolved_chezmoi_role)" != "server" ]; then
     check_warn "Private name list is missing, so dotfiles-push and gh refuse to publish from this computer"
 fi

@@ -111,6 +111,7 @@ reset_test_state() {
     export EXPECT_VERBOSE="0"
     export OMARCHY_UPDATE_STATUS="0"
     export MISE_STATUS="0"
+    export GITHUB_SCAN_STATUS="0"
     unset WRAPPER_TOOL_PATH
 }
 
@@ -118,13 +119,22 @@ create_fixture() {
     local root="$1"
     local source="$root/source"
 
-    mkdir -p "$source/.jj" "$root/.local/lib" "$root/bin"
+    mkdir -p "$source/.jj" "$source/scripts" "$root/.local/lib" "$root/bin"
     : > "$root/calls.log"
 
     printf '%s\n' "[chezmoi]" > "$source/.chezmoidata.toml"
     printf '%s\n' "[external]" > "$source/.chezmoiexternal.toml.tmpl"
 
     cp "$SCRIPT_ROOT/dot_local/private_lib/chezmoi-update-helpers.sh" "$root/.local/lib/chezmoi-update-helpers.sh"
+
+    cat > "$source/scripts/scan-github-text.py" <<'EOF'
+import os
+import sys
+
+with open(os.environ["TEST_CALL_LOG"], "a") as log:
+    log.write("CMD|scan-github-text|args=" + " ".join(sys.argv[1:]) + "\n")
+sys.exit(int(os.environ["GITHUB_SCAN_STATUS"]))
+EOF
 
     cat > "$root/bin/chezmoi" <<'EOF'
 #!/usr/bin/env bash
@@ -386,6 +396,7 @@ assert_czl_full_sequence() {
     assert_order "$calls" "CMD|czuf|args=" "CMD|mise|args=install" "czl applies the source before mise installs"
     assert_order "$calls" "CMD|mise|args=install" "CMD|omarchy|args=update" "czl installs mise tools before system updates"
     assert_order "$calls" "CMD|omarchy|args=update" "CMD|czclean|args=--yes" "czl runs storage cleanup after system updates"
+    assert_order "$calls" "CMD|czclean|args=--yes" "CMD|scan-github-text|args=--private-names --weekly" "czl checks GitHub text last"
 }
 
 assert_czm_full_shape() {
@@ -403,6 +414,7 @@ assert_czm_full_shape() {
     assert_order "$calls" "CMD|brew|args=update" "CMD|brew|args=upgrade --cask --greedy --yes|" "czm updates Homebrew before cask upgrades"
     assert_order "$calls" "CMD|brew|args=upgrade --cask --greedy --yes|" "CMD|brew|args=upgrade --formula --yes|" "czm upgrades casks before formulae"
     assert_order "$calls" "CMD|brew|args=upgrade --formula --yes|" "CMD|czclean|args=--yes" "czm runs storage cleanup after formula upgrades"
+    assert_order "$calls" "CMD|czclean|args=--yes" "CMD|scan-github-text|args=--private-names --weekly" "czm checks GitHub text last"
     assert_not_contains "$calls" " apply" "czm leaves the apply to czuf"
 }
 
@@ -419,6 +431,7 @@ assert_plan_calls() {
     assert_not_contains "$calls" "CMD|brew|args=upgrade" "plan does not run brew upgrade"
     assert_not_contains "$calls" "CMD|brew|args=cleanup" "plan does not run brew cleanup"
     assert_not_contains "$calls" "CMD|czclean|" "plan does not run czclean"
+    assert_not_contains "$calls" "CMD|scan-github-text|" "plan does not check GitHub text"
     assert_not_contains "$calls" " apply" "plan does not apply"
 }
 
@@ -648,6 +661,30 @@ test_czl_cleanup_warning_nonfatal() {
     assert_contains "$LAST_OUT" "warning" "czl emits warning on czclean failure"
 }
 
+test_github_text_warning_nonfatal() {
+    local fixture wrapper ostype
+    new_test_temp_dir fixture
+    TEST_FIXTURE_ROOT="$fixture"
+    create_fixture "$fixture"
+    reset_test_state
+    export CZL_PACMAN_LOCK="$fixture/no-lock"
+    GITHUB_SCAN_STATUS="1"
+
+    for wrapper in czl czm; do
+        ostype=linux-gnu
+        [ "$wrapper" = czl ] || ostype=darwin
+        run_wrapper "$fixture" "$wrapper" "$ostype"
+        assert_eq "$LAST_STATUS" "0" "$wrapper continues after a finding in GitHub text"
+        assert_contains "$LAST_OUT" "$wrapper: warning: the weekly check of GitHub text" "$wrapper reports the finding as a warning"
+        assert_contains "$LAST_OUT" "==> $wrapper complete." "$wrapper completes after the warning"
+    done
+
+    rm "$fixture/source/scripts/scan-github-text.py"
+    run_wrapper "$fixture" czm "darwin"
+    assert_eq "$LAST_STATUS" "0" "czm works with a source that does not have the check"
+    assert_not_contains "$LAST_OUT" "warning: the weekly check" "a source without the check gives no warning"
+}
+
 test_verbose_sets_verbosity_context() {
     local fixture
     new_test_temp_dir fixture
@@ -677,6 +714,7 @@ run_test "czm full run" test_czm_full_run
 run_test "czm --plan non-mutating" test_czm_plan_mode_nonmutating
 run_test "czm cleanup warning is nonfatal" test_czm_cleanup_warning_nonfatal
 run_test "czl cleanup warning is nonfatal" test_czl_cleanup_warning_nonfatal
+run_test "GitHub text warning is nonfatal" test_github_text_warning_nonfatal
 run_test "--verbose sets VERBOSE=true and trace" test_verbose_sets_verbosity_context
 
 printf '\nTests passed: %s\n' "$PASS_COUNT"

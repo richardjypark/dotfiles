@@ -78,4 +78,6 @@ elif ! maintenance_run brew cleanup --prune=14; then
     echo "czm: warning: brew cleanup failed; package upgrades and convergence completed." >&2
 fi
 
+scan_github_text czm
+
 echo "==> czm complete."
