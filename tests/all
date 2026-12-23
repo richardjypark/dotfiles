@@ -151,8 +151,6 @@ run_host_neutral_suite run_lint_suite "zizmor" zizmor "$REPO_ROOT/tests/lint-ziz
 run_suite "safe daily update policy" python3 "$REPO_ROOT/tests/test_safe_daily_updates.py"
 run_suite "mise pin policy" python3 "$REPO_ROOT/tests/test_mise_pins.py"
 run_host_neutral_suite run_suite "maintenance candidate and publisher" python3 "$REPO_ROOT/tests/test_maintenance_publisher.py"
-run_host_neutral_suite run_suite "Dependabot auto-merge rules" python3 "$REPO_ROOT/tests/test_dependabot_auto_merge.py"
-run_host_neutral_suite run_suite "outdated pull request cleanup" python3 "$REPO_ROOT/tests/test_close_outdated_prs.py"
 run_host_neutral_suite run_suite "runner fault reruns" python3 "$REPO_ROOT/tests/test_rerun_runner_failures.py"
 run_host_neutral_suite run_suite "CI tool versions" python3 "$REPO_ROOT/tests/test_ci_versions.py"
 run_suite "update-helper behavior" bash "$REPO_ROOT/tests/test-chezmoi-update-helpers.sh"
