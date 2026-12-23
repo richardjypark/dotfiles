@@ -24,6 +24,9 @@ SCRIPT_SUFFIXES = {".bash", ".bat", ".cjs", ".cmd", ".js", ".mjs", ".ps1", ".py"
 BINARY_MAGIC = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
 VENDOR_METADATA = {".codex-system-skills.marker", ".last-complete-round", "manifest.json"}
 MAX_LISTED_FILES = 8
+KNOWN_TOOL_SKILLS = {
+    "rex": {"SKILL.md": "file:8ceee7ec6e022deec6080f1dc03729e320eba969db28476c5922b2fbfae5cde4"},
+}
 
 
 class Incomplete(Exception):
@@ -224,7 +227,9 @@ class Audit:
             if is_vendor_metadata(path):
                 continue
             with self.step(self.label(path)):
-                if path.is_symlink() or path.name in self.approved[vendor]:
+                if vendor == "claude" and path.name == ".staging":
+                    self.check_staging(path)
+                elif path.is_symlink() or path.name in self.approved[vendor]:
                     if self.real_folder(path):
                         self.checked += 1
                 else:
@@ -238,6 +243,25 @@ class Audit:
                 continue
             with self.step(self.label(account)):
                 self.check_vendor_folder("claude", account)
+
+    def check_staging(self, folder: Path) -> None:
+        """Accept the old copies that Claude keeps in <number>/.replaced-*/ when it updates a skill."""
+        if not self.real_folder(folder):
+            return
+        label = self.label(folder)
+        replaced, other = [], []
+        for item in walk(folder, list_unreadable=True):
+            parts = item.relative_to(folder).parts
+            is_replaced = len(parts) > 2 and parts[0].isdecimal() and parts[1].startswith(".replaced-")
+            (replaced if is_replaced else other).append(item)
+        if any(can_hold_skill(item) for item in other):
+            self.checked += 1
+            self.fail(f"{label}: claude skill name is not approved",
+                      describe(folder, [str(item.relative_to(folder)) for item in other]))
+        elif other:
+            self.notice(f"{label}: folder has no SKILL.md; it can be a leftover")
+        if replaced:
+            self.notice(f"{label}: holds old copies of replaced skills")
 
     def check_trash(self, folder: Path) -> None:
         if not self.real_folder(folder):
@@ -269,8 +293,16 @@ class Audit:
     def check_other(self, path: Path) -> None:
         if path.is_symlink():
             self.check_link(path)
+        elif path.name in KNOWN_TOOL_SKILLS and path.is_dir():
+            self.check_tool_skill(path)
         else:
             self.check_unknown(path)
+
+    def check_tool_skill(self, path: Path) -> None:
+        if snapshot(path) == KNOWN_TOOL_SKILLS[path.name]:
+            self.checked += 1
+        else:
+            self.check_unknown(path, "tool skill differs from the approved copy")
 
     def check_link(self, path: Path) -> None:
         label = self.label(path)

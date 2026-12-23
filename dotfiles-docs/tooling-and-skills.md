@@ -55,11 +55,14 @@ A skill gives instructions to an agent that runs with your permissions, so treat
 | This repo | Any difference from `private_dot_agents/private_skills/`, which includes a source edit that is not applied yet, and a file that the source no longer has (chezmoi does not remove it) | Skill not installed |
 | Omarchy package | Link to another place, or files that your account can write | Broken link |
 | Codex (`.system/`), Claude (`synced/`) | A skill whose name is not in the approved list | A file that is not part of a skill |
+| Claude work folder (`synced/<account>/.staging/`) | A link, or a skill outside `<number>/.replaced-*/` | Old copies in `<number>/.replaced-*/`, and other files |
+| Rex (`rex/`, from `rex skill setup`) | Any difference from the approved copy | |
 | Private repos | Link outside a configured checkout, or a checkout with local changes | Missing checkout |
 | Anything else | A `SKILL.md`, a loose `.md` file, a link to a folder, or a folder that cannot be read | Other files, and folders without a `SKILL.md`. An empty folder is not reported |
 
 - Exit codes: 0 for no failure, 1 for a failure, and 2 for an incomplete check, such as a file that cannot be read. An error in one skill does not stop the other checks, and a failure wins over an incomplete check.
 - To approve a new vendor name, add it to `private_dot_config/private_dotfiles/approved-agent-skills.json` in a pull request. Put the name of a private claude.ai skill in the unmanaged `~/.config/dotfiles/approved-agent-skills.local.json`, which has the same format.
+- When a Rex update changes its skill, read the new `SKILL.md`, then update its SHA-256 in `KNOWN_TOOL_SKILLS` in `dot_local/bin/executable_agent-skills-audit` and `REX_SKILL` in the test.
 - The audit does not read the files of an approved vendor skill, and it does not compare the commits of a private repo. Vendors change their skills often, so a report of each change would hide the important findings.
 - The marks `script`, `executable`, `binary`, `node_modules`, `unreadable`, and `link leaves the skill` show what to read first. They do not prove that a file is malware.
 - `.trash/` holds skills that were removed from the tree. Claude Code 2.1.354, Codex 0.177.4, and Pi 1.10.0 did not load skills from its subfolders in a test, so these are notices. Claude Code did load `.trash/SKILL.md`, so that file is a failure. Antigravity CLI was not tested. To clear a notice, delete the folder.
