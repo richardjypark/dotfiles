@@ -222,7 +222,7 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
 
 
 class ClientNeutralSkillTextTest(unittest.TestCase):
-    """Claude, Codex, and Pi all load the shared skill tree."""
+    """Every agent client loads the shared skill tree."""
 
     # Tool names that exist in only one client. Write "load the `<name>` skill"
     # or describe the action instead.

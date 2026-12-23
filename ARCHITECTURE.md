@@ -41,7 +41,7 @@ exclusions, and canonical ownership rules.
 
 ### Agent Operating System
 
-- Key files: `AGENTS.md`, `CLAUDE.md`, `plans/README.md`, `.claude/settings.local.json`, `.claude/hooks/`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `dot_pi/`, `dot_gemini/`
+- Key files: `AGENTS.md`, `CLAUDE.md`, `plans/README.md`, `.claude/settings.local.json`, `.claude/hooks/`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `dot_gemini/`
 - Responsibility: tell agents how to plan, edit, validate, and publish in this repo
 - Constraints: `private_dot_agents/private_skills/` is the one skill source tree; the client folders hold client config only (`dotfiles-docs/tooling-and-skills.md`)
 

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Check role rendering and local Pi override convergence in temporary homes."""
+"""Check role rendering and saved local data in temporary homes."""
 
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,7 +17,6 @@ except ModuleNotFoundError:
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL_DATA = ROOT / "scripts/set-chezmoi-local-data.py"
-OVERRIDE = ROOT / ".chezmoiscripts/run_after_98-pi-local-overrides.sh.tmpl"
 
 
 class RoleAndOverrideTest(unittest.TestCase):
@@ -42,15 +40,13 @@ class RoleAndOverrideTest(unittest.TestCase):
                                   check=True, capture_output=True, text=True).stdout
 
     def test_macos_zshrc_does_not_start_herdr(self):
-        # On macOS the user runs Rex as the terminal multiplexer.
         rendered = self.render_zshrc("darwin")
-        self.assertNotIn("exec herdr", rendered)
+        self.assertNotIn("exec herdr", rendered, "macOS uses Rex as the terminal multiplexer")
         self.assertIn("exec herdr", self.render_zshrc("linux"))
 
     def test_linux_zshrc_does_not_start_herdr_inside_rex(self):
-        # A Rex terminal on Linux must stay in zsh. Herdr inside Rex breaks the clipboard.
         rendered = self.render_zshrc("linux")
-        self.assertIn('[[ -z "${REX_SESSION:-}" ]]', rendered)
+        self.assertIn('[[ -z "${REX_SESSION:-}" ]]', rendered, "Herdr inside Rex breaks the clipboard")
 
     def test_omarchy_uses_managed_zshrc_with_herdr(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -74,8 +70,7 @@ class RoleAndOverrideTest(unittest.TestCase):
             ignored = subprocess.run(command + ["ignored"], env=env, check=True,
                                      capture_output=True, text=True).stdout.splitlines()
             self.assertIn(".zshrc", managed)
-            # .zshrc activates mise only when .zshenv sets DOTFILES_MISE_BIN.
-            self.assertIn(".zshenv", managed)
+            self.assertIn(".zshenv", managed, ".zshrc activates mise only when .zshenv sets DOTFILES_MISE_BIN")
             self.assertIn(".config/ghostty/config", ignored)
             rendered = subprocess.run(command + ["cat", str(home / ".zshrc")], env=env,
                                       check=True, capture_output=True, text=True).stdout
@@ -85,44 +80,6 @@ class RoleAndOverrideTest(unittest.TestCase):
             zshenv = subprocess.run(command + ["cat", str(home / ".zshenv")], env=env,
                                     check=True, capture_output=True, text=True).stdout
             self.assertIn("DOTFILES_MISE_BIN=", zshenv)
-
-    def test_pi_source_returns_after_local_override_is_removed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            home = Path(directory) / "home"
-            source = Path(directory) / "source"
-            home.mkdir()
-            (source / "dot_pi/agent").mkdir(parents=True)
-            (source / ".chezmoiignore").write_bytes((ROOT / ".chezmoiignore").read_bytes())
-            (source / ".chezmoitemplates").mkdir()
-            for name in ("resolved-role", "resolved-profile"):
-                (source / ".chezmoitemplates" / name).write_bytes(
-                    (ROOT / ".chezmoitemplates" / name).read_bytes())
-            for name in ("settings.json", "keybindings.json"):
-                (source / "dot_pi/agent" / name).write_bytes((ROOT / "dot_pi/agent" / name).read_bytes())
-            config = Path(directory) / "config.toml"
-            config.write_text('[git]\nautoCommit = false\n[data]\nrole = "workstation"\nprofile = "standard"\n')
-            env = {**os.environ, "HOME": str(home)}
-            base = ["chezmoi", "--source", str(source), "--destination", str(home),
-                    "--config", str(config), "--persistent-state", str(Path(directory) / "state")]
-            local_dir = home / ".config/dotfiles/pi"
-            local_dir.mkdir(parents=True)
-            ignored = subprocess.run(base + ["ignored"], env=env, check=True,
-                                     capture_output=True, text=True).stdout
-            # The 98 script merges managed Pi settings, so chezmoi never owns the file.
-            self.assertIn(".pi/agent/settings.json", ignored)
-            override = local_dir / "keybindings.local.json"
-            target = home / ".pi/agent/keybindings.json"
-            override.write_text('{"local": true}\n')
-            ignored = subprocess.run(base + ["ignored"], env=env, check=True,
-                                     capture_output=True, text=True).stdout
-            self.assertIn(".pi/agent/keybindings.json", ignored)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(override.read_bytes())
-            override.unlink()
-            applied = subprocess.run(base + ["apply", "--exclude=scripts", "--force"], env=env,
-                                     capture_output=True, text=True)
-            self.assertEqual(applied.returncode, 0, applied.stdout + applied.stderr)
-            self.assertEqual(target.read_bytes(), (ROOT / "dot_pi/agent/keybindings.json").read_bytes())
 
     def test_role_change_reruns_onchange_with_one_persistent_state(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -224,109 +181,6 @@ class RoleAndOverrideTest(unittest.TestCase):
                 self.assertFalse(parsed["git"]["autoPush"])
             if yaml is None:
                 self.skipTest("PyYAML is not installed; the YAML config case did not run")
-
-    def test_pi_override_valid_invalid_and_unchanged(self):
-        rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
-                                  input=OVERRIDE.read_text(), text=True, capture_output=True, check=True).stdout
-        with tempfile.TemporaryDirectory() as directory:
-            home = Path(directory)
-            helper = home / ".local/lib/chezmoi-helpers.sh"
-            helper.parent.mkdir(parents=True)
-            helper.write_text('eecho() { :; }\n')
-            local_dir = home / ".config/dotfiles/pi"
-            local_dir.mkdir(parents=True)
-            source = local_dir / "settings.local.json"
-            target = home / ".pi/agent/settings.json"
-            package = json.loads((ROOT / "dot_pi/agent/settings.json").read_text())["packages"][0]
-            source.write_text(json.dumps({"packages": [package], "defaultModel": "local"}))
-            env = {**os.environ, "HOME": str(home)}
-            subprocess.run(["bash", "-"], input=rendered, text=True, env=env, check=True)
-            first = target.read_bytes()
-            mtime = target.stat().st_mtime_ns
-            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
-            subprocess.run(["bash", "-"], input=rendered, text=True, env=env, check=True)
-            self.assertEqual(target.stat().st_mtime_ns, mtime)
-            source.write_text("{")
-            result = subprocess.run(["bash", "-"], input=rendered, text=True, env=env, capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(target.read_bytes(), first)
-            source.write_text(json.dumps({"packages": ["different"]}))
-            result = subprocess.run(["bash", "-"], input=rendered, text=True, env=env, capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(target.read_bytes(), first)
-
-    def test_pi_settings_merge_keeps_tool_keys(self):
-        rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
-                                  input=OVERRIDE.read_text(), text=True, capture_output=True, check=True).stdout
-        managed = json.loads((ROOT / "dot_pi/agent/settings.json").read_text())
-        with tempfile.TemporaryDirectory() as directory:
-            home = Path(directory)
-            helper = home / ".local/lib/chezmoi-helpers.sh"
-            helper.parent.mkdir(parents=True)
-            helper.write_text('eecho() { :; }\nvecho() { :; }\n')
-            target = home / ".pi/agent/settings.json"
-            env = {**os.environ, "HOME": str(home)}
-
-            def run():
-                return subprocess.run(["bash", "-"], input=rendered, text=True, env=env,
-                                      capture_output=True)
-
-            self.assertEqual(run().returncode, 0)
-            self.assertEqual(json.loads(target.read_text()), managed)
-            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
-
-            drifted = {**managed, "theme": "dark", "defaultModel": "local",
-                       "compaction": {**managed["compaction"], "enabled": False, "extra": 1}}
-            target.write_text(json.dumps(drifted))
-            self.assertEqual(run().returncode, 0)
-            merged = json.loads(target.read_text())
-            self.assertEqual(merged["theme"], "dark")
-            self.assertEqual(merged["compaction"]["extra"], 1)
-            self.assertEqual({key: merged[key] for key in managed},
-                             {**managed, "compaction": {**managed["compaction"], "extra": 1}})
-            mtime = target.stat().st_mtime_ns
-            self.assertEqual(run().returncode, 0)
-            self.assertEqual(target.stat().st_mtime_ns, mtime)
-
-            target.write_text("{")
-            self.assertNotEqual(run().returncode, 0)
-            self.assertEqual(target.read_text(), "{")
-
-            target.write_text("")
-            self.assertEqual(run().returncode, 0)
-            self.assertEqual(json.loads(target.read_text()), managed)
-
-    def test_pi_settings_merge_without_jq(self):
-        rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
-                                  input=OVERRIDE.read_text(), text=True, capture_output=True, check=True).stdout
-        managed = json.loads((ROOT / "dot_pi/agent/settings.json").read_text())
-        with tempfile.TemporaryDirectory() as directory:
-            home = Path(directory) / "home"
-            helper = home / ".local/lib/chezmoi-helpers.sh"
-            helper.parent.mkdir(parents=True)
-            helper.write_text('eecho() { printf "%s\\n" "$*"; }\nvecho() { :; }\n')
-            tools = Path(directory) / "bin"
-            tools.mkdir()
-            for name in ("bash", "cat", "chmod", "cmp", "dirname", "install", "mkdir",
-                         "mktemp", "mv", "rm", "stat", "uname"):
-                (tools / name).symlink_to(shutil.which(name))
-            env = {"HOME": str(home), "PATH": str(tools)}
-            target = home / ".pi/agent/settings.json"
-
-            def run():
-                return subprocess.run([str(tools / "bash"), "-"], input=rendered, text=True,
-                                      env=env, capture_output=True)
-
-            result = run()
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(target.read_text()), managed)
-
-            target.write_text(json.dumps({**managed, "theme": "dark", "defaultModel": "local"}))
-            before = target.read_bytes()
-            result = run()
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("jq is not installed", result.stdout)
-            self.assertEqual(target.read_bytes(), before)
 
 
 if __name__ == "__main__":

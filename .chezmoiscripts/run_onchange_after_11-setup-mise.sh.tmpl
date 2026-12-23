@@ -6,8 +6,6 @@ set -euo pipefail
 MISE_CONFIG_HASH="{{ include "private_dot_config/mise/conf.d/dotfiles.toml" | sha256sum }}-{{ include "private_dot_config/mise/conf.d/workstation.toml" | sha256sum }}-{{ include "private_dot_config/mise/mise.lock" | sha256sum }}"
 PYTHON_VERSION="{{ .python.version }}"
 RESOLVED_ROLE="{{ includeTemplate "resolved-role" . }}"
-PI_AUTORESEARCH_REPO="github.com/davebcn87/pi-autoresearch"
-PI_AUTORESEARCH_SOURCE="https://$PI_AUTORESEARCH_REPO@da4de3e3b1d68b5421494e521f681bfb6d83cee4"
 
 if ! command -v mise >/dev/null 2>&1; then
     case "$(uname -s)" in
@@ -63,19 +61,6 @@ fi
 if ! mise exec -- uv python find --managed-python "$PYTHON_VERSION" >/dev/null 2>&1; then
     require_trust_for_remote_download "Python $PYTHON_VERSION through uv" || exit 1
     run_quiet mise exec -- uv python install "$PYTHON_VERSION"
-fi
-
-if mise which pi >/dev/null 2>&1; then
-    pi_sources="$(mise exec -- pi list 2>/dev/null | awk -v repo="$PI_AUTORESEARCH_REPO" '/^  [^ ]/ && index($0, repo) { sub(/^  /, ""); print }')"
-    while IFS= read -r source; do
-        if [ -n "$source" ] && [ "$source" != "$PI_AUTORESEARCH_SOURCE" ]; then
-            run_quiet mise exec -- pi remove "$source"
-        fi
-    done <<< "$pi_sources"
-    if ! grep -Fqx "$PI_AUTORESEARCH_SOURCE" <<< "$pi_sources"; then
-        require_trust_for_remote_installer "$PI_AUTORESEARCH_SOURCE" || exit 1
-        run_quiet mise exec -- pi install "$PI_AUTORESEARCH_SOURCE"
-    fi
 fi
 
 for name in jj nvim starship uv uvx codex codex-code-mode-host fzf pi claude node npm npx corepack yarn pnpm; do
