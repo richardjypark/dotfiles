@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Exercise private-path, commit-identity, and pre-publication failure checks."""
+"""Exercise private-path, private-reference, commit-identity, and pre-publication failure checks."""
 
+import base64
 import os
 from pathlib import Path
 import shutil
@@ -14,9 +15,17 @@ GUARD = ROOT / "scripts/check-public-files.py"
 PUBLISH = ROOT / "dot_local/bin/executable_dotfiles-push"
 SCANNER = ROOT / "dot_local/bin/executable_dotfiles-secret-scan"
 PUBLIC_EMAIL = "test@users.noreply.github.com"
+OWNER = "richardjypark"
+LABELLED_KEY = "blue_heron" + "_ed25519"
+OTHER_REPOSITORY = OWNER + "/blue-heron"
 
 
-class PublicationGuards(unittest.TestCase):
+def public_key(kind="ssh-ed25519", size=32):
+    fields = [kind.encode(), os.urandom(size)]
+    return base64.b64encode(b"".join(len(field).to_bytes(4, "big") + field for field in fields)).decode().rstrip("=")
+
+
+class Fixture(unittest.TestCase):
     def setUp(self):
         made = subprocess.run(
             ["bash", "-c", '. "$1"; new_test_temp_dir task_dir; printf "%s" "$task_dir"',
@@ -27,7 +36,7 @@ class PublicationGuards(unittest.TestCase):
         self.repo.mkdir()
         self.bin = self.temp / "bin"
         self.bin.mkdir()
-        self.env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        self.env = {**os.environ, "HOME": str(self.temp), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                     "GIT_AUTHOR_NAME": "test", "GIT_COMMITTER_NAME": "test",
                     "GIT_AUTHOR_EMAIL": PUBLIC_EMAIL, "GIT_COMMITTER_EMAIL": PUBLIC_EMAIL,
                     "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
@@ -71,14 +80,34 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
-    def commit_file(self, name, *, email=PUBLIC_EMAIL):
+    def commit_file(self, name, text="public test fixture\n", *, message="test: fixture", email=PUBLIC_EMAIL, author="test"):
         path = self.repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("public test fixture\n")
+        path.write_text(text)
         self.run_ok("git", "add", "-f", "--", name)
-        self.run_ok("git", "commit", "-qm", "test: fixture",
-                    env={**self.env, "GIT_AUTHOR_EMAIL": email})
+        self.run_ok("git", "commit", "-qm", message,
+                    env={**self.env, "GIT_AUTHOR_EMAIL": email, "GIT_AUTHOR_NAME": author})
 
+    def guard(self, *args, branch="fix/example", **kwargs):
+        return self.run_command("python3", str(GUARD), *(args or ("--remote", "origin", f"--branch={branch}")), **kwargs)
+
+    def assert_blocked(self, result, *expected, hidden=()):
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        for text in expected:
+            self.assertIn(text, output)
+        for text in hidden:
+            self.assertNotIn(text, output)
+
+    def publish(self, *args, env=None):
+        return self.run_command("bash", str(PUBLISH), *args, env=env)
+
+    def calls(self):
+        log = self.temp / "calls"
+        return log.read_text().splitlines() if log.exists() else []
+
+
+class PublicationGuards(Fixture):
     def test_ignore_policy_covers_source_names_and_keeps_public_templates(self):
         blocked = [".env", "nested/.env", "private_dot_env", "dot_env.production",
                    "private_dot_ssh/private_id_ed25519", "private_dot_aws/private_credentials",
@@ -104,14 +133,12 @@ esac
         self.run_ok("git", "rm", "-q", "--", name)
         self.run_ok("git", "commit", "-qm", "test: remove fixture")
         self.run_ok("python3", str(GUARD))
-        result = self.run_command("python3", str(GUARD), "--remote", "origin")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(name, result.stderr)
+        self.assert_blocked(self.guard(), name)
 
     def test_personal_email_is_rejected_but_not_printed(self):
         personal = "person@example.com"
         self.commit_file("public.txt", email=personal)
-        result = self.run_command("python3", str(GUARD), "--base", self.base)
+        result = self.guard("--base", self.base, "--branch=master")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("no-reply", result.stderr)
         self.assertNotIn(personal, result.stderr)
@@ -168,6 +195,149 @@ esac
                 result = self.run_command("bash", str(PUBLISH), *args)
                 self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.temp / "calls").exists())
+
+
+class PrivateReferences(Fixture):
+    """Rules that need no private list: SSH key names, public keys and other repositories."""
+
+    def setUp(self):
+        super().setUp()
+        self.samples = {"SSH key file name with a label": [
+                            LABELLED_KEY, "id_ed25519" + "_work", "id_rsa" + "-work.pub", "~/." + "ssh/blue-heron",
+                            "private_dot_" + "ssh/private_work", "Identity" + "File ~/keys/work"],
+                        "SSH public key": [public_key(), public_key("ssh-rsa", 275), public_key("sk-ssh-ed25519@openssh.com", 42)],
+                        "Link to another repository of the account": [
+                            f"https://github.com/{OTHER_REPOSITORY}/issues", f"git@github.com:{OTHER_REPOSITORY}.git",
+                            f"{OTHER_REPOSITORY}#12", f"{OWNER}/dotfiles-notes"]}
+
+    def secret_parts(self, sample):
+        return [sample, "blue_heron", "blue-heron", "dotfiles-notes"]
+
+    def reset(self):
+        self.run_ok("git", "reset", "-q", "--hard", self.base)
+
+    def test_each_sample_is_found_in_content_and_message(self):
+        for label, samples in self.samples.items():
+            for sample in samples:
+                with self.subTest(label=label, number=samples.index(sample)):
+                    self.commit_file("notes.txt", f"first line\nsee {sample} here\n")
+                    self.assert_blocked(self.guard(), f"{label}: Commit ", '"notes.txt" line 2', hidden=self.secret_parts(sample))
+                    self.assert_blocked(self.guard("--base", self.base, "--branch=x"), label, hidden=self.secret_parts(sample))
+                    self.reset()
+                    self.commit_file("notes.txt", message=f"test: subject\n\nsee {sample} here")
+                    self.assert_blocked(self.guard(), label, "message line 3", hidden=self.secret_parts(sample))
+                    self.reset()
+
+    def test_paths_authors_and_branch_names_are_checked(self):
+        for path in (f"docs/{LABELLED_KEY}.md", f"docs/{OTHER_REPOSITORY}.md"):
+            with self.subTest(path=path):
+                self.commit_file(path)
+                self.assert_blocked(self.guard(), 'path "docs/[hidden]', hidden=self.secret_parts(path))
+                self.reset()
+        self.commit_file("notes.txt", author=LABELLED_KEY)
+        self.assert_blocked(self.guard(), "author name", hidden=self.secret_parts(LABELLED_KEY))
+        self.reset()
+        self.commit_file("notes.txt")
+        for branch in (f"fix/{LABELLED_KEY}", OTHER_REPOSITORY):
+            self.assert_blocked(self.guard(branch=branch), "branch name", hidden=self.secret_parts(branch))
+        self.assertEqual(self.guard().returncode, 0)
+
+    def test_generic_names_cut_off_keys_and_this_repository_pass(self):
+        key = public_key()
+        lines = ["~/.ssh/id_ed25519 id_ed25519.pub id_rsa.pub.tmpl id_ed25519_2 ssh_host_ed25519_key example_ed25519",
+                 "~/.ssh/config ~/.ssh/config.d/x ~/.ssh/known_hosts ~/.ssh/authorized_keys. .ssh/id_* .ssh/*.pub",
+                 "private_dot_ssh/private_id_ed25519.tmpl .ssh/id_${kind} ~/.ssh/<key> ~/.ssh/your-key",
+                 "IdentityFile ~/.ssh/id_ed25519 and an IdentityFile made for one host",
+                 "ssh-ed25519 ssh-ed25519-cert-v01@openssh.com ecdsa-sha2-nistp256 KEY_TYPE_RSA rsa-sha2-512",
+                 f"ssh-ed25519 {key[:40]}... ssh-ed25519 {key[:60]} ssh-ed25519 {key[:-1]}",
+                 f"https://github.com/{OWNER}/dotfiles.git git@github.com:{OWNER}/dotfiles {OWNER}/dotfiles#12",
+                 f"https://github.com/{OWNER} https://github.com/someone/blue-heron"]
+        self.commit_file("notes.txt", "\n".join(lines),
+                         message=f"Merge pull request #12 from {OTHER_REPOSITORY}\n\nMerge branch 'master' into fix/x")
+        result = self.guard()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_middle_commit_blocks_after_a_later_commit_removes_the_text(self):
+        self.commit_file("notes.txt", f"see {LABELLED_KEY}\n")
+        first = self.run_ok("git", "rev-parse", "HEAD").stdout[:12]
+        self.commit_file("notes.txt", "clean\n")
+        self.assert_blocked(self.guard(), f"Commit {first}", hidden=self.secret_parts(LABELLED_KEY))
+
+    def test_rename_without_a_content_change_is_checked(self):
+        self.commit_file("notes.txt")
+        self.run_ok("git", "update-ref", "refs/remotes/origin/master", "HEAD")
+        self.run_ok("git", "mv", "notes.txt", f"{LABELLED_KEY}.txt")
+        self.run_ok("git", "commit", "-qm", "test: rename")
+        self.assert_blocked(self.guard(), 'path "[hidden].txt"', hidden=self.secret_parts(LABELLED_KEY))
+
+    def test_merge_checks_only_text_that_no_parent_has(self):
+        self.commit_file("old.txt", f"see {LABELLED_KEY}\n")
+        self.run_ok("git", "update-ref", "refs/remotes/origin/master", "HEAD")
+        self.run_ok("git", "checkout", "-q", "-b", "fix/example", self.base)
+        self.commit_file("new.txt")
+        self.run_ok("git", "merge", "-q", "--no-commit", "origin/master")
+        self.assertEqual(self.guard("--staged").returncode, 0)
+        self.run_ok("git", "commit", "-qm", "test: merge published text")
+        self.assertEqual(self.guard().returncode, 0)
+        self.run_ok("git", "checkout", "-q", "-B", "fix/example", "HEAD~1")
+        self.run_ok("git", "merge", "-q", "--no-commit", "origin/master")
+        (self.repo / "new.txt").write_text(f"see {OTHER_REPOSITORY}\n")
+        self.run_ok("git", "commit", "-qam", "test: merge with an extra change")
+        self.assert_blocked(self.guard(), '"new.txt" line 1', hidden=self.secret_parts(OTHER_REPOSITORY))
+
+    def test_commit_hook_checks_staged_content_and_paths(self):
+        for path, text in (("notes.txt", f"see {LABELLED_KEY}\n"), (f"{LABELLED_KEY}.txt", "clean\n")):
+            with self.subTest(path=path):
+                (self.repo / path).write_text(text)
+                self.run_ok("git", "add", "--", path)
+                self.assert_blocked(self.run_command("sh", ".githooks/pre-commit"), "Staged change",
+                                    hidden=self.secret_parts(LABELLED_KEY))
+                self.assertEqual(self.calls(), [])
+                self.reset()
+        self.commit_file("notes.txt", f"see {LABELLED_KEY}\n")
+        (self.repo / "notes.txt").write_text("clean\n")
+        self.run_ok("git", "add", "notes.txt")
+        self.run_ok("sh", ".githooks/pre-commit")
+
+    def test_push_records_check_tags_and_reference_names(self):
+        self.commit_file("notes.txt")
+        head = self.run_ok("git", "rev-parse", "HEAD").stdout.strip()
+        zero = "0" * 40
+        for record, expected in ((f"refs/heads/x {head} refs/heads/{LABELLED_KEY} {zero}\n", "branch or tag name"),
+                                 (f"(delete) {zero} refs/heads/{LABELLED_KEY} {head}\n", "")):
+            result = self.guard("--pre-push", "origin", input=record)
+            if expected:
+                self.assert_blocked(result, expected, hidden=self.secret_parts(LABELLED_KEY))
+            else:
+                self.assertEqual(result.returncode, 0, result.stderr)
+        for text, blocked in ((f"see {LABELLED_KEY}", True), ("clean", False)):
+            self.run_ok("git", "tag", "-f", "-a", "v1", "-m", text)
+            tag = self.run_ok("git", "rev-parse", "v1").stdout.strip()
+            result = self.guard("--pre-push", "origin", input=f"refs/tags/v1 {tag} refs/tags/v1 {zero}\n")
+            self.assertEqual(result.returncode, int(blocked), result.stderr)
+            self.assertNotIn(LABELLED_KEY, result.stderr)
+
+    def test_publisher_stops_before_the_push(self):
+        self.commit_file("notes.txt", f"see {OTHER_REPOSITORY}\n")
+        self.assert_blocked(self.publish("--bookmark", "master"), "notes.txt", hidden=self.secret_parts(OTHER_REPOSITORY))
+        self.reset()
+        self.commit_file("notes.txt")
+        self.run_ok("git", "branch", LABELLED_KEY)
+        self.assert_blocked(self.publish("--bookmark", LABELLED_KEY), "branch name", hidden=self.secret_parts(LABELLED_KEY))
+        self.assertEqual(self.calls(), [])
+
+    def test_remote_and_base_checks_need_the_branch_name(self):
+        for args in (("--remote", "origin"), ("--base", self.base)):
+            self.assert_blocked(self.guard(*args), "--branch is missing")
+        workflow = (ROOT / ".github/workflows/secret-scan.yml").read_text()
+        self.assertIn("BRANCH: ${{ github.head_ref || github.ref_name }}", workflow)
+        self.assertIn('--base "$base" --branch="$BRANCH"', workflow)
+
+    def test_errors_hide_git_text_and_script_traces(self):
+        self.assert_blocked(self.guard("--remote", "origin", "--branch=x", "--head", LABELLED_KEY),
+                            "ERROR: Git rev-parse failed", hidden=self.secret_parts(LABELLED_KEY))
+        self.write_tool("git", f'#!/bin/sh\necho "{LABELLED_KEY}"\n')
+        self.assert_blocked(self.guard("--staged"), "ERROR: ", "did not complete (ValueError)", hidden=[*self.secret_parts(LABELLED_KEY), "Traceback"])
 
 
 if __name__ == "__main__":

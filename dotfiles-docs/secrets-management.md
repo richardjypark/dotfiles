@@ -40,7 +40,8 @@ This repo checks both file names and secret values:
    history and checked-out worktree on pull requests, pushes to `master`, a
    weekly schedule, and manual dispatch. Other branches are scanned by their
    pull request and, before every push, by `dotfiles-push`. It also rejects
-   tracked ignored files and personal email addresses in new commits. Scanner
+   tracked ignored files, personal email addresses and
+   [private references](#private-references) in new commits. Scanner
    output is fully redacted. The default branch requires the `gitleaks` check; see
    [Publishing to master](#publishing-to-master). On the weekly schedule and on
    manual dispatch, a second job, `github-text`, runs
@@ -81,13 +82,14 @@ jj push --bookmark my-change --remote origin
 ```
 
 The publisher accepts one exact bookmark and a configured remote. It checks
-every outgoing commit's tree and author/committer email, then scans all local
-Git history and the worktree. An error stops the push. Fetch the remote before
-publication so the outgoing-commit check uses current remote references.
-`--dry-run` runs the checks and then previews the push.
+the branch name and the files, message, author and emails of every outgoing
+commit, then scans all local Git history and the worktree. An error stops the
+push. Fetch the remote before publication so the outgoing-commit check uses
+current remote references. `--dry-run` runs the checks and then previews the
+push.
 
 Git's pre-commit hook checks staged changes. Its pre-push hook checks outgoing
-commit metadata and scans history. Hooks prefer the current source scanner.
+commits and scans history. Hooks prefer the current source scanner.
 JJ does not run Git hooks: raw `jj git push` bypasses these local checks.
 Use `dotfiles-push` or the repository's `jj push` alias. The `jp` shortcut uses
 that alias. CI runs after data has reached GitHub; it cannot
@@ -214,6 +216,23 @@ including SSH/cloud credentials, authentication state, and shell history.
 rules, including files added with `git add -f`. It also checks intermediate
 outgoing commits, so adding a private file and deleting it before pushing
 does not pass the check. Keep intentional public exceptions explicit and narrow.
+
+### Private references
+
+`scripts/check-public-files.py` also finds text that connects this public repo
+to private systems:
+
+- an SSH key file name with a label. Generic names such as `id_ed25519` pass.
+- a complete SSH public key. A cut-off example passes.
+- a link to another repository of the account.
+
+It checks staged files before a Git commit. Before a push and in CI, it checks
+the branch name and each new commit: file contents, paths, message and author.
+A later commit that removes the text does not help, so change the commit that
+added it. The output gives the rule and the location, never the text.
+
+For a false match, change the text. If the text must stay, add the exact value
+to the allowlist in the script in a pull request. No flag turns off these rules.
 
 The `private_` prefix sets owner-only target permissions; it provides no
 encryption or GitHub access control. `.chezmoiignore` controls which target
