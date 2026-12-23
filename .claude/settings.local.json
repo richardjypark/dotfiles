@@ -3,7 +3,6 @@
     "allow": [
       "Bash(chezmoi:*)",
       "Bash(git:*)",
-      "Bash(tmux:*)",
       "Bash(zsh:*)",
       "Bash(jj:*)",
       "WebSearch",

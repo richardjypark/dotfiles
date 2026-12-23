@@ -305,27 +305,8 @@ else
     check_warn "tailscale not installed"
 fi
 
-if is_installed tmux; then
-    TMUX_VERSION=$(tmux -V 2>/dev/null | awk '{print $2}' || echo "unknown")
-    check_pass "tmux: $TMUX_VERSION"
-
-    if [ -d "$HOME/.tmux/plugins/tpm" ]; then
-        check_pass "TPM (Tmux Plugin Manager) installed"
-    else
-        check_warn "TPM not installed"
-    fi
-else
-    check_warn "tmux not installed"
-fi
-
 vecho ""
 vecho "--- Configuration Files ---"
-
-if [ -f "$HOME/.tmux.conf" ]; then
-    check_pass "$HOME/.tmux.conf exists"
-else
-    check_warn "$HOME/.tmux.conf missing"
-fi
 
 if [ -d "$HOME/.config/shell" ]; then
     SHELL_CONFIGS=$(find "$HOME/.config/shell" -name "*.sh" 2>/dev/null | wc -l | tr -d ' ')
@@ -477,7 +458,6 @@ expected = {
     "Bash(chezmoi:*)",
     "Bash(git:*)",
     "Bash(jj:*)",
-    "Bash(tmux:*)",
     "Bash(zsh:*)",
 }
 unexpected = sorted(item for item in allow if item.startswith("Bash(") and item not in expected)

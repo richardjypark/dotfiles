@@ -4,7 +4,7 @@
 # Profile checkpoint helper
 [[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "zshrc start"
 
-# Disable terminal bell (prevents tmux ! indicator and annoying beeps)
+# Disable the terminal bell
 unsetopt BEEP
 
 # Disable Oh My Zsh automatic updates. Keep completion permission checks.

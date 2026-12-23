@@ -5,5 +5,4 @@ server_base_packages:
   - curl
   - git
   - jq
-  - tmux
   - unattended-upgrades

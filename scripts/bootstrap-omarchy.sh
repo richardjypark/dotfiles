@@ -106,7 +106,7 @@ stop_sudo_session() {
 
 install_packages() {
   local -a base_packages=(
-    git curl wget zsh tmux openssh tailscale chezmoi python
+    git curl wget zsh openssh tailscale chezmoi python
     ripgrep fd bat git-delta eza jq
   )
 

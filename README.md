@@ -214,7 +214,7 @@ Shell preview behavior:
 | --- | --- | --- |
 | `CHEZMOI_ROLE` | `workstation` | Full personal workstation toolchain. |
 | `CHEZMOI_ROLE` | `server` | Server-focused setup, skips workstation-only tooling. |
-| `CHEZMOI_PROFILE` | `omarchy` | Manage `.zshenv` and `.zshrc` so Ghostty's zsh starts Herdr with mise tools on `PATH`; keep local Omarchy terminal settings and skip tmux setup. Only a host with Omarchy gets the Hyprland and Waybar files. |
+| `CHEZMOI_PROFILE` | `omarchy` | Manage `.zshenv` and `.zshrc` so Ghostty's zsh starts Herdr with mise tools on `PATH`; keep local Omarchy terminal settings. Only a host with Omarchy gets the Hyprland and Waybar files. |
 | `CHEZMOI_PROFILE` | `standard` | Keep standard managed shell/terminal targets. |
 
 | Optional tool | Server default | Opt-in marker | Runtime |
@@ -229,35 +229,6 @@ CHEZMOI_ROLE=server chezmoi update
 CHEZMOI_PROFILE=omarchy chezmoi update
 CHEZMOI_ROLE=server TRUST_ON_FIRST_USE_INSTALLERS=1 chezmoi apply
 ```
-
-## Tmux Multi-Host Status Badges
-
-Tmux renders two host badges on the right side:
-- Context badge: `LOCAL`, `SSH`, or `REMOTE`
-- Host alias badge: short alias with per-host color
-
-Alias mappings are sourced from:
-
-```bash
-~/.config/tmux/host-aliases.conf
-```
-
-This file is managed by chezmoi source:
-
-```bash
-private_dot_config/tmux/private_host-aliases.conf.tmpl
-```
-
-Format:
-
-```text
-raw_host|alias|fg|bg
-```
-
-Guidance:
-- Use neutral aliases (for example: `home`, `cloud`, `lab`)
-- Do not use IP addresses; IP-based SSH targets are masked in status badges
-- Keep host labels short to avoid status truncation
 
 ## Optional Private Bootstrap Inputs
 

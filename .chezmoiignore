@@ -120,19 +120,17 @@ Library/
 .config/mise/conf.d/omarchy.toml
 {{ end }}
 {{ if eq $profile "omarchy" }}
-# Keep Omarchy's terminal defaults, but manage .zshrc so Ghostty starts Herdr
-# instead of the old tmux setup. Manage .zshenv with it: .zshrc activates mise
-# only when .zshenv sets DOTFILES_MISE_BIN, and Node CLIs such as pi need that.
+# Keep Omarchy's terminal defaults, but manage .zshrc so Ghostty starts Herdr.
+# Manage .zshenv with it: .zshrc activates mise only when .zshenv sets
+# DOTFILES_MISE_BIN, and Node CLIs such as pi need that.
 .config/ghostty/config
 .config/starship.toml
-.tmux.conf
 
 # Skip shell-stack setup scripts that assume this repo owns defaults
 .chezmoiscripts/01-setup-omz.sh
 {{ if not $force_zsh }}
 .chezmoiscripts/31-change-shell.sh
 {{ end }}
-.chezmoiscripts/40-setup-tmux.sh
 {{ end }}
 
 # r2-next alert agent (r2-monorepo docs/operations/alert-agent.md): Omarchy
