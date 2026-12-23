@@ -156,6 +156,13 @@ Library/
 .config/systemd/user/r2-alert-agent.timer
 {{ end }}
 
+# Desktop files that only a host with Omarchy can use.
+{{ if not $omarchy_host }}
+.config/hypr
+.config/waybar
+.local/bin/omarchy-screenshot-active-window-clipboard
+{{ end }}
+
 # Clones can still hold generated files of the removed OpenRouter and Pi
 # maintenance agents. Never render them.
 .local/share/openrouter-agent

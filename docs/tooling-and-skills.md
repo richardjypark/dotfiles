@@ -6,13 +6,7 @@ Project runtimes, package sets, and the optional Colima path are described in
 `docs/developer-platforms.md`. mise selects Node and Elixir/Erlang per project;
 uv remains the Python owner.
 
-- `czu`: resolves a validated selected source, repairs/fetches repo-local `trunk()` via `jj-sync-trunk`, rebases the current change, and applies that same source.
-- `czuf`: forced selected-source update with externals/tool refresh; it does not run broad package-manager upgrades or bump source pins.
-- `czl`: Omarchy/Arch maintenance wrapper with compatible no-argument full maintenance plus `--system-only`, `--plan`, and `--verbose`. Full mode requires a clean current JJ change, atomically bumps pins, and always runs the Arch convergence apply.
-- On macOS, uv setup is Homebrew-first during apply/refresh; pinned GitHub artifact install remains fallback when Homebrew is unavailable.
-- `czm`: macOS maintenance wrapper with compatible no-argument full maintenance plus `--system-only`, `--plan`, and `--verbose`. Full mode requires a clean current JJ change, preserves greedy-cask upgrades, atomically bumps pins, uses JJ diff output for conditional final apply, and treats final Homebrew cleanup as warning-only housekeeping.
-- `czclean`: managed `~/.local/bin/czclean` manual storage cleanup helper. It defaults to dry-run, runs conservative package-manager/temp cleanup with `--yes`, and keeps Claude history, Docker cleanup, Docker volumes, chezmoi download cache deletion, and aggressive pruning behind explicit flags.
-- `czvc`: managed `~/.local/bin/czvc` command that checks pinned versions and exits non-zero when API/network errors make the check incomplete.
+- `README.md` describes the update commands: `czu`, `czuf`, `czl`, `czm`, `dotfiles-update`, `czclean`, and `czvc`. `docs/bootstrap-and-flags.md` has the source selection, order, and options of the first four.
 - `chezmoi-health-check`: managed `~/.local/bin/chezmoi-health-check` command that audits key tools, config files, bootstrap security defaults, and agent configuration safety/routing checks. It exits 1 when a check fails, so `czu --reviewed` then keeps the previous receipt. Warnings do not change the exit status.
 - `dotfiles-secret-scan`: managed `~/.local/bin/dotfiles-secret-scan` command that runs redacted gitleaks scans over full Git history, the current worktree, or staged Git changes for hook usage. It installs the pinned gitleaks version into the user cache when gitleaks is missing and Go is available.
 - `dotfiles-push`: managed publisher for one explicit JJ bookmark. It checks private source paths, outgoing commit emails, and secrets before pushing. Each clone can use it through a repo-local `jj push` alias; see `docs/secrets-management.md`.

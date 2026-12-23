@@ -3,6 +3,7 @@
 
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -246,6 +247,39 @@ esac
         result = self.run_setup()
         self.assertIn("could not remove unused node versions", result.stdout)
         self.assertIn("fixture prune error", result.stderr)
+
+
+
+class TailscaleSetupTest(SetupFixture):
+    @classmethod
+    def setUpClass(cls):
+        cls.script = render("run_onchange_after_37-setup-tailscale.sh.tmpl")
+
+    def setUp(self):
+        super().setUp()
+        (self.home / ".local/share").mkdir()
+        self.same_bin = f"{self.home}/.local/share/../bin"
+        for name in ("tailscale", "tailscaled"):
+            executable(self.bin / name, "#!/bin/sh\necho 99.0.0\n")
+
+    def test_forced_update_keeps_only_the_packaged_tailscale(self):
+        system, calls = self.base / "system", self.base / "calls"
+        executable(system / "uname", '#!/bin/sh\n[ "$1" = -m ] && echo x86_64 || echo Linux\n')
+        executable(system / "sudo", '#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n')
+        executable(system / "tailscale", "#!/bin/sh\necho 1.0.0\n")
+        for name in ("apt-get", "curl"):
+            executable(system / name, f'#!/bin/sh\necho {name} >> "{calls}"\n')
+        self.env.update(PATH=f"{self.same_bin}:{system}:/usr/bin:/bin",
+                        TRUST_ON_FIRST_USE_INSTALLERS="1", CHEZMOI_FORCE_UPDATE="1")
+        result = self.run_bash(self.script)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(calls.read_text().split(), ["apt-get", "apt-get"])
+        self.assertEqual(list(self.bin.glob("tailscale*")), [])
+
+    def test_the_only_tailscale_copy_is_not_a_packaged_one(self):
+        function = re.search(r"^packaged_tailscale\(\) \{.*?^\}", self.script, re.M | re.S).group()
+        self.env["PATH"] = f"{self.bin}:{self.same_bin}"
+        self.assertEqual(self.run_bash(f"{function}\npackaged_tailscale").returncode, 1)
 
 
 if __name__ == "__main__":
