@@ -35,8 +35,8 @@ for the complete naming and execution rules.
 | --- | --- | --- |
 | `AGENTS.md`, `CLAUDE.md` | Source-only (ignored target) | Agent guide for this repo; clients read it from the repo root |
 | `ARCHITECTURE.md` | `~/ARCHITECTURE.md` | Managed architecture context |
-| `docs/architecture-and-performance.md` | `~/docs/architecture-and-performance.md` | Managed documentation |
-| `docs/file-layout.md` | `~/docs/file-layout.md` | Managed documentation |
+| `dotfiles-docs/architecture-and-performance.md` | `~/dotfiles-docs/architecture-and-performance.md` | Managed documentation |
+| `dotfiles-docs/file-layout.md` | `~/dotfiles-docs/file-layout.md` | Managed documentation |
 | `plans/README.md` | `~/plans/README.md` | Managed planning guide |
 | `dot_zshrc.tmpl` | `~/.zshrc` | Managed rendered shell config |
 | `dot_tmux.conf` | `~/.tmux.conf` | Managed tmux config |
@@ -69,6 +69,7 @@ for the complete naming and execution rules.
 | `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | Merges managed Codex keys; keeps Codex-written state |
 | `dot_pi/agent/settings.json` | `~/.pi/agent/settings.json` (ignored target) | Managed keys merged by `run_after_98-pi-local-overrides`; keeps Pi-written keys |
 | `private_dot_claude/modify_private_settings.json` | `~/.claude/settings.json` | Created when missing; Claude owns later edits, except unsafe permission settings are reset, the managed credential-file deny rules and the `./tests/all` auto-mode entry are kept present, the managed `skillOverrides` entries are added when missing, the old default status line moves to `statusline.sh`, a missing status line `refreshInterval` (30) and a missing `vimInsertModeRemaps` (`jk` to Escape) are added, as are missing `showThinkingSummaries`, `showClearContextOnPlanAccept`, and `maxProseWidth` (100), a new file starts with Opus 5.6 at low effort, and the retired `feedbackDrafts` key is removed |
+| `private_dot_claude/hooks/executable_block-critical-rm.py` | `~/.claude/hooks/block-critical-rm.py` | Claude Code hook that blocks a recursive `rm` of critical targets in every project; `modify_private_settings.json` keeps its entry in the user settings |
 | `private_dot_claude/executable_statusline.sh` | `~/.claude/statusline.sh` | Claude Code status line: host, project, branch, model and effort, context and rate limits left, and `cache cold 85k` (the tokens the next request caches again) only when the prompt cache is cold. It reads `COLUMNS`: when the line is too wide, it drops host, venv, and subdirectory, then shortens the labels (`ctx 36% │ 5h 80%`), then drops worktree and effort, and then splits into an identity line and a metrics line. The cold-cache item goes first when the metrics line is still too wide. Reset times and the 7-day limit show only at 20% left or less |
 | `dot_gemini/antigravity-cli/modify_private_settings.json` | `~/.gemini/antigravity-cli/settings.json` | Created when missing; Antigravity CLI owns other keys, while `statusLine` stays stacked below the built-in status bar with `statusline.sh` |
 | `dot_gemini/antigravity-cli/executable_statusline.sh` | `~/.gemini/antigravity-cli/statusline.sh` | Antigravity CLI stacked status line: right-aligned context and quota left below the built-in status bar |
@@ -119,7 +120,7 @@ scratch research and plan files are repository-only.
 
 - `dot_*`, `private_dot_*`, and `private_dot_config/`: normal home configuration.
 - `dot_local/bin/` and `dot_local/private_lib/`: managed commands and libraries.
-- `docs/`, root agent documents, and `plans/README.md`: managed user and agent
+- `dotfiles-docs/`, root agent documents, and `plans/README.md`: managed user and agent
   context, except for the exclusions listed above.
 
 ### Apply and bootstrap orchestration

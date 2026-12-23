@@ -29,6 +29,8 @@
     the dotfiles repo run its own ./tests/all. A new list starts with
     "$defaults" so the built-in rules stay. autoMode is read only from user
     settings, not from the repo's project settings.
+  - hooks.PreToolUse always holds $rmHook, which blocks a recursive rm of
+    critical targets in every project. Other hooks stay.
   For a one-time exception, use a per-run flag such as
   `claude --dangerously-skip-permissions`, not this file.
   Invalid JSON fails closed: apply stops, names the file, and does not change
@@ -53,6 +55,7 @@
       "Read(~/.ssh/id_*)" "Read(!~/.ssh/*.pub)" "Read(~/.config/gh/hosts.yml)"
       "Read(~/.git-credentials)" "Read(~/.aws/credentials)" "Read(~/.codex/auth.json)"
       "Read(~/.claude/.credentials.json)" "Read(~/.config/dotfiles/*.env)" -}}
+{{- $rmHook := "python3 -I ~/.claude/hooks/block-critical-rm.py" -}}
 {{- $managedSkillOverrides := list
       "anthropic-skills:android-widget-builder" "anthropic-skills:built-in-browser"
       "anthropic-skills:chrome-browser" "anthropic-skills:computer-use" "anthropic-skills:deep-research"
@@ -150,6 +153,23 @@
 {{-       $modeAllow = append $modeAllow $testsAllow -}}
 {{-     end -}}
 {{-     $_ := set $autoMode "allow" $modeAllow -}}
+{{-   end -}}
+{{- end -}}
+{{- if eq (toString (get $settings "hooks")) "" -}}
+{{-   $_ := set $settings "hooks" dict -}}
+{{- end -}}
+{{- $hooks := get $settings "hooks" -}}
+{{- if kindIs "map" $hooks -}}
+{{-   $preToolUse := get $hooks "PreToolUse" -}}
+{{-   if eq (toString $preToolUse) "" -}}
+{{-     $preToolUse = list -}}
+{{-   end -}}
+{{-   if kindIs "slice" $preToolUse -}}
+{{-     $entry := dict "matcher" "Bash" "hooks" (list (dict "type" "command" "command" $rmHook "timeout" 10)) -}}
+{{-     if not (contains (toJson $entry) (toJson $preToolUse)) -}}
+{{-       $preToolUse = append $preToolUse (fromJson (toJson $entry)) -}}
+{{-     end -}}
+{{-     $_ := set $hooks "PreToolUse" $preToolUse -}}
 {{-   end -}}
 {{- end -}}
 {{- if and (not $fresh) (eq $before (toJson $settings)) -}}

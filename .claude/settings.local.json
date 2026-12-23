@@ -56,11 +56,6 @@
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/backup-before-risky.py\"",
             "timeout": 300
-          },
-          {
-            "type": "command",
-            "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-critical-rm.py\"",
-            "timeout": 10
           }
         ]
       }
