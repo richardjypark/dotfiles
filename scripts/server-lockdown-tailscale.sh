@@ -79,7 +79,7 @@ assert_listener() {
 
 public_ssh_rule_present() {
   ufw status | awk -v port="$SSH_PORT" '
-    /ALLOW/ && ($1 == port "/tcp" || $1 == port || $1 == "OpenSSH" || $1 == "Anywhere") && $0 !~ /on tailscale0/ {found=1}
+    /ALLOW|LIMIT/ && ($1 ~ ("(^|,)" port "(,|/tcp|$)") || $1 ~ /^(OpenSSH|SSH|Anywhere)$/) && $0 !~ /on tailscale0/ {found=1}
     END {exit !found}'
 }
 
@@ -88,7 +88,7 @@ assert_ufw_policy() {
     err "UFW is not active."; return 1;
   }
   if public_ssh_rule_present; then
-    err "A public SSH UFW rule is still present. Review UFW application, IPv4, and IPv6 rules."
+    err "A public SSH UFW rule is still present. Find it with 'ufw show added', delete it, and run this command again."
     return 1
   fi
   ufw status | grep -Eq "^${SSH_PORT}/tcp on tailscale0[[:space:]]+ALLOW" || {
@@ -157,6 +157,7 @@ rollback_now() {
 }
 
 apply_lockdown() {
+  local action
   install -d -m 755 /etc/ssh/sshd_config.d || return 1
   cat > "$DROPIN" <<EOF || return 1
 # Managed by scripts/server-lockdown-tailscale.sh
@@ -175,9 +176,11 @@ EOF
   ufw default deny incoming || return 1
   ufw default allow outgoing || return 1
   ufw allow in on tailscale0 to any port "$SSH_PORT" proto tcp || return 1
-  if public_ssh_rule_present; then
-    ufw delete allow "${SSH_PORT}/tcp" || return 1
-  fi
+  for action in allow limit; do
+    if public_ssh_rule_present; then
+      ufw delete "$action" "${SSH_PORT}/tcp" || return 1
+    fi
+  done
   ufw --force enable || return 1
   assert_ufw_policy
 }

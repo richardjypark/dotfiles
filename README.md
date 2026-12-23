@@ -28,6 +28,8 @@ sudo ~/.local/share/chezmoi/scripts/server-lockdown-tailscale.sh
 ```
 
 Run that command from a working Tailscale SSH session as the non-root operator.
+It deletes a public `allow` or `limit` rule for the SSH port. If another public
+SSH rule stays, it stops and restores the old settings.
 Keep it open, start a new Tailscale SSH session, and confirm within five minutes:
 
 ```bash

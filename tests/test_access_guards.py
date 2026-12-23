@@ -34,6 +34,18 @@ class AccessGuardsTest(unittest.TestCase):
                     result = subprocess.run(["/bin/bash", "-c", base + commands], capture_output=True, text=True)
                     self.assertNotEqual(result.returncode, 0)
 
+    def test_lockdown_removes_a_public_allow_or_limit_rule(self):
+        for action in ("ALLOW", "LIMIT"):
+            with self.subTest(action=action):
+                command = (f'source "{LOCKDOWN}"; DROPIN=/dev/null; SSH_PORT=22; rule="22/tcp {action} Anywhere"; '
+                           'install() { :; }; systemctl() { :; }; assert_sshd_policy() { :; }; '
+                           'assert_listener() { :; }; ufw() { case "$*" in '
+                           f'"delete {action.lower()} 22/tcp") rule= ;; '
+                           'status) printf "Status: active\\n22/tcp on tailscale0 ALLOW Anywhere\\n%s\\n" "$rule" ;; '
+                           'esac; }; apply_lockdown')
+                result = subprocess.run(["/bin/bash", "-c", command], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_only_tailnet_client_ranges_are_accepted(self):
         helper = ROOT / "scripts/lib/tailnet-access.sh"
         cases = {"100.64.0.1": True, "100.127.255.255": True,
@@ -81,7 +93,18 @@ class AccessGuardsTest(unittest.TestCase):
             ("22/tcp (v6)             ALLOW       Anywhere (v6)\n", True),
             ("OpenSSH                 ALLOW       Anywhere\n", True),
             ("Anywhere                ALLOW       Anywhere\n", True),
+            ("22/tcp                  LIMIT       Anywhere                   # omarchy-sshd\n", True),
+            ("22/tcp (v6)             LIMIT       Anywhere (v6)\n", True),
+            ("SSH                     ALLOW       Anywhere\n", True),
+            ("SSH (v6)                LIMIT       Anywhere (v6)\n", True),
+            ("22,80,443/tcp           ALLOW       Anywhere\n", True),
+            ("80,22/tcp               ALLOW       Anywhere\n", True),
             ("22/tcp on tailscale0    ALLOW       Anywhere\n", False),
+            ("22/tcp on tailscale0    LIMIT       Anywhere\n", False),
+            ("22/tcp                  DENY        Anywhere\n", False),
+            ("22/udp                  ALLOW       Anywhere\n", False),
+            ("2222/tcp                ALLOW       Anywhere\n", False),
+            ("80,122,220/tcp          ALLOW       Anywhere\n", False),
         ]
         for status, should_detect in cases:
             with self.subTest(status=status):
