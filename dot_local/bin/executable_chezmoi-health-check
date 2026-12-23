@@ -522,7 +522,14 @@ PRIVATE_NAMES="$HOME/.config/dotfiles/private-names.txt"
 if [ -e "$PRIVATE_NAMES" ] || [ -L "$PRIVATE_NAMES" ]; then
     check_private_runtime_path "$PRIVATE_NAMES" "Private name list"
 elif [ "$(resolved_chezmoi_role)" != "server" ]; then
-    check_warn "Private name list is missing, so dotfiles-push refuses to publish from this computer"
+    check_warn "Private name list is missing, so dotfiles-push and gh refuse to publish from this computer"
+fi
+if [ "$(resolved_chezmoi_role)" != "server" ] && command -v gh >/dev/null 2>&1; then
+    if [ "$(command -v gh)" = "$HOME/.local/bin/gh" ] && [ "$(zsh -lc 'command -v gh' 2>/dev/null)" = "$HOME/.local/bin/gh" ]; then
+        check_pass "gh checks text for this repo before it sends it"
+    else
+        check_warn "Some shells start a gh that does not check text for private names (~/.local/bin must be in front in PATH)"
+    fi
 fi
 
 if [[ "$(uname -s)" == "Darwin" ]]; then

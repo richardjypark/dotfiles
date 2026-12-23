@@ -18,7 +18,9 @@
       "Bash(chezmoi init *)",
       "Bash(chezmoi purge *)",
       "Bash(chezmoi destroy *)",
-      "Bash(*dotfiles-push *--no-name-list*)"
+      "Bash(*dotfiles-push *--no-name-list*)",
+      "Bash(gh *--no-name-list*)",
+      "Bash(*/gh *--no-name-list*)"
     ],
     "deny": [
       "Bash(git push *)",

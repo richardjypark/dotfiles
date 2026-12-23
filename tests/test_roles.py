@@ -81,6 +81,23 @@ class RoleAndOverrideTest(unittest.TestCase):
                                     check=True, capture_output=True, text=True).stdout
             self.assertIn("DOTFILES_MISE_BIN=", zshenv)
 
+    def test_gh_wrapper_is_not_installed_on_servers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in (".chezmoiignore", "dot_local/bin/executable_gh", "dot_local/bin/executable_dotfiles-push",
+                         ".chezmoitemplates/resolved-role", ".chezmoitemplates/resolved-profile"):
+                target = root / "source" / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((ROOT / name).read_bytes())
+            config = root / "config.toml"
+            for role, expected in (("workstation", True), ("server", False)):
+                config.write_text(f'[data]\nrole = "{role}"\nprofile = "standard"\n')
+                managed = subprocess.run(["chezmoi", "--source", str(root / "source"), "--destination", str(root / "home"),
+                                          "--config", str(config), "managed"], env={**os.environ, "HOME": str(root / "home")},
+                                         check=True, capture_output=True, text=True).stdout.splitlines()
+                self.assertIn(".local/bin/dotfiles-push", managed)
+                self.assertEqual(".local/bin/gh" in managed, expected, role)
+
     def test_role_change_reruns_onchange_with_one_persistent_state(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -3,10 +3,12 @@
 
 import base64
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import unittest
 
 
@@ -15,6 +17,7 @@ TEMP_HELPER = ROOT / "tests/lib/temp.sh"
 GUARD = ROOT / "scripts/check-public-files.py"
 PUBLISH = ROOT / "dot_local/bin/executable_dotfiles-push"
 SCANNER = ROOT / "dot_local/bin/executable_dotfiles-secret-scan"
+WRAPPER = ROOT / "dot_local/bin/executable_gh"
 PUBLIC_EMAIL = "test@users.noreply.github.com"
 OWNER = "richardjypark"
 LABELLED_KEY = "blue_heron" + "_ed25519"
@@ -84,8 +87,8 @@ esac
         path.write_text(content)
         path.chmod(0o755)
 
-    def run_command(self, *command, input=None, env=None):
-        return subprocess.run(command, cwd=self.repo, env=env or self.env, input=input,
+    def run_command(self, *command, input=None, env=None, cwd=None):
+        return subprocess.run(command, cwd=cwd or self.repo, env=env or self.env, input=input,
                               capture_output=True, text=True, timeout=60)
 
     def run_ok(self, *command, **kwargs):
@@ -483,6 +486,207 @@ esac
         self.assertNotIn("red-owl", result.stdout + result.stderr)
         self.write_tool("git", '#!/bin/sh\necho "red-owl"\n')
         self.assert_blocked(self.guard("--staged"), "ERROR: the public-file check did not complete (ValueError)", hidden=["Traceback"])
+
+
+class CommandText(Fixture):
+    """The gh wrapper checks each command that sends text to this repository, before the real gh starts."""
+
+    REAL_GH_EXIT = 7
+
+    def setUp(self):
+        super().setUp()
+        self.permitted = 0
+        self.run_ok("git", "remote", "set-url", "origin", f"https://github.com/{OWNER}/dotfiles.git")
+        self.pull = self.temp / "pull.json"
+        self.write_tool("gh", f"""#!{sys.executable}
+import json, os, sys
+if sys.argv[1:3] == ["pr", "view"] and "--json" in sys.argv:
+    sys.exit(print(open({str(self.pull)!r}).read()))
+given = sys.stdin.read() if any(arg.endswith("-") for arg in sys.argv) else ""
+with open(os.environ["GUARD_TEST_LOG"], "a") as log:
+    log.write(json.dumps([sys.argv[1:], given, os.environ.get("GH_PROMPT_DISABLED", "")]) + "\\n")
+sys.exit({self.REAL_GH_EXIT})
+""")
+
+    def gh(self, *args, **kwargs):
+        return self.run_command("python3", str(WRAPPER), *args, **kwargs)
+
+    def sent(self):
+        return [json.loads(line) for line in self.calls()]
+
+    def assert_refused(self, result, *expected):
+        self.assert_blocked(result, "Nothing was sent to GitHub.", *expected, hidden=["Traceback"])
+        self.assertEqual((result.returncode, len(self.sent())), (1, self.permitted))
+
+    def assert_sent(self, result, *args, given="", checked=True):
+        self.permitted += 1
+        self.assertEqual((result.returncode, len(self.sent())), (self.REAL_GH_EXIT, self.permitted), result.stderr)
+        self.assertEqual(self.sent()[-1], [list(args), given, "1" if checked else ""])
+        self.assertEqual(result.stdout, "")
+
+    def branch(self, name="fix/example", **commit):
+        self.run_ok("git", "checkout", "-q", "-B", name, self.base)
+        self.commit_file("notes.txt", **commit)
+        return self.run_ok("git", "rev-parse", "HEAD").stdout.strip()
+
+    def test_each_text_for_this_repository_is_checked(self):
+        body = self.temp / "body.md"
+        body.write_text("first line\nfor Grey_Wagtail\n")
+        this = f"{OWNER}/dotfiles"
+        cases = [
+            ("argument 5 (--title) line 1", None, "pr", "edit", "12", "--title", "fix: grey-wagtail"),
+            ("argument 4 line 1", None, "pr", "comment", "12", "--body=for red_owl"),
+            ("argument 5 (-b) line 2", None, "pr", "comment", "12", "-b", "first\nGreyWagtail"),
+            ("file of argument 5 (--body-file) line 2", None, "pr", "comment", "12", "--body-file", str(body)),
+            ("file of argument 4 line 2", None, "pr", "edit", "12", f"-F{body}"),
+            ("standard input line 2", "first\nred-owl\n", "pr", "review", "12", "--comment", "--body-file", "-"),
+            ("argument 8 (--label)", None, "issue", "create", "--title", "x", "--body", "y", "--label", "red-owl"),
+            ("argument 5 (--comment)", None, "issue", "close", "3", "--comment", "red owl"),
+            ("argument 5 (--notes)", None, "release", "create", "v1", "--notes", "red-owl"),
+            ("argument 4 (-f)", None, "api", "repos/{owner}/{repo}/issues/1/comments", "-f", "body=red-owl"),
+            ("file of argument 6 (-F) line 2", None, "api", "-X", "PATCH", f"repos/{this}", "-F", f"description=@{body}"),
+            ("standard input line 1", r'{"body": "the grey\nwagtail"}', "api", "repos/{owner}/{repo}/issues", "--input", "-"),
+            ("argument 4 (-f)", None, "api", "graphql", "-f", 'query=mutation {x(input: {body: "red-owl"})}'),
+            ("argument 3", None, "label", "create", "red-owl"),
+            ("argument 4 (--description)", None, "repo", "edit", "--description", "red-owl"),
+            ("argument 7 (-b)", None, "pr", "-R", this, "comment", "1", "-b", "red-owl"),
+            ("Link to another repository", None, "pr", "comment", "1", "-b", f"see {OTHER_REPOSITORY}")]
+        for expected, given, *args in cases:
+            with self.subTest(args=args):
+                self.assert_refused(self.gh(*args, input=given), expected)
+
+    def test_text_that_no_check_can_read_is_refused(self):
+        fifo = self.temp / "fifo"
+        os.mkfifo(fifo)
+        contents = ("api", "-X", "PUT", "repos/{owner}/{repo}/contents/a.txt", "-f", "content=eA==")
+        for expected, *args in [
+                ("--editor", "pr", "comment", "1", "-e"), ("--editor", "issue", "create", "--editor"),
+                ("--editor", "pr", "create", "--head", "x", "--web"), ("--editor", "issue", "create", "-w"),
+                ("--editor", "pr", "comment", "1", "--attach", "a.png"),
+                ("needs --head", "pr", "create", "--title", "x", "--body", "y"), ("needs --head", "pr", "new", "--fill"),
+                ("does not have the branch", "pr", "create", "--head", "fix/unknown", "--fill"),
+                ("not a regular file", "pr", "comment", "1", "--body-file", str(fifo)),
+                ("not a regular file", "pr", "comment", "1", "--body-file", "/dev/stdin"),
+                ("commit from gh api", *contents),
+                ("commit from gh api", "api", "-X", "PUT", f"/repos/{OWNER}/dotfiles/pulls/3/merge")]:
+            with self.subTest(args=args):
+                self.assert_refused(self.gh(*args, input=""), expected)
+
+    def test_clean_text_reaches_gh_unchanged_and_without_prompts(self):
+        for args, given in ((("pr", "comment", "12", "--body-file", "-"), "clean\ntext \u00e9\n"),
+                            (("pr", "edit", "12", "--title", "", "--body", "two  spaces\nand a line"), "")):
+            with self.subTest(args=args):
+                self.assert_sent(self.gh(*args, input=given), *args, given=given)
+
+    def test_a_new_pull_request_checks_the_commits_of_its_branch(self):
+        args = ("pr", "create", "--base", "master", "--head", "fix/example", "--fill")
+        self.branch(message="test: subject\n\nfor red-owl")
+        self.assert_refused(self.gh(*args), "Private name (list line 4): Commit ", "message line 3")
+        self.run_ok("git", "update-ref", "refs/remotes/origin/fix/example", "HEAD")
+        self.branch()
+        self.assert_refused(self.gh(*args), "message line 3")
+        self.run_ok("git", "update-ref", "refs/remotes/origin/fix/example", "HEAD")
+        self.assert_sent(self.gh(*args), *args)
+        self.branch("fix/red-owl")
+        self.assert_refused(self.gh("pr", "create", f"-H{OWNER}:fix/red-owl", "--fill"), "argument 3", "Private name")
+
+    def pull_request(self, commit, **fields):
+        self.pull.write_text(json.dumps({"number": 12, "title": "fix: example", "body": "", "headRefName": "fix/example",
+                                         "headRefOid": commit, "baseRefName": "master", **fields}))
+
+    def test_a_merge_checks_the_complete_pull_request(self):
+        args = ("pr", "merge", "fix/example", "--auto", "--merge", "--delete-branch")
+        commit = self.branch()
+        for place, field, text in (("title of the pull request", "title", "for red-owl"), ("branch name", "headRefName", "red-owl"),
+                                   ("body of the pull request line 2", "body", "x\nGreyWagtail")):
+            with self.subTest(place=place):
+                self.pull_request(commit, **{field: text})
+                self.assert_refused(self.gh(*args), "Private name", place)
+        self.commit_file("notes.txt", "see red_owl\n")
+        self.commit_file("notes.txt", "clean\n")
+        self.pull_request(self.run_ok("git", "rev-parse", "HEAD").stdout.strip())
+        self.assert_refused(self.gh(*args), '"notes.txt" line 1')
+        self.assert_sent(self.gh("pr", "merge", "12", "--disable-auto"), "pr", "merge", "12", "--disable-auto")
+        self.pull_request(commit)
+        self.assert_sent(self.gh(*args), *args, "--match-head-commit", commit)
+        chosen = ("pr", "merge", "12", "--merge", f"--match-head-commit={commit}")
+        self.assert_sent(self.gh(*chosen), *chosen)
+
+    def test_a_merge_fetches_commits_that_are_not_in_the_checkout(self):
+        remote = self.temp / OWNER / "dotfiles"
+        self.run_ok("git", "clone", "-q", "--bare", str(self.repo), str(remote))
+        self.run_ok("git", "remote", "set-url", "origin", str(remote))
+        other = self.temp / "other"
+        self.run_ok("git", "clone", "-q", str(remote), str(other))
+        for text, refused in (("see red-owl", True), ("clean", False)):
+            with self.subTest(text=text):
+                (other / "new.txt").write_text(text)
+                self.run_ok("git", "-C", str(other), "add", "new.txt")
+                self.run_ok("git", "-C", str(other), "commit", "-qm", "test: other computer")
+                self.run_ok("git", "-C", str(other), "push", "-qf", "origin", "HEAD:refs/pull/12/head")
+                commit = self.run_ok("git", "-C", str(other), "rev-parse", "HEAD").stdout.strip()
+                self.run_ok("git", "-C", str(other), "reset", "-q", "--hard", self.base)
+                self.pull_request(commit)
+                before = self.run_ok("git", "for-each-ref").stdout
+                result = self.gh("pr", "merge", "12", "--merge")
+                if refused:
+                    self.assert_refused(result, '"new.txt" line 1')
+                else:
+                    self.assert_sent(result, "pr", "merge", "12", "--merge", "--match-head-commit", commit)
+                self.assertEqual(self.run_ok("git", "for-each-ref").stdout, before)
+                self.assertFalse((self.repo / ".git/FETCH_HEAD").exists())
+
+    def test_other_repositories_and_commands_that_read_start_gh_at_once(self):
+        self.names.unlink()
+        for args in [(), ("--version",), ("auth", "status"), ("pr", "create", "--help"), ("pr", "view", "red-owl"),
+                     ("search", "prs", "red-owl"), ("pr", "create", "-R", "someone/red-owl", "--title", "red-owl", "--web"),
+                     ("issue", "create", "--repo=someone/red-owl", "--title", "red-owl"),
+                     ("api", "repos/{owner}/{repo}/issues"), ("api", "-XGET", "search/issues", "-f", "q=red-owl"),
+                     ("api", "repos/someone/red-owl/issues", "-f", "body=red-owl"), ("api", "user/repos", "-f", "name=red-owl"),
+                     ("api", "-X", "DELETE", "repos/{owner}/{repo}/git/refs/heads/red-owl"),
+                     ("repo", "create", "red-owl", "--private"), ("repo", "edit", "someone/red-owl", "--description", "red-owl")]:
+            with self.subTest(args=args):
+                self.assert_sent(self.gh(*args), *args, checked=False)
+        args = ("pr", "create", "--title", "red-owl")
+        self.assert_sent(self.gh(*args, cwd=self.temp), *args, checked=False)
+        self.assert_sent(self.gh(*args, env={**self.env, "GH_REPO": "someone/red-owl"}), *args, checked=False)
+
+    def test_this_repository_is_found_from_another_folder(self):
+        source = self.temp / ".local/share/chezmoi"
+        source.parent.mkdir(parents=True)
+        source.symlink_to(self.repo)
+        page = f"https://github.com/{OWNER}/dotfiles"
+        for args in [("pr", "comment", "1", "-R", f"{OWNER}/dotfiles", "-b", "red-owl"),
+                     ("issue", "comment", f"{page}/issues/1", "-b", "red-owl"), ("issue", "create", f"--repo={page}", "-t", "red-owl"),
+                     ("api", f"repos/{OWNER}/dotfiles/issues", "-f", "title=red-owl"),
+                     ("repo", "edit", f"{OWNER}/dotfiles", "--description", "red-owl")]:
+            with self.subTest(args=args):
+                self.assert_refused(self.gh(*args, cwd=self.temp), "Private name (list line 4)")
+        env = {**self.env, "GH_REPO": f"{OWNER}/dotfiles"}
+        self.assert_refused(self.gh("pr", "comment", "1", "-b", "red-owl", cwd=self.temp, env=env), "Private name")
+
+    def test_a_missing_list_needs_the_flag_for_each_command(self):
+        self.names.unlink()
+        args = ("pr", "comment", "1", "--body", "red-owl")
+        self.assert_refused(self.gh(*args), "is missing")
+        self.assert_sent(self.gh(*args, "--no-name-list"), *args)
+        self.assert_refused(self.gh("pr", "comment", "1", "--no-name-list", "--body", LABELLED_KEY), "SSH key file name")
+
+    def test_two_copies_of_the_wrapper_do_not_call_each_other(self):
+        folders = [self.temp / "one", self.temp / "two"]
+        for folder in folders:
+            folder.mkdir()
+            shutil.copy2(WRAPPER, folder / "gh")
+            (folder / "gh").chmod(0o755)
+        first = str(folders[0] / "gh")
+        path = os.pathsep.join(map(str, [*folders, folders[0]]))
+        result = self.run_command(first, "--version", env={**self.env, "PATH": f"{path}{os.pathsep}{self.env['PATH']}"})
+        self.assert_sent(result, "--version", checked=False)
+        tools = self.temp / "tools"
+        tools.mkdir()
+        (tools / "python3").symlink_to(sys.executable)
+        result = self.run_command(first, "--version", env={**self.env, "PATH": f"{path}{os.pathsep}{tools}"})
+        self.assertEqual((result.returncode, len(self.sent())), (127, 1), result.stderr)
 
 
 if __name__ == "__main__":

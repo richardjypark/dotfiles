@@ -1,0 +1,8 @@
+# ~/.zlogin - Loaded last by login shells.
+# macOS path_helper and the Homebrew line in ~/.zprofile put their folders in front
+# of PATH after ~/.zshenv. Put the managed tools first again for a shell without a
+# prompt, such as `zsh -lc`. ~/.config/shell/path.sh does this for a prompt.
+if [[ ! -o interactive ]]; then
+    typeset -U path
+    path=("${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"(N) "$HOME/.local/bin" $path)
+fi

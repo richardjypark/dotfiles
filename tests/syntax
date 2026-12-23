@@ -81,12 +81,12 @@ check_template() {
 
 check_startup_files() {
     local file
-    for file in dot_zshenv dot_zshrc.tmpl; do
+    for file in dot_zshenv dot_zlogin dot_zshrc.tmpl; do
         if [ ! -f "$REPO_ROOT/$file" ]; then
             fail "$file (required startup file is missing)"
         elif ! command -v zsh >/dev/null 2>&1; then
             skip "$file (zsh is not installed)"
-        elif [ "$file" = dot_zshenv ]; then
+        elif [ "$file" != dot_zshrc.tmpl ]; then
             check_with_shell zsh "$file"
         else
             check_template "$file"

@@ -10,12 +10,11 @@ mkdir -p "$TMP_DIR/tests/lib"
 cp "$REPO_ROOT/tests/lib/shell-files.sh" "$TMP_DIR/tests/lib/shell-files.sh"
 git -C "$TMP_DIR" init -q
 
-printf '%s\n' 'if [[ ]]' > "$TMP_DIR/dot_zshenv"
-printf '%s\n' 'if [[ ]]' > "$TMP_DIR/dot_zshrc.tmpl"
-
-for bad_file in dot_zshenv dot_zshrc.tmpl; do
-    printf '%s\n' 'true' > "$TMP_DIR/dot_zshenv"
-    printf '%s\n' 'true' > "$TMP_DIR/dot_zshrc.tmpl"
+startup_files=(dot_zshenv dot_zlogin dot_zshrc.tmpl)
+for bad_file in "${startup_files[@]}"; do
+    for file in "${startup_files[@]}"; do
+        printf '%s\n' 'true' > "$TMP_DIR/$file"
+    done
     printf '%s\n' 'if [[' > "$TMP_DIR/$bad_file"
     if TEST_REPO_ROOT="$TMP_DIR" "$REPO_ROOT/tests/syntax" > "$TMP_DIR/result" 2>&1; then
         printf '[FAIL] invalid %s passed the syntax suite\n' "$bad_file" >&2
@@ -28,4 +27,4 @@ for bad_file in dot_zshenv dot_zshrc.tmpl; do
     fi
 done
 
-printf '[PASS] both startup files fail on invalid syntax\n'
+printf '[PASS] each startup file fails on invalid syntax\n'
