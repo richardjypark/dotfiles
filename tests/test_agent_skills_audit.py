@@ -24,6 +24,20 @@ SCRIPT = ROOT / "dot_local/bin/executable_agent-skills-audit"
 HEALTH_CHECK = ROOT / "dot_local/bin/executable_chezmoi-health-check"
 APPROVED = ROOT / "private_dot_config/private_dotfiles/approved-agent-skills.json"
 REPO_SKILLS = ROOT / "private_dot_agents/private_skills"
+REX_SKILL = """---
+name: rex
+description: Use the rex CLI to manage Rex sessions, open tabs, arrange panes, run commands, inspect terminal output, and control connected Rex apps.
+metadata:
+  rex-stub: "2"
+---
+<!-- Installed by "rex skill setup". Remove it with "rex skill remove". -->
+
+Run `rex __internal skill` and follow the guide it prints. The guide comes from
+the installed Rex CLI, so it describes the commands available in that version.
+
+If the command fails, the installed Rex version predates the guide. Start with
+`rex whoami --json`, then use `rex --help` and `rex COMMAND --help`.
+"""
 AUDIT_MAIN = runpy.run_path(str(SCRIPT))["main"]
 
 
@@ -256,6 +270,37 @@ class AgentSkillsAuditTest(unittest.TestCase):
         self.assertIn("[NOTICE] synced/account/.staging: folder has no SKILL.md", output)
         self.write(staging / "1-2/SKILL.md", "x")
         self.assertIn("synced/account/.staging: claude skill name is not approved", self.audit(1))
+
+    def test_only_replaced_copies_in_staging_are_a_notice(self) -> None:
+        staging = self.skills / "synced/account/.staging"
+        self.write(staging / "1/.replaced-1-x/SKILL.md", "old")
+        self.assertIn("[NOTICE] synced/account/.staging: holds old copies of replaced skills", self.audit(0))
+        for name in ("SKILL.md", "1/SKILL.md", ".replaced-1-x/new/SKILL.md"):
+            with self.subTest(name=name):
+                self.write(staging / name, "x")
+                output = self.audit(1)
+                self.assertIn("synced/account/.staging: claude skill name is not approved", output)
+                self.assertIn(f"    {name}\n", output)
+                (staging / name).unlink()
+        (staging / "1/.replaced-link").symlink_to(self.temp)
+        self.assertIn("synced/account/.staging: claude skill name is not approved", self.audit(1))
+
+    def test_staging_folder_must_be_a_real_claude_folder(self) -> None:
+        self.write(self.temp / "elsewhere/1/SKILL.md", "x")
+        (self.skills / "synced/account/.staging").symlink_to(self.temp / "elsewhere")
+        self.write(self.skills / ".system/.staging/1/SKILL.md", "x")
+        output = self.audit(1)
+        self.assertIn("synced/account/.staging: expected a real folder", output)
+        self.assertIn(".system/.staging: codex skill name is not approved", output)
+
+    def test_rex_skill_passes_only_with_the_approved_content(self) -> None:
+        self.write(self.skills / "rex/SKILL.md", REX_SKILL)
+        self.assertIn("4 checked, 0 failure(s), 0 notice(s)", self.audit(0))
+        self.write(self.skills / "rex/tool.sh", "run")
+        self.assertIn("rex: tool skill differs from the approved copy", self.audit(1))
+        (self.skills / "rex/tool.sh").unlink()
+        self.write(self.skills / "rex/SKILL.md", REX_SKILL + "changed")
+        self.assertIn("rex: tool skill differs from the approved copy", self.audit(1))
 
     def test_local_list_approves_a_private_name(self) -> None:
         self.write(self.skills / "synced/account/mine/SKILL.md", "x")
