@@ -2,7 +2,6 @@
 5	.chezmoiscripts/run_onchange_after_95-remove-home-agent-guides.sh
 2	dot_local/bin/executable_dotfiles-update
 1	dot_local/bin/executable_dotfiles-update-check
-9	dot_local/bin/executable_r2-alert-agent
 1	dot_local/private_lib/chezmoi-update-helpers.sh
 2	scripts/close-outdated-prs.py
 1	scripts/dependabot-auto-merge.py
