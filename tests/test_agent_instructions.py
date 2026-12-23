@@ -96,11 +96,16 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
                 self.assertTrue(pattern.startswith(("**/", "~/", "//", "/")),
                                 "A bare pattern such as *.env binds only the Read tool, not the sandbox; use **/*.env")
 
-    def test_approval_rules_prompt_despite_broad_allows(self) -> None:
-        ask = self.settings()["permissions"]["ask"]
-        for rule in ("Bash(git reset --hard *)", "Bash(git checkout *)", "Bash(git restore *)",
-                     "Bash(jj abandon *)", "Bash(jj restore *)", "Bash(chezmoi apply *)"):
-            self.assertIn(rule, ask)
+    def test_fixed_prompts_cover_only_commands_that_destroy_or_change_the_home(self) -> None:
+        permissions = self.settings()["permissions"]
+        for rule in ("Bash(git reset --hard *)", "Bash(git clean *)", "Bash(git stash drop *)",
+                     "Bash(jj op abandon *)", "Bash(chezmoi apply *)"):
+            self.assertIn(rule, permissions["ask"])
+        for command in ("git checkout", "git switch", "git restore", "git commit", "jj abandon", "jj restore"):
+            self.assertFalse([rule for rule in permissions["ask"] if rule.startswith(f"Bash({command} ")],
+                             "An ask rule overrides auto mode and also prompts in a scratch copy")
+        self.assertFalse([rule for rule in permissions["allow"] if rule.startswith("Bash(")],
+                         "A Bash allow rule skips the auto mode check, so git -C <dir> push would run unseen")
 
     def test_rm_hook_blocks_critical_targets_and_ignores_temp_files(self) -> None:
         settings = self.settings()
