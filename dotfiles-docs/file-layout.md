@@ -34,10 +34,8 @@ for the complete naming and execution rules.
 | Source path | Target or role | Current classification |
 | --- | --- | --- |
 | `AGENTS.md`, `CLAUDE.md` | Source-only (ignored target) | Agent guide for this repo; clients read it from the repo root |
-| `ARCHITECTURE.md` | `~/ARCHITECTURE.md` | Managed architecture context |
 | `dotfiles-docs/architecture-and-performance.md` | `~/dotfiles-docs/architecture-and-performance.md` | Managed documentation |
 | `dotfiles-docs/file-layout.md` | `~/dotfiles-docs/file-layout.md` | Managed documentation |
-| `plans/README.md` | `~/plans/README.md` | Managed planning guide |
 | `dot_zshrc.tmpl` | `~/.zshrc` | Managed rendered shell config |
 | `dot_tmux.conf` | `~/.tmux.conf` | Managed tmux config |
 | `private_dot_config/rex/init.lua` | `~/.config/rex/init.lua` | Rex tab, session, and pane shortcuts; macOS workstation only |
@@ -73,9 +71,6 @@ for the complete naming and execution rules.
 | `private_dot_claude/executable_statusline.sh` | `~/.claude/statusline.sh` | Claude Code status line: host, project, branch, model and effort, context and rate limits left, and `cache cold 85k` (the tokens the next request caches again) only when the prompt cache is cold. It reads `COLUMNS`: when the line is too wide, it drops host, venv, and subdirectory, then shortens the labels (`ctx 36% │ 5h 80%`), then drops worktree and effort, and then splits into an identity line and a metrics line. The cold-cache item goes first when the metrics line is still too wide. Reset times and the 7-day limit show only at 20% left or less |
 | `dot_gemini/antigravity-cli/modify_private_settings.json` | `~/.gemini/antigravity-cli/settings.json` | Created when missing; Antigravity CLI owns other keys, while `statusLine` stays stacked below the built-in status bar with `statusline.sh` |
 | `dot_gemini/antigravity-cli/executable_statusline.sh` | `~/.gemini/antigravity-cli/statusline.sh` | Antigravity CLI stacked status line: right-aligned context and quota left below the built-in status bar |
-| `scripts/bootstrap-omarchy.sh` | `~/scripts/bootstrap-omarchy.sh` | Managed bootstrap entry point |
-| `scripts/set-chezmoi-local-data.py` | `~/scripts/set-chezmoi-local-data.py` | Saves machine-local role and profile before apply |
-| `bootstrap-vps.sh` | `~/bootstrap-vps.sh` | Managed bootstrap entry point |
 | `private_dot_config/mise/conf.d/{dotfiles,workstation,omarchy}.toml` | `~/.config/mise/conf.d/` | mise tool pins: every host, workstations (and servers with Pi), and Omarchy's Starship exclusion |
 | `private_dot_config/mise/mise.lock` | `~/.config/mise/mise.lock` | sha256 checksums for every mise tool on nine platforms |
 | `private_dot_config/mise/modify_config.toml` | `~/.config/mise/config.toml` | Removes the pinned tools and unsafe settings; keeps other user tools |
@@ -95,17 +90,14 @@ These paths remain in the source repository and do not render into `$HOME`:
 | `README.md` | `README*` in `.chezmoiignore` |
 | `.github/` | Repo-only CI rule in `.chezmoiignore` |
 | `.githooks/` and `.gitleaksignore` | Repo-only guardrail rules |
-| `scripts/check-public-files.py` | Repo-only publication policy check |
-| `scripts/refresh-mise-pins.py`, `scripts/check-mise-pins.py`, `scripts/publish-maintenance-candidate.py` | Repo-only mise pin refresh, policy check and publication |
+| `ARCHITECTURE.md` | Repo-only architecture context |
+| `scripts/` and `bootstrap-vps.sh` | Bootstrap, maintenance, and CI scripts; run them from the clone |
+| `plans/` | Planning guide and local dated plans |
 | `tests/` | Repo-only test rule |
 | `examples/`, `packages/`, and `ansible/` | Repo-only examples and package/Ansible rules |
-| Dated `plans/*.md` | `plans/[0-9]*.md` rule |
 | `.claude/settings.local.json` | Client-local repository configuration |
 | `.claude/hooks/` | Claude Code hooks registered in `.claude/settings.local.json` |
 | Generated `node_modules/`, build output, and Python bytecode | Generated-file rules |
-
-`plans/README.md` is an exception to the dated-plan rule and is managed. The
-scratch research and plan files are repository-only.
 
 ## Top-Level Ownership
 
@@ -120,8 +112,7 @@ scratch research and plan files are repository-only.
 
 - `dot_*`, `private_dot_*`, and `private_dot_config/`: normal home configuration.
 - `dot_local/bin/` and `dot_local/private_lib/`: managed commands and libraries.
-- `dotfiles-docs/`, root agent documents, and `plans/README.md`: managed user and agent
-  context, except for the exclusions listed above.
+- `dotfiles-docs/`: managed user and agent context.
 
 ### Apply and bootstrap orchestration
 

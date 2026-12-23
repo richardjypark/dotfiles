@@ -96,3 +96,12 @@ docs/file-layout.md
 docs/maintenance-automation.md
 docs/secrets-management.md
 docs/tooling-and-skills.md
+plans/README.md
+scripts/bootstrap-omarchy.sh
+scripts/bootstrap-private-env.example
+scripts/dependabot-auto-merge.py
+scripts/lib/load-helpers.sh
+scripts/lib/tailnet-access.sh
+scripts/server-lockdown-tailscale.sh
+scripts/set-chezmoi-local-data.py
+scripts/setup-personal-cloud-tailscale.sh
