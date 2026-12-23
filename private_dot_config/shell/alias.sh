@@ -66,8 +66,6 @@ alias jrb='jj rebase'                             # like grb
 alias jf='jj fetch'                               # like gf
 alias jp='jj push'                                # respects repository publication checks
 
-# Chezmoi helper commands are defined in ~/.config/shell/chezmoi.sh
-
 # Legacy git aliases (keep for non-jj repos)
 alias gaa="git add -A"
 alias gcam='git commit --amend --no-edit'

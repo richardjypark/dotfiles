@@ -1,9 +1,6 @@
 # Exit if not running interactively (but allow for testing)
 [[ $- != *i* ]] && [[ -z "${ZSH_TEST_MODE:-}" ]] && return
 
-# Profile checkpoint helper
-[[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "zshrc start"
-
 # Disable the terminal bell
 unsetopt BEEP
 
@@ -11,8 +8,7 @@ unsetopt BEEP
 export DISABLE_AUTO_UPDATE=true
 unset ZSH_DISABLE_COMPFIX
 
-# NOTE: PATH is managed in ~/.config/shell/path.sh (loaded at the end of this file)
-# Only ~/.local/bin is set in ~/.zshenv for non-interactive shells
+# ~/.zshenv sets the managed tools in PATH; ~/.config/shell/path.sh (loaded below) adds the rest.
 
 # Path to your Oh My Zsh installation
 export ZSH="$HOME/.oh-my-zsh"
@@ -22,8 +18,6 @@ ZSH_THEME=""
 
 # Load zsh fixes before Oh My Zsh initialization
 [[ -f "$HOME/.config/shell/zsh-fix.sh" ]] && source "$HOME/.config/shell/zsh-fix.sh"
-
-[[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "zsh-fix loaded"
 
 # Configure oh-my-zsh plugins
 plugins=(
@@ -42,8 +36,6 @@ if [[ -d "$ZSH" ]]; then
 
 	# Load Oh My Zsh
 	source "$ZSH/oh-my-zsh.sh"
-
-	[[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "oh-my-zsh loaded"
 
 	# Fix zsh-autosuggestions "not enough arguments for -C" on completion widgets
 	# https://github.com/zsh-users/zsh-autosuggestions/issues/825
@@ -100,13 +92,10 @@ for conf in "$HOME/.config/shell/"*.sh(N); do
 	[ -f "$conf" ] && . "$conf"
 done
 
-[[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "shell configs loaded"
-
 # Update project tool paths after shared PATH setup and on directory changes.
 if [[ -n "${DOTFILES_MISE_BIN:-}" ]]; then
     eval "$("$DOTFILES_MISE_BIN" activate zsh)"
 fi
-[[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "mise activated"
 
 # _dotfiles_cached_init CACHE_FILE COMMAND [ARG...]: source the cached output
 # of COMMAND. Regenerate the cache when it is missing, empty, older than the
@@ -151,8 +140,6 @@ if (( $+commands[fzf] )); then
     _dotfiles_cached_init "$HOME/.cache/fzf-init.zsh" fzf --zsh 2>/dev/null
 fi
 
-[[ -n "${ZSH_PROFILE_STARTUP:-}" ]] && typeset -f _zsh_profile_checkpoint >/dev/null && _zsh_profile_checkpoint "starship init"
-
 _dotfiles_load_jj_completion() {
     unset -f _dotfiles_load_jj_completion jj
     (( $+commands[jj] )) || return 127
@@ -174,7 +161,7 @@ _dotfiles_load_uv_completion() {
     _dotfiles_cached_init "$HOME/.cache/uv-completion.zsh" uv generate-shell-completion zsh
     command uv "$@"
 }
-(( $+commands[uv] )) && uv() { _dotfiles_load_uv_completion "$@"; }
+if (( $+commands[uv] )); then uv() { _dotfiles_load_uv_completion "$@"; }; fi
 
 _dotfiles_load_pnpm_completion() {
     unset -f _dotfiles_load_pnpm_completion pnpm
@@ -182,23 +169,11 @@ _dotfiles_load_pnpm_completion() {
     _dotfiles_cached_init "$HOME/.cache/pnpm-completion.zsh" pnpm completion zsh
     command pnpm "$@"
 }
-(( $+commands[pnpm] )) && pnpm() { _dotfiles_load_pnpm_completion "$@"; }
-
-# Final profiling checkpoint and display report
-if [[ -n "${ZSH_PROFILE_STARTUP:-}" ]]; then
-    _zsh_profile_end=$(_get_ms)
-
-    # Auto-display report if function is available
-    if typeset -f zsh_profile_report_once >/dev/null; then
-        zsh_profile_report_once
-    elif typeset -f zsh_profile_report >/dev/null; then
-        zsh_profile_report
-    fi
-fi
+if (( $+commands[pnpm] )); then pnpm() { _dotfiles_load_pnpm_completion "$@"; }; fi
 
 {{- if ne .chezmoi.os "darwin" }}
 
-# Auto-start Herdr after all shell setup/profiling is complete.
+# Auto-start Herdr after all shell setup is complete.
 # Skipped for: SSH sessions, VSCode terminals, Herdr panes, Rex terminals, or NOTMUX=1.
 # Rex terminals (remote clients included) set REX_SESSION; Herdr inside Rex breaks the clipboard.
 # Not rendered on macOS: there the terminal multiplexer is Rex, not Herdr.

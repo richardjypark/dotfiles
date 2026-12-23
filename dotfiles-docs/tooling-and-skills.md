@@ -12,17 +12,14 @@ uv remains the Python owner.
 - `dotfiles-push`: managed publisher for one explicit JJ bookmark. It checks private source paths, private references, outgoing commit emails, and secrets before pushing. Each clone can use it through a repo-local `jj push` alias; see `dotfiles-docs/secrets-management.md`.
 - `chezmoi-rerun-script`: managed `~/.local/bin/chezmoi-rerun-script` command that clears remembered `run_onchange_*` state for a given source script so the next apply reruns it.
 - `jj-sync-trunk`: managed `~/.local/bin/jj-sync-trunk` helper, also exposed as `jj trunk-sync`, that detects the current repo's remote default branch and writes a repo-local `trunk()` override when jj's built-in/common trunk resolution is missing or not durable. This keeps dev/main/master projects scalable without hardcoding a global branch in chezmoi jj config.
-- Shell previews (`fzf`/`jj-fzf`) resolve `DOTFILES_BAT_CMD` to `bat` first, then `batcat` for Debian/Ubuntu compatibility.
-- `private_dot_config/shell/bat.sh` sets conservative defaults when bat is available (`BAT_PAGER=less -RFK`, `BAT_STYLE=numbers,changes`).
+- `private_dot_config/shell/bat.sh` sets conservative defaults for bat (`BAT_PAGER=less -RFK`, `BAT_STYLE=numbers,changes`).
 - `private_dot_config/shell/alias.sh` resolves `DOTFILES_EZA_CMD` to `eza` first, then `exa`, and remaps `ls`/`ll`/`la`/`lt` in interactive shells.
 - `private_dot_config/shell/alias.sh` remaps interactive `diff` to `delta` when installed (`DOTFILES_DELTA_CMD`).
-- `private_dot_config/shell/jj-fzf.sh` prefers `delta` for interactive jj diffs, then falls back to bat/plain output.
 - `dot_gitconfig.tmpl` configures Git pager and interactive diff filter to prefer `delta` with automatic fallback to `less`/`cat`.
 
 Command definitions live under:
 
 - `dot_local/bin/`
-- `private_dot_config/shell/chezmoi.sh`
 - `private_dot_config/shell/alias.sh`
 
 ## Agent Skills In This Repo

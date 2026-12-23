@@ -91,8 +91,8 @@ push.
 Git's pre-commit hook checks staged changes. Its pre-push hook checks outgoing
 commits and scans history. Hooks prefer the current source scanner.
 JJ does not run Git hooks: raw `jj git push` bypasses these local checks.
-Use `dotfiles-push` or the repository's `jj push` alias. The `jp` and `jj-fzf`
-shortcuts use that alias. CI runs after data has reached GitHub; it cannot
+Use `dotfiles-push` or the repository's `jj push` alias. The `jp` shortcut uses
+that alias. CI runs after data has reached GitHub; it cannot
 prevent the first publication of a secret. Push protection adds an independent
 check for supported secret types.
 
