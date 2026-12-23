@@ -99,9 +99,36 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
     def test_approval_rules_prompt_despite_broad_allows(self) -> None:
         ask = self.settings()["permissions"]["ask"]
         for rule in ("Bash(git reset --hard *)", "Bash(git checkout *)", "Bash(git restore *)",
-                     "Bash(jj abandon *)", "Bash(jj restore *)", "Bash(chezmoi apply *)",
-                     "Bash(rm -rf *)"):
+                     "Bash(jj abandon *)", "Bash(jj restore *)", "Bash(chezmoi apply *)"):
             self.assertIn(rule, ask)
+
+    def test_rm_hook_blocks_critical_targets_and_ignores_temp_files(self) -> None:
+        settings = self.settings()
+        self.assertFalse([rule for rule in settings["permissions"]["ask"] if rule.startswith("Bash(rm ")],
+                         "An rm ask rule overrides auto mode and prompts for every temp directory")
+        self.assertTrue(any("block-critical-rm.py" in hook["command"]
+                            for group in settings["hooks"]["PreToolUse"] if group["matcher"] == "Bash"
+                            for hook in group["hooks"]))
+        home, repo = "/home/tester", "/home/tester/.local/share/chezmoi"
+        blocked = ["rm -rf *", "rm -rf ./*", "rm -rf .", "rm -rf ..", "rm -rf .*", "rm -rf /", "rm -rf /*",
+                   "rm -rf ~", "rm -rf ~/", "rm -rf ~/*", 'rm -rf "$HOME"', "rm -rf ${HOME}/*", "rm -r -f ~",
+                   "rm -fr ~", "rm --recursive ~", "rm ~ -rf", "rm -rf -- ~", "sudo rm -rf /etc/ssh",
+                   "/bin/rm -rf /home", "rm -rf ~/Documents", "rm -rf ~/.ssh/keys", "rm -rf .git", "rm -rf .jj/repo",
+                   f"rm -rf {repo}", "rm -rf ~/.local/share", "cd /tmp/x && rm -rf *", "cd ~ && rm -rf Documents",
+                   "echo a\nrm -rf ~", "bash -c 'rm -rf ~'", "D=~; rm -rf $D", "rm -rf /tmp/x ~",
+                   "if true; then rm -rf ~; fi", "bash <<EOF\nrm -rf ~\nEOF", "rm -rf --no-preserve-root /tmp/x"]
+        allowed = ["rm -rf /tmp/claude-1000/x", 'rm -rf "$TMPDIR/x"', "rm -rf build", "rm -rf /tmp/x/*",
+                   "S=/tmp/s; cd $S; rm -rf jjt; mkdir jjt; export HOME=$S/home; mkdir -p $HOME",
+                   "cd /tmp/x && rm -rf remote/.git", "rm -f *.log", "rm -rf ~/.cache/tool", "git rm -rf .",
+                   "echo 'rm -rf ~'", "git commit -m 'block rm -rf ~'", "ls ~", "rm -rf node_modules dist",
+                   "cat > n.md <<'EOF'\nDon't run this:\nrm -rf ~\nEOF"]
+        for command in blocked + allowed:
+            with self.subTest(command=command):
+                result = subprocess.run(
+                    ["python3", "-I", str(self.HOOKS / "block-critical-rm.py")],
+                    input=json.dumps({"tool_input": {"command": command}, "cwd": repo}), capture_output=True,
+                    text=True, timeout=10, env={**os.environ, "HOME": home, "CLAUDE_PROJECT_DIR": repo})
+                self.assertEqual(result.returncode, 2 if command in blocked else 0, result.stderr)
 
     def test_hooks_run_only_files_the_sandbox_cannot_write(self) -> None:
         hooks = self.settings()["hooks"]
