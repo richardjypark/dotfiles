@@ -90,6 +90,10 @@ autoresearch.checks.sh
 .config/shell/path_cleanup.sh
 .config/shell/zzz_path_cleanup.sh
 .config/shell/tmux-ssh-wrapper.sh
+.config/shell/chezmoi.sh
+.config/shell/jj-fzf.sh
+.config/shell/profile.sh
+.cache/uv-python-bin
 .config/tmux/host-aliases.conf
 .tmux/plugins/tmux-continuum
 .tmux/plugins/tmux-resurrect

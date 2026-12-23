@@ -15,7 +15,6 @@ OMARCHY_BOOTSTRAP = Path("/usr/share/omarchy/default/bash/env-bootstrap")
 class ZshStartupTest(unittest.TestCase):
     def run_zshenv_omarchy_path(self, home, omarchy_path=None):
         env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home)}
-        env.pop("ZSH_PROFILE_STARTUP", None)
         env.pop("OMARCHY_PATH", None)
         if omarchy_path is not None:
             env["OMARCHY_PATH"] = omarchy_path
@@ -40,7 +39,7 @@ class ZshStartupTest(unittest.TestCase):
             omarchy_path = self.run_zshenv_omarchy_path(Path(directory), "/opt/omarchy-test")
         self.assertEqual(omarchy_path, "/opt/omarchy-test")
 
-    def test_zshenv_succeeds_without_optional_profile_variable(self):
+    def test_zshenv_orders_and_cleans_path_under_strict_options(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory) / "home"
             bin_dir = Path(directory) / "bin"
@@ -51,26 +50,35 @@ class ZshStartupTest(unittest.TestCase):
             mise = bin_dir / "mise"
             mise.write_text("#!/bin/sh\nexit 0\n")
             mise.chmod(0o755)
-            env = {**os.environ, "HOME": str(home), "ZDOTDIR": directory,
-                   "MISE_DATA_DIR": str(shims.parent), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-            env.pop("ZSH_PROFILE_STARTUP", None)
+            env = {**os.environ, "HOME": str(home), "ZDOTDIR": directory, "OMARCHY_PATH": "/opt/omarchy-test",
+                   "MISE_DATA_DIR": str(shims.parent), "PATH": f"{bin_dir}::/usr/bin:/bin:/usr/bin:{shims}"}
             for flags in ("c", "ec", "uc", "euc"):
-                for profile in (False, True):
-                    with self.subTest(flags=flags, profile=profile):
-                        current = {**env}
-                        if profile:
-                            current["ZSH_PROFILE_STARTUP"] = "1"
-                        result = subprocess.run(
-                            ["zsh", f"-{flags}", f'source "{ROOT / "dot_zshenv"}"; print -r -- "$PATH"'],
-                            env=current, capture_output=True, text=True,
-                        )
-                        self.assertEqual(result.returncode, 0, result.stderr)
-                        self.assertEqual(result.stderr, "")
-                        entries = result.stdout.strip().split(":")
-                        self.assertEqual(entries[0], str(shims))
-                        self.assertEqual(entries.count(str(shims)), 1)
-                        self.assertLess(entries.index(str(shims)), entries.index(str(home / ".local/bin")))
-                        self.assertLess(entries.index(str(home / ".local/bin")), entries.index(str(home / ".bun/bin")))
+                with self.subTest(flags=flags):
+                    result = subprocess.run(
+                        ["zsh", f"-{flags}", f'source "{ROOT / "dot_zshenv"}"; printenv PATH'],
+                        env=env, capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stderr, "")
+                    self.assertEqual(result.stdout.strip().split(":"), [
+                        str(shims), str(home / ".local/bin"), str(home / ".bun/bin"), str(bin_dir), "/usr/bin", "/bin"])
+
+    def test_interactive_path_adds_missing_folders_and_keeps_managed_tools_first(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            python = home / ".local/share/uv/python"
+            for version in ("3.9.25", "3.12.12"):
+                (python / f"cpython-{version}-linux-x86_64-gnu/bin").mkdir(parents=True)
+            (python / "cpython-3.13-linux-x86_64-gnu").symlink_to("cpython-3.9.25-linux-x86_64-gnu")
+            result = subprocess.run(
+                ["zsh", "-fc", f'source "{ROOT / "private_dot_config/shell/path.sh"}"; print -r -- "$PATH"'],
+                env={"HOME": str(home), "PATH": f"/usr/bin:/usr/local/bin:{home}/.local/bin:/bin"},
+                capture_output=True, text=True, check=True)
+            self.assertEqual(result.stderr, "")
+            entries = [entry for entry in result.stdout.strip().split(":") if entry.startswith((str(home), "/usr", "/bin"))]
+            self.assertEqual(entries, [
+                str(home / ".local/bin"), str(python / "cpython-3.12.12-linux-x86_64-gnu/bin"), str(home / "bin"),
+                "/usr/bin", "/usr/local/bin", "/bin"])
 
     def test_zshrc_init_cache_survives_a_failed_generator(self):
         rendered = subprocess.run(["chezmoi", "--source", str(ROOT), "execute-template"],
@@ -90,12 +98,11 @@ class ZshStartupTest(unittest.TestCase):
             cache = home / ".cache/starship-init.zsh"
             env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "ZSH_TEST_MODE": "1",
                    "NOTMUX": "1", "TERM": "xterm-256color", "PATH": f"{bin_dir}:/usr/bin:/bin"}
-            for name in ("ZSH_PROFILE_STARTUP", "DOTFILES_MISE_BIN"):
-                env.pop(name, None)
+            env.pop("DOTFILES_MISE_BIN", None)
 
             def start(output):
                 result = subprocess.run(
-                    ["zsh", "-fc", f'source "{zshrc}"; print -r -- "mark=${{STARSHIP_MARK:-}}"'],
+                    ["zsh", "-fc", f'source "{zshrc}" && print -r -- "mark=${{STARSHIP_MARK:-}}"'],
                     env={**env, "STARSHIP_OUT": output}, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr, "")
@@ -146,10 +153,9 @@ class ZshStartupTest(unittest.TestCase):
             def start(path_entry, run):
                 env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "ZSH_TEST_MODE": "1",
                        "NOTMUX": "1", "PATH": f"{path_entry}:/usr/bin:/bin", "STARSHIP_RUN": run}
-                for name in ("ZSH_PROFILE_STARTUP", "DOTFILES_MISE_BIN"):
-                    env.pop(name, None)
+                env.pop("DOTFILES_MISE_BIN", None)
                 result = subprocess.run(
-                    ["zsh", "-fc", f'source "{zshrc}"; print -r -- "mark=${{STARSHIP_MARK:-}}"'],
+                    ["zsh", "-fc", f'source "{zshrc}" && print -r -- "mark=${{STARSHIP_MARK:-}}"'],
                     env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr, "")
@@ -195,8 +201,7 @@ class ZshStartupTest(unittest.TestCase):
             second.chmod(0o755)
             env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "ZSH_TEST_MODE": "1",
                    "NOTMUX": "1", "PATH": f"{bin_one}:{bin_two}:/usr/bin:/bin"}
-            for name in ("ZSH_PROFILE_STARTUP", "DOTFILES_MISE_BIN"):
-                env.pop(name, None)
+            env.pop("DOTFILES_MISE_BIN", None)
             script = (
                 f'setopt hashcmds; source "{zshrc}"; '
                 'print -P -- "L1=$PROMPT"; print -P -- "R1=$RPROMPT"; '
@@ -241,8 +246,7 @@ class ZshStartupTest(unittest.TestCase):
             cache = home / ".cache/jj-completion.zsh"
             env = {**os.environ, "HOME": str(home), "ZDOTDIR": str(home), "ZSH_TEST_MODE": "1",
                    "NOTMUX": "1", "TERM": "xterm-256color", "PATH": f"{bin_dir}:/usr/bin:/bin"}
-            for name in ("ZSH_PROFILE_STARTUP", "DOTFILES_MISE_BIN"):
-                env.pop(name, None)
+            env.pop("DOTFILES_MISE_BIN", None)
 
             startup = subprocess.run(
                 ["zsh", "-fc", f'source "{zshrc}"; print -r -- "loaded=${{JJ_COMP_LOADED:-0}}"'],

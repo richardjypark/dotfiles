@@ -175,10 +175,7 @@ of replaying or discarding them. To intentionally preserve and replay the curren
 local stack on the updated trunk, use `jj rebase -b @ -d 'trunk()'` instead; that
 operation can produce conflicts.
 
-Shell preview behavior:
-- `fzf` and `jj-fzf` previews prefer `bat` and auto-fallback to `batcat` on Debian/Ubuntu-style installs.
-- If neither command is available, previews degrade to plain output until `bat` is installed.
-- `jji`/`jjfi` diff rendering prefers `delta`, with fallback to `bat`/`batcat`, then plain `less` output.
+Shell tool behavior:
 - Interactive shell aliases map `ls`/`ll`/`la`/`lt` to `eza` (or `exa` fallback) when installed.
 - Interactive shell aliases map `diff` to `delta` when installed.
 - Git pager and interactive patch diff filtering prefer `delta` and fall back to `less`/plain output when missing.
