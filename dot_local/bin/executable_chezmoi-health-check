@@ -394,81 +394,19 @@ if [ -d "$HOME/.claude" ] || is_installed claude; then
             check_pass "Repo-local Claude permissions exclude stale Influx WebFetch access"
         fi
 
-        if grep -Eq '"Bash\(dscl:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow unrelated Bash(dscl:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(dscl:*)"
-        fi
-
-        if grep -Eq '"Bash\(tree:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow undocumented Bash(tree:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(tree:*)"
-        fi
-
-        if grep -Eq '"Bash\(wc:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow undocumented Bash(wc:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(wc:*)"
-        fi
-
-        if grep -Eq '"Bash\(cat:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow undocumented Bash(cat:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(cat:*)"
-        fi
-
-        if grep -Eq '"Bash\(alias:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow undocumented Bash(alias:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(alias:*)"
-        fi
-
-        if grep -Eq '"Bash\(czu:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow convenience Bash(czu:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(czu:*)"
-        fi
-
-        if grep -Eq '"Bash\(chmod:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow bootstrap-style Bash(chmod:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(chmod:*)"
-        fi
-
-        if grep -Eq '"Bash\(mkdir:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow bootstrap-style Bash(mkdir:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(mkdir:*)"
-        fi
-
-        if grep -Eq '"Bash\(source:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow implementation-focused Bash(source:*) access"
-        else
-            check_pass "Repo-local Claude permissions exclude Bash(source:*)"
-        fi
-
-        unexpected_claude_bash_permissions="$({ python3 - "$CLAUDE_PROJECT_SETTINGS_LOCAL" <<'PY'
+        claude_bash_allows="$(python3 - "$CLAUDE_PROJECT_SETTINGS_LOCAL" <<'PY' || true
 import json
 import sys
 from pathlib import Path
 
-allow = set(json.loads(Path(sys.argv[1]).read_text()).get("permissions", {}).get("allow", []))
-expected = {
-    "Bash(chezmoi:*)",
-    "Bash(git:*)",
-    "Bash(jj:*)",
-    "Bash(zsh:*)",
-}
-unexpected = sorted(item for item in allow if item.startswith("Bash(") and item not in expected)
-print(", ".join(unexpected))
+allow = json.loads(Path(sys.argv[1]).read_text()).get("permissions", {}).get("allow", [])
+print(", ".join(item for item in allow if item.startswith("Bash(")))
 PY
-        } || true)"
-        unexpected_claude_bash_permissions="${unexpected_claude_bash_permissions//$'\n'/}"
-        if [ -n "$unexpected_claude_bash_permissions" ]; then
-            check_warn "Repo-local Claude settings allow unexpected Claude Bash permissions: $unexpected_claude_bash_permissions"
+        )"
+        if [ -n "$claude_bash_allows" ]; then
+            check_warn "Repo-local Claude settings let these commands skip the auto mode check: $claude_bash_allows"
         else
-            check_pass "Repo-local Claude Bash permissions match the expected allowlist"
+            check_pass "Repo-local Claude settings have no Bash allow rule"
         fi
 
         unexpected_claude_webfetch_permissions="$({ python3 - "$CLAUDE_PROJECT_SETTINGS_LOCAL" <<'PY'

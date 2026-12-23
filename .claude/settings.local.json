@@ -1,10 +1,6 @@
 {
   "permissions": {
     "allow": [
-      "Bash(chezmoi:*)",
-      "Bash(git:*)",
-      "Bash(zsh:*)",
-      "Bash(jj:*)",
       "WebSearch",
       "WebFetch(domain:api.github.com)",
       "WebFetch(domain:github.com)",
@@ -13,16 +9,9 @@
     ],
     "ask": [
       "Bash(git reset --hard *)",
-      "Bash(git checkout *)",
-      "Bash(git restore *)",
       "Bash(git clean *)",
-      "Bash(git switch *)",
       "Bash(git stash drop *)",
       "Bash(git stash clear *)",
-      "Bash(git commit *--amend*)",
-      "Bash(jj abandon *)",
-      "Bash(jj restore *)",
-      "Bash(jj op restore *)",
       "Bash(jj op abandon *)",
       "Bash(chezmoi apply *)",
       "Bash(chezmoi update *)",
