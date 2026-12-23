@@ -348,20 +348,6 @@ Workstations get Google's Antigravity CLI, `agy`, from
   so another agent can call it. Do not copy its sign-in into other tools;
   Google's terms forbid that.
 
-### IBKR data platform local dependencies
-
-Opt in on a single workstation when developing an IBKR access-discovery worker:
-
-```bash
-mkdir -p ~/.config/dotfiles
-touch ~/.config/dotfiles/ibkr-data-platform-deps.enabled
-TRUST_ON_FIRST_USE_INSTALLERS=1 chezmoi apply
-```
-
-When enabled, chezmoi ensures a pinned user-local Go toolchain under `~/.local/share/go/` and checks
-for a Java runtime for the IBKR Client Portal Gateway. The marker file is machine-local and
-untracked, so other hosts do not install these dependencies by default.
-
 ## Pi CLI
 
 On workstations, mise installs the pinned `pi` release binary, and `chezmoi apply` installs the `pi-autoresearch` package from a pinned git commit.

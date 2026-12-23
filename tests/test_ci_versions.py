@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check CI Go, action, binary pins, permissions, and Dependabot action groups."""
+"""Check CI action and binary pins, permissions, and Dependabot action groups."""
 
 import hashlib
 import importlib.util
@@ -19,19 +19,7 @@ SPEC.loader.exec_module(installer)
 TRUSTED_OWNERS = {"actions", "github"}
 
 
-def workflow_values(key):
-    return sorted((path.name, value) for path in (ROOT / ".github/workflows").glob("*.yml")
-                  for value in re.findall(rf"(?m)^\s+{key}:\s*'?([^'\s#]+)'?", path.read_text()))
-
-
 class CiVersionTest(unittest.TestCase):
-    def test_workflows_use_the_pinned_go_minor_line(self):
-        pinned = tomllib.loads((ROOT / ".chezmoidata.toml").read_text())["pinned"]["go"]["version"]
-        minor = re.fullmatch(r"go(\d+\.\d+)\.\d+", pinned).group(1)
-        values = workflow_values("go-version")
-        self.assertTrue(values)
-        self.assertEqual({value for _, value in values}, {minor}, values)
-
     def test_bootstrap_installs_the_pinned_chezmoi_version(self):
         pinned = tomllib.loads((ROOT / ".chezmoidata.toml").read_text())["pinned"]["chezmoi"]["version"]
         self.assertIn(f"PINNED_CHEZMOI_VERSION:-{pinned}}}", (ROOT / "bootstrap-vps.sh").read_text())

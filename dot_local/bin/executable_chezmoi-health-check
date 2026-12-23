@@ -297,14 +297,6 @@ else
     check_warn "eza/exa not installed"
 fi
 
-if is_installed go; then
-    GO_VERSION="$(go version 2>/dev/null || echo "unknown")"
-    GO_PINNED="$(get_pinned_data_value "pinned.go" "version" || true)"
-    check_tool_version_against_pin "go" "$GO_VERSION" "$GO_PINNED"
-else
-    check_warn "go not installed"
-fi
-
 if is_installed tailscale; then
     TAILSCALE_VERSION="$(tailscale version 2>/dev/null | awk 'NR==1{print $1}' || echo "unknown")"
     TAILSCALE_PINNED="$(get_pinned_data_value "pinned.tailscale" "version" || true)"
