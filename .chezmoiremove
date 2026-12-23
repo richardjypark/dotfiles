@@ -95,12 +95,27 @@ autoresearch.checks.sh
 .tmux/plugins/tmux-resurrect
 .tmux/plugins/tmux-yank
 .tmux/plugins/tpm
-{{ range $path, $line := dict ".tmux.conf" "# Modern status UI: neutral base with cyan accents" ".config/tmux/tmux.conf" "source-file ~/.tmux.conf" }}
+{{ range $path, $line := dict
+  ".tmux.conf" "# Modern status UI: neutral base with cyan accents"
+  ".config/tmux/tmux.conf" "source-file ~/.tmux.conf"
+  ".config/hypr/bindings.conf" "omarchy-screenshot-active-window-clipboard"
+  ".config/hypr/input.conf" "name = hl-virtual-keyboard-fcitx5"
+  ".config/nvim/lua/plugins/all-themes.lua" "sainnhe/everforest"
+  ".config/nvim/lua/plugins/omarchy-theme-hotreload.lua" "-- Load the colorscheme plugin\n"
+}}
 {{ $file := joinPath $.chezmoi.homeDir $path }}
 {{ if stat $file }}{{ if contains $line (include $file) }}
 {{ $path }}
 {{ end }}{{ end }}
 {{ end }}
+{{ with stat (joinPath .chezmoi.homeDir ".local/share/nvim/site/parser/vim.so") }}{{ if lt .modTime 1798000000 }}
+.local/share/nvim/site/parser/vim.so
+.local/share/nvim/site/parser-info/vim.revision
+.local/share/nvim/site/queries/vim
+{{ end }}{{ end }}
+.config/nvim/queries/vim/highlights.scm
+.config/waybar/scripts/keyboard-layout.sh
+.config/waybar/scripts/switch-all-layouts.sh
 .cache/chezmoi-npm-publish-time
 .cache/chezmoi-version-check-seven-day-*.txt
 docs/adr/0001-no-code-comments.md
