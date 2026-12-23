@@ -171,7 +171,8 @@ def publish(source, repository, base, login, run_id, attempt, existing=None, exp
         committed = candidate.source_diff(source, base, head, routine=True)[1]
         candidate.require(committed == after, "committed transaction differs from the checked candidate")
         run(source, "jj", "bookmark", "create", name, "-r", "@-")
-        run(source, "bash", str(Path(source) / "dot_local/bin/executable_dotfiles-push"), "--bookmark", name, "--remote", "origin")
+        run(source, "bash", str(Path(source) / "dot_local/bin/executable_dotfiles-push"), "--bookmark", name, "--remote", "origin",
+            "--no-name-list")
 
     # Check again after push. A moved default cannot use the stale preparation.
     candidate.require(default_state(source, repository) == (branch, base), "default branch moved after publication; rerun preparation to recover the branch")

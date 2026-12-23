@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise private-path, private-reference, commit-identity, and pre-publication failure checks."""
+"""Exercise private-path, private-name, private-reference, commit-identity, and pre-publication failure checks."""
 
 import base64
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -18,6 +19,10 @@ PUBLIC_EMAIL = "test@users.noreply.github.com"
 OWNER = "richardjypark"
 LABELLED_KEY = "blue_heron" + "_ed25519"
 OTHER_REPOSITORY = OWNER + "/blue-heron"
+NAME_LIST = "# made-up names\n\ngrey-wagtail\nred-owl\n!red-owl-trail\n"
+SPEC = importlib.util.spec_from_file_location("check_public_files", GUARD)
+guard_module = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(guard_module)
 
 
 def public_key(kind="ssh-ed25519", size=32):
@@ -41,6 +46,8 @@ class Fixture(unittest.TestCase):
                     "GIT_AUTHOR_EMAIL": PUBLIC_EMAIL, "GIT_COMMITTER_EMAIL": PUBLIC_EMAIL,
                     "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
                     "GUARD_TEST_REPO": str(self.repo), "GUARD_TEST_LOG": str(self.temp / "calls")}
+        self.names = self.temp / ".config/dotfiles/private-names.txt"
+        self.write_list(NAME_LIST)
         for path in [".gitignore", "scripts/check-public-files.py", ".githooks/pre-commit",
                      ".githooks/pre-push", "dot_local/bin/executable_dotfiles-secret-scan"]:
             target = self.repo / path
@@ -65,6 +72,12 @@ esac
     def remove_temp(self):
         subprocess.run(["bash", "-c", '. "$1"; remove_test_temp_dir "$2"',
                         "test-temp", str(TEMP_HELPER), str(self.temp)], check=True)
+
+    def write_list(self, text, mode=0o600):
+        self.names.parent.mkdir(parents=True, exist_ok=True)
+        self.names.unlink(missing_ok=True)
+        self.names.write_bytes(text if isinstance(text, bytes) else text.encode())
+        self.names.chmod(mode)
 
     def write_tool(self, name, content):
         path = self.bin / name
@@ -98,6 +111,10 @@ esac
             self.assertIn(text, output)
         for text in hidden:
             self.assertNotIn(text, output)
+        self.assertEqual(guard_module.read_names(NAME_LIST).find(output), [])
+
+    def reset(self):
+        self.run_ok("git", "reset", "-q", "--hard", self.base)
 
     def publish(self, *args, env=None):
         return self.run_command("bash", str(PUBLISH), *args, env=env)
@@ -212,9 +229,6 @@ class PrivateReferences(Fixture):
 
     def secret_parts(self, sample):
         return [sample, "blue_heron", "blue-heron", "dotfiles-notes"]
-
-    def reset(self):
-        self.run_ok("git", "reset", "-q", "--hard", self.base)
 
     def test_each_sample_is_found_in_content_and_message(self):
         for label, samples in self.samples.items():
@@ -331,13 +345,138 @@ class PrivateReferences(Fixture):
             self.assert_blocked(self.guard(*args), "--branch is missing")
         workflow = (ROOT / ".github/workflows/secret-scan.yml").read_text()
         self.assertIn("BRANCH: ${{ github.head_ref || github.ref_name }}", workflow)
-        self.assertIn('--base "$base" --branch="$BRANCH"', workflow)
+        self.assertIn('--base "$base" --branch="$BRANCH" --no-name-list', workflow)
 
     def test_errors_hide_git_text_and_script_traces(self):
         self.assert_blocked(self.guard("--remote", "origin", "--branch=x", "--head", LABELLED_KEY),
                             "ERROR: Git rev-parse failed", hidden=self.secret_parts(LABELLED_KEY))
         self.write_tool("git", f'#!/bin/sh\necho "{LABELLED_KEY}"\n')
         self.assert_blocked(self.guard("--staged"), "ERROR: ", "did not complete (ValueError)", hidden=[*self.secret_parts(LABELLED_KEY), "Traceback"])
+
+
+class PrivateNames(Fixture):
+    """The names are only in a local list. The list here has made-up names in lines 3 and 4."""
+
+    def test_any_case_and_separator_match(self):
+        rules = guard_module.read_names(NAME_LIST)
+        found = {3: ["grey-wagtail", "Grey_Wagtail", "GREY.WAGTAIL", "grey wagtail", "greywagtail", "myGreyWagtailApp",
+                     "grey\u2011wagtail", "grey\u00a0wagtail", "the grey\n    wagtail", "grey - wagtail"],
+                 4: ["red-owl", "RED_OWL", "red.owl", "red\nowl", "my_red-owl", "red-owls", "/red_owl/"]}
+        for line, texts in found.items():
+            for text in texts:
+                with self.subTest(text=text):
+                    self.assertEqual([label for label, _, _ in rules.find(text)], [f"Private name (list line {line})"])
+        for text in ("redowl", "scared owl", "infrared-owl", "wagtail-grey", "grey", "greyish wagtail", "red-owl-trail"):
+            with self.subTest(text=text):
+                self.assertEqual(rules.find(text), [])
+
+    def test_every_part_of_an_outgoing_commit_is_checked(self):
+        cases = {'"notes.txt" line 2': {"name": "notes.txt", "text": "first\nsee Grey_Wagtail\n"},
+                 'path "docs/[hidden].md"': {"name": "docs/grey.wagtail.md"},
+                 "message line 3": {"name": "notes.txt", "message": "test: subject\n\nfor GreyWagtail"},
+                 "author name": {"name": "notes.txt", "author": "Grey Wagtail"},
+                 "author email": {"name": "notes.txt", "email": "grey-wagtail@users.noreply.github.com"}}
+        for expected, case in cases.items():
+            with self.subTest(expected=expected):
+                name = case.pop("name")
+                self.commit_file(name, **case)
+                self.assert_blocked(self.guard(), "Private name (list line 3): Commit ", expected)
+                self.assert_blocked(self.publish("--bookmark", "master"), expected)
+                self.reset()
+        self.commit_file("notes.txt")
+        self.run_ok("git", "branch", "fix/red-owl")
+        self.assert_blocked(self.publish("--bookmark", "fix/red-owl"), "Private name (list line 4): branch name")
+        self.assertEqual(self.calls(), [])
+
+    def test_name_in_a_middle_commit_or_a_tag_is_found(self):
+        self.commit_file("notes.txt", "see red_owl\n")
+        first = self.run_ok("git", "rev-parse", "HEAD").stdout[:12]
+        self.commit_file("notes.txt", "clean\n")
+        self.assert_blocked(self.guard(), f"Private name (list line 4): Commit {first}")
+        self.reset()
+        self.run_ok("git", "tag", "-a", "v1", "-m", "for red-owl")
+        tag = self.run_ok("git", "rev-parse", "v1").stdout.strip()
+        self.assert_blocked(self.guard("--pre-push", "origin", input=f"refs/tags/v1 {tag} refs/tags/v1 {'0' * 40}\n"),
+                            "Private name (list line 4): Tag ")
+
+    def test_commit_hook_checks_names_and_works_without_a_list(self):
+        for path, text in (("notes.txt", "see red owl\n"), ("red_owl.txt", "clean\n")):
+            (self.repo / path).write_text(text)
+            self.run_ok("git", "add", "--", path)
+            self.assert_blocked(self.run_command("sh", ".githooks/pre-commit"), "Private name (list line 4): Staged change")
+            self.reset()
+        self.commit_file("notes.txt", "see red owl\n")
+        (self.repo / "notes.txt").write_text("clean\n")
+        self.run_ok("git", "add", "notes.txt")
+        self.run_ok("sh", ".githooks/pre-commit")
+        self.names.unlink()
+        self.assertIn("WARNING", self.run_ok("sh", ".githooks/pre-commit").stderr)
+
+    def test_a_missing_or_invalid_list_stops_every_push(self):
+        self.commit_file("notes.txt")
+        cases = [("", 0o600, "has no names"), ("# note\n\n", 0o600, "has no names"), (NAME_LIST, 0o640, "mode 600"),
+                 (b"\xff\xfe\x00", 0o600, "cannot be read"), ("red-owl\nr-2.x\n", 0o600, "line 2: a name needs"),
+                 ("\n# note\nred-owl\n!red-owl\n", 0o600, "line 4: an exception must be longer"),
+                 ("red-owl\n!marsh tit\n", 0o600, "line 2: an exception must be longer")]
+        if os.geteuid():
+            cases.append((NAME_LIST, 0o000, "cannot be read"))
+        for text, mode, expected in cases:
+            with self.subTest(expected=expected, mode=oct(mode)):
+                self.write_list(text, mode)
+                self.assert_blocked(self.publish("--bookmark", "master"), expected, hidden=["r-2.x", "marsh tit"])
+                self.assert_blocked(self.publish("--bookmark", "master", "--no-name-list"), "--no-name-list is only for")
+        self.names.unlink()
+        self.assert_blocked(self.publish("--bookmark", "master"), "is missing")
+        self.assert_blocked(self.guard("--base", self.base, "--branch=x"), "is missing")
+        self.names.symlink_to(self.temp / "nowhere")
+        self.assert_blocked(self.publish("--bookmark", "master", "--no-name-list"), "--no-name-list is only for")
+        self.assertEqual(self.calls(), [])
+
+    def test_flag_permits_one_push_with_the_general_rules(self):
+        self.names.unlink()
+        self.commit_file("notes.txt", "see red-owl\n")
+        result = self.publish("--bookmark", "master", "--no-name-list")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("WARNING: this computer has no private name list", result.stderr)
+        self.assertEqual(self.calls()[-1], "push git push --ignore-working-copy --remote origin --bookmark exact:master")
+        self.commit_file("notes.txt", f"see {LABELLED_KEY}\n")
+        self.assert_blocked(self.publish("--bookmark", "master", "--no-name-list"), "SSH key file name")
+
+    def test_exception_permits_only_its_exact_text(self):
+        self.commit_file("notes.txt", "the red-owl-trail map\n")
+        self.assertIn("Exceptions used: list lines 5.", self.guard().stdout)
+        self.commit_file("notes.txt", "the red-owl-trail map\nRed-Owl-Trail\nthe red-owl\n")
+        result = self.guard()
+        self.assert_blocked(result, '"notes.txt" line 2', '"notes.txt" line 3')
+        self.assertNotIn('"notes.txt" line 1', result.stderr)
+
+    def test_tracked_files_can_be_checked_after_a_change_of_the_list(self):
+        self.commit_file("notes.txt", "see marsh tit\n")
+        self.run_ok("git", "update-ref", "refs/remotes/origin/master", "HEAD")
+        self.run_ok("python3", str(GUARD), "--tracked")
+        self.write_list("marsh-tit\n")
+        self.assertEqual(self.guard().returncode, 0)
+        self.assert_blocked(self.guard("--tracked"), 'Private name (list line 1): Current files, "notes.txt" line 1', hidden=["marsh"])
+
+    def test_no_error_or_status_output_shows_a_name(self):
+        self.commit_file("red-owl/private_dot_ssh/private_id_ed25519")
+        self.assert_blocked(self.guard(), 'private/ignored path: "[hidden]/private_dot_ssh/private_id_ed25519"')
+        self.assert_blocked(self.guard("--remote", "origin", "--branch=x", "--head", "red-owl"), "ERROR: Git rev-parse failed")
+        self.assert_blocked(self.guard("--remote", "red-owl", "--branch=x"), "ERROR: Use a configured remote")
+        self.reset()
+        self.commit_file("notes.txt")
+        self.write_tool("jj", """#!/bin/sh
+case "$1" in
+  root) printf '%s\n' "$GUARD_TEST_REPO" ;;
+  status) printf 'Parent commit: red-owl\n' ;;
+  git) printf 'push\n' >> "$GUARD_TEST_LOG" ;;
+esac
+""")
+        result = self.publish("--bookmark", "master")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("red-owl", result.stdout + result.stderr)
+        self.write_tool("git", '#!/bin/sh\necho "red-owl"\n')
+        self.assert_blocked(self.guard("--staged"), "ERROR: the public-file check did not complete (ValueError)", hidden=["Traceback"])
 
 
 if __name__ == "__main__":

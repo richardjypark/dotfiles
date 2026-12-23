@@ -107,6 +107,14 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
         self.assertFalse([rule for rule in permissions["allow"] if rule.startswith("Bash(")],
                          "A Bash allow rule skips the auto mode check, so git -C <dir> push would run unseen")
 
+    def test_private_names_have_a_rule_a_check_and_an_approval(self) -> None:
+        agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        safety = agents.split("## Safety rules", 1)[1].split("\n## ", 1)[0]
+        for text in ("~/.config/dotfiles/private-names.txt", "`--no-name-list` only when the user approves"):
+            self.assertIn(text, safety)
+        self.assertIn("scripts/check-public-files.py", agents.split("## Enforced checks", 1)[1])
+        self.assertIn("Bash(*dotfiles-push *--no-name-list*)", self.settings()["permissions"]["ask"])
+
     def test_rm_hook_blocks_critical_targets_and_ignores_temp_files(self) -> None:
         settings = self.settings()
         self.assertFalse([rule for rule in settings["permissions"]["ask"] if rule.startswith("Bash(rm ")],
