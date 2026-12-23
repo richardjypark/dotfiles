@@ -366,7 +366,13 @@ class PrivateNames(Fixture):
             for text in texts:
                 with self.subTest(text=text):
                     self.assertEqual([label for label, _, _ in rules.find(text)], [f"Private name (list line {line})"])
-        for text in ("redowl", "scared owl", "infrared-owl", "wagtail-grey", "grey", "greyish wagtail", "red-owl-trail"):
+        escaped = {3: [r"grey\.wagtail\.example", r"grey\_wagtail", r'"the grey\nwagtail"'],
+                   4: [r"red\_owl", r"'first\nred-owl\n'", r"\tred owl", r"red\r\nowl"]}
+        for line, texts in escaped.items():
+            for text in texts:
+                with self.subTest(text=text):
+                    self.assertEqual([label for label, _, _ in rules.find(text)], [f"Private name (list line {line})"])
+        for text in ("redowl", "scared owl", "infrared-owl", "wagtail-grey", "grey", "greyish wagtail", "red-owl-trail", r"\\infrared-owl"):
             with self.subTest(text=text):
                 self.assertEqual(rules.find(text), [])
 

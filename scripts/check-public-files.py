@@ -35,7 +35,7 @@ PUBLIC_KEY_TYPE = re.compile(rb"(?:sk-)?(?:ssh-(?:rsa|dss|ed25519)|ecdsa-sha2-ni
 OTHER_REPOSITORY = re.compile(rf"(?<![\w-]){OWNER}/(?!{REPOSITORY}(?:\.git)?(?![\w-]))[\w.-]+", re.I)
 MERGED_BRANCH = re.compile(r"pull request #\d+ from $")
 NAMES_FILE = "~/.config/dotfiles/private-names.txt"
-SEPARATOR = r"[-_.\s\u00ad\u200b-\u200d\u2010-\u2015\u2060\u2212\ufeff]"
+SEPARATOR = r"(?:\\?[-_.\s\u00ad\u200b-\u200d\u2010-\u2015\u2060\u2212\ufeff]|\\[nrt])"
 SHORTEST_NAME, LONG_NAME = 4, 8
 MAX_LINES = 50
 
@@ -93,10 +93,13 @@ def letters(text):
 
 
 def name_pattern(name):
-    """Accept any separators between the words. A short name needs one, and must start a word."""
+    """Accept any separators between the words, also escaped ones such as \\n in source code.
+
+    A short name needs a separator, and must start a word.
+    """
     words = [re.escape(word) for word in re.split(f"{SEPARATOR}+", name) if word]
     if letters(name) < LONG_NAME:
-        return re.compile(r"(?<![^\W_])" + f"{SEPARATOR}+".join(words), re.I)
+        return re.compile(r"(?:(?<![^\W_])|(?<=\\[nrt]))" + f"{SEPARATOR}+".join(words), re.I)
     return re.compile(f"{SEPARATOR}*".join(words), re.I)
 
 
