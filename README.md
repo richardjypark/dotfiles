@@ -118,7 +118,6 @@ available if `chezmoi-health-check` reports policy drift.
 | `czuf` | Same selected-source/trunk flow as `czu`, plus `TRUST_ON_FIRST_USE_INSTALLERS=1 CHEZMOI_FORCE_UPDATE=1` and `chezmoi apply --refresh-externals --force`. It does not run broad package-manager upgrades or change pins. | Full refresh when pinned tools/externals changed or state needs rebuilding. On macOS, use `czm` for apps and tools in one command. |
 | `czl [--plan] [--verbose]` | Omarchy/Arch maintenance: `czuf`, `mise install`, `omarchy update` on Omarchy (native pacman on other Arch hosts), then warning-only `czclean --yes` cleanup. It does not change pins. | Full maintenance. Use `--plan` for a preview. For routine merged updates on Omarchy, use `dotfiles-update`. |
 | `dotfiles-update` | Saves a private history bundle outside the source repo, runs interactive `omarchy update`, then runs `TRUST_ON_FIRST_USE_INSTALLERS=1 czu --reviewed`. Requires `OMARCHY_PATH` and clean source that matches the cached remote trunk before any installation; describes a blank current JJ change for the backup. | One command for Omarchy packages and merged dotfiles. Defer Omarchy's reboot prompt until the command finishes. |
-| `dotfiles-update-check` | Checks the live remote default HEAD, Arch packages, and optional AUR packages. Saves a private report and shows a desktop notification when action is needed or checks fail. Does not install or change source. | Background checks on Linux Omarchy workstations, or a manual update report. |
 | `quickshell-log-prune` | Deletes the `$XDG_RUNTIME_DIR/quickshell/by-id/` folders and logs of Quickshell instances that `qs list --all` does not report as live and that are older than 10 minutes. Deletes nothing when `qs list` fails. | Runs hourly from `quickshell-log-prune.timer` on Linux Omarchy workstations, so old shell logs cannot fill the small runtime tmpfs. |
 | `czm [--plan] [--verbose]` | macOS maintenance: `czuf`, `mise install`, `brew update`, greedy cask and formula upgrades, then warning-only `czclean --yes` storage cleanup. It does not change pins. | Daily macOS maintenance. Use `--plan` for a non-installing preview. |
 | `czclean` | Managed wrapper command in `~/.local/bin/czclean`: storage cleanup helper. Defaults to dry-run; `czclean --yes` runs safe 14-day Homebrew and `chezmoi-downloads` pruning, symlink-checked `mise prune`, `mise cache clear`, `go clean -cache`, and package-manager cache cleanup (also run by `czm`, `czl`, and a weekly workstation LaunchAgent/systemd timer). Opt-in flags: `--cache-age-days`, `--xcode`, `--app-caches`, `--claude`, `--claude-history`, `--docker`, `--docker-volumes`, `--chezmoi-cache`, `--aggressive`. | Reclaim package-manager, temporary, and opt-in tool cache bloat safely. |
@@ -140,14 +139,9 @@ Maintenance mode contract:
 - `--verbose` exports `VERBOSE=true` and prints command/synchronization details. Unknown flags exit with status 2.
 - `CHEZMOI_SOURCE_DIR` (or the backward-compatible `CHEZMOI_DIR`) must name an absolute validated JJ workspace root. If unset, wrappers use `chezmoi source-path`; they no longer silently fall back to a conventional directory.
 
-### Background checks on Omarchy
+### Update an Omarchy computer
 
-On Linux Omarchy workstations, chezmoi enables the user timer
-`dotfiles-update-check.timer`. It checks a few minutes after login and daily,
-and catches up after the machine has been off. Checks run as your user, with
-no sudo or installation. You do not need to run full maintenance at each login.
-
-When the notification reports updates, run:
+To install Omarchy packages and the merged dotfiles, run:
 
 ```bash
 dotfiles-update
@@ -161,29 +155,8 @@ the system update. A shell without `OMARCHY_PATH` stops it before any change;
 `~/.zshenv` loads Omarchy's environment when a shell does not have it, for
 example in a Herdr server that started over SSH. Pin updates arrive as pull requests from the daily
 workflow; this command installs pins already merged into the default branch.
-
-Read the last report or check the timer with:
-
-```bash
-cat "${XDG_STATE_HOME:-$HOME/.local/state}/chezmoi-maintenance/last-update-check.txt"
-systemctl --user list-timers dotfiles-update-check.timer
-journalctl --user -u dotfiles-update-check.service
-```
-
-Native packages use Omarchy's policy. Incomplete checks are named in the
-report. A missing desktop notification service does not prevent the report from
-being saved.
-
-To stop the checks on this host, run:
-
-```bash
-systemctl --user disable --now dotfiles-update-check.timer
-```
-
-An apply that reruns the timer setup enables checks again on an Omarchy
-workstation. Other roles and profiles skip the timer and disable an existing
-enabled timer. Since 2026-12-13, GitHub merges the publication App's routine
-pull requests automatically after the required checks pass; see
+Since 2026-12-13, GitHub merges the publication App's routine pull requests
+automatically after the required checks pass; see
 [maintenance automation](dotfiles-docs/maintenance-automation.md).
 
 ### Sync a jj Repo to Its Remote Default Branch
