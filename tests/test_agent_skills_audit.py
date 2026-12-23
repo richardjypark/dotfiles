@@ -191,7 +191,7 @@ class AgentSkillsAuditTest(unittest.TestCase):
         return opened
 
     def test_links_do_not_lead_the_audit_to_sensitive_files(self) -> None:
-        for name in (".ssh/id_ed25519", ".gnupg/key", ".aws/credentials", ".config/dotfiles/r2.env"):
+        for name in (".ssh/id_ed25519", ".gnupg/key", ".aws/credentials", ".config/dotfiles/example.env"):
             self.write(self.home / name, "secret")
             for skill in (".system/imagegen", "synced/account/pdf", ".trash/1-2/old", "react", "jj"):
                 self.write(self.skills / skill / "SKILL.md", "x")
