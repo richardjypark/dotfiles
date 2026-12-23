@@ -45,7 +45,6 @@ is_installed uv && echo "  uv:     $(uv --version 2>/dev/null || echo 'installed
 is_installed claude && echo "  claude: $(claude --version 2>/dev/null || echo 'installed')"
 is_installed codex && echo "  codex:  $(codex --version 2>/dev/null || echo 'installed')"
 is_installed agy && echo "  agy:    $(agy --version 2>/dev/null || echo 'installed')"
-is_installed tmux && echo "  tmux:   $(tmux -V 2>/dev/null || echo 'installed')"
 echo ""
 echo "Completed at: $(date)"
 echo ""

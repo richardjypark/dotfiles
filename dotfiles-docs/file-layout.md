@@ -37,7 +37,6 @@ for the complete naming and execution rules.
 | `dotfiles-docs/architecture-and-performance.md` | `~/dotfiles-docs/architecture-and-performance.md` | Managed documentation |
 | `dotfiles-docs/file-layout.md` | `~/dotfiles-docs/file-layout.md` | Managed documentation |
 | `dot_zshrc.tmpl` | `~/.zshrc` | Managed rendered shell config |
-| `dot_tmux.conf` | `~/.tmux.conf` | Managed tmux config |
 | `private_dot_config/rex/init.lua` | `~/.config/rex/init.lua` | Rex tab, session, and pane shortcuts; macOS workstation only |
 | `private_dot_config/shell/alias.sh` | `~/.config/shell/alias.sh` | Managed private shell config |
 | `private_dot_config/mise/modify_config.toml` | `~/.config/mise/config.toml` | Merges managed global runtime defaults; keeps other tools |

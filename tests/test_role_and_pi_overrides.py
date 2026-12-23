@@ -81,7 +81,6 @@ class RoleAndOverrideTest(unittest.TestCase):
                                       check=True, capture_output=True, text=True).stdout
             self.assertIn("exec herdr", rendered)
             self.assertIn('[[ -z "${HERDR_ENV:-}" ]]', rendered)
-            self.assertNotIn("exec tmux new-session", rendered)
             self.assertIn('"$DOTFILES_MISE_BIN" activate zsh', rendered)
             zshenv = subprocess.run(command + ["cat", str(home / ".zshenv")], env=env,
                                     check=True, capture_output=True, text=True).stdout

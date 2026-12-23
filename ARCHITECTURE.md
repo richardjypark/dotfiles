@@ -8,7 +8,7 @@ This repo is the source of truth for a chezmoi-managed home directory. The desig
 2. `chezmoi` renders those sources into the home directory.
 3. `.chezmoiscripts/*` run around apply and install/configure tools.
 4. Scripts depend on `dot_local/private_lib/chezmoi-helpers.sh` plus state markers in `~/.cache/chezmoi-state`; use `chezmoi-rerun-script <source-script-path>` when you need to invalidate one remembered `run_onchange_*` step without clearing all state.
-5. Shell, tmux, jj, and helper commands are layered on top of that rendered state.
+5. Shell, jj, and helper commands are layered on top of that rendered state.
 
 See `dotfiles-docs/file-layout.md` for the verified source-to-target map, repository-only
 exclusions, and canonical ownership rules.
@@ -35,8 +35,8 @@ exclusions, and canonical ownership rules.
 
 ### Interactive Environment
 
-- Key files: `dot_zshrc.tmpl`, `dot_tmux.conf`, `private_dot_config/shell/*`, `private_dot_config/jj/*`
-- Responsibility: daily shell/tmux/editor/version-control behavior
+- Key files: `dot_zshrc.tmpl`, `private_dot_config/shell/*`, `private_dot_config/jj/*`
+- Responsibility: daily shell/editor/version-control behavior
 - Constraints: preserve existing UX patterns, validate changed targets after render
 
 ### Agent Operating System
@@ -61,7 +61,7 @@ exclusions, and canonical ownership rules.
 | Bootstrap or hardening behavior | `README.md`, bootstrap scripts, `chezmoi-bootstrap-operator` | `bash -n` on touched scripts, then `chezmoi diff` |
 | `.chezmoiscripts/*` behavior | adjacent scripts, helper library, `chezmoi-script-maintainer` | `bash -n` or `chezmoi execute-template ... | bash -n`, then `chezmoi diff` |
 | Version pins or externals | pin files, relevant setup scripts, `dotfiles-version-refresh` | template render checks, then `chezmoi apply --dry-run --refresh-externals` |
-| Shell or tmux behavior | `dot_zshrc.tmpl`, `dot_tmux.conf`, relevant `private_dot_config/*` files | `chezmoi diff`; after an approved apply, `zsh -n ~/.zshrc` or `tmux source-file ~/.tmux.conf` |
+| Shell behavior | `dot_zshrc.tmpl`, relevant `private_dot_config/*` files | `chezmoi diff`; after an approved apply, `zsh -n ~/.zshrc` |
 | Agent docs, skills, or Codex/Claude config | `AGENTS.md`, `CLAUDE.md`, `dotfiles-docs/tooling-and-skills.md`, `.claude/settings.local.json`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/` | link and reference review, `tests/test_agent_instructions.py`, then `chezmoi diff` |
 | Test or CI behavior | `tests/`, `.github/workflows/`, relevant production callers | focused test while editing, then `./tests/all`; CI requires every suite |
 

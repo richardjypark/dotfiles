@@ -43,7 +43,7 @@ Plan first, with the workflow in `plans/README.md`, when a change spans subsyste
 
 Do the task that the user gave. If you find other useful work, list it at the end and do not start it.
 
-The fragile files are `.chezmoidata.toml`, `private_dot_config/mise/` (tool pins and `mise.lock`), and `.chezmoiexternal.toml.tmpl` (pins and externals), `dot_zshrc.tmpl` and `dot_tmux.conf`, the bootstrap and lockdown scripts, `.chezmoiscripts/` with `dot_local/private_lib/chezmoi-helpers.sh`, and the agent docs and client config (`AGENTS.md`, `CLAUDE.md`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `.claude/settings.local.json`, `.claude/hooks/`).
+The fragile files are `.chezmoidata.toml`, `private_dot_config/mise/` (tool pins and `mise.lock`), and `.chezmoiexternal.toml.tmpl` (pins and externals), `dot_zshrc.tmpl`, the bootstrap and lockdown scripts, `.chezmoiscripts/` with `dot_local/private_lib/chezmoi-helpers.sh`, and the agent docs and client config (`AGENTS.md`, `CLAUDE.md`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `.claude/settings.local.json`, `.claude/hooks/`).
 
 ## Validation
 
@@ -52,7 +52,7 @@ Run each check once. Run it again only after a change that can affect its result
 1. While you edit, run the focused test for the subsystem.
 2. Before you finish a change to code, scripts, templates, or tests, run `./tests/all`. Report each skipped or failed suite by name: a skipped suite is not a pass.
 3. Run `chezmoi diff` and confirm that only the intended targets change.
-4. Run `chezmoi apply` only when the user approves it (add `--refresh-externals` when `.chezmoiexternal.toml.tmpl` changed), then confirm that `chezmoi status` is clean. After the apply, run `zsh -n ~/.zshrc` for shell changes and `tmux source-file ~/.tmux.conf` for tmux changes.
+4. Run `chezmoi apply` only when the user approves it (add `--refresh-externals` when `.chezmoiexternal.toml.tmpl` changed), then confirm that `chezmoi status` is clean. After the apply, run `zsh -n ~/.zshrc` for shell changes.
 5. End with what changed, what you checked, the skipped checks, the risks, and any manual follow-up.
 
 ## Enforced checks
