@@ -102,6 +102,14 @@ starts one reusable local OpenSSH agent when needed. Set `DOTFILES_SSH_AGENT=gpg
 locally only when your GnuPG agent has SSH support configured. Shell startup
 does not create or replace `gpg-agent.conf`.
 
+### Rex Server on Omarchy
+
+On an Omarchy workstation with Rex installed, `chezmoi apply` starts the Rex
+server at boot and adds a Tailscale listener. It does not restart a running
+server, because a restart ends the programs in its terminals. On a new machine,
+do these steps by hand: install the `rex` package, run `chezmoi apply`, reboot,
+then run `tailscale serve --bg "unix:$XDG_RUNTIME_DIR/rex/serve.sock"` once.
+
 ### macOS Brave Browser Tor Policy
 
 On macOS, `chezmoi apply` enforces a non-optional Brave Browser managed policy:
