@@ -20,15 +20,15 @@ HEALTH_CHECK = ROOT / "dot_local/bin/executable_chezmoi-health-check"
 
 
 class HealthCheckTest(unittest.TestCase):
-    TOOLS = ("zsh", "git", "curl", "chezmoi", "mise", "czu", "czuf", "czl", "czm", "czclean", "czvc", "chezmoi-rerun-script")
+    TOOLS = ("zsh", "git", "curl", "chezmoi", "mise")
 
     def setUp(self) -> None:
         context = temporary_directory()
         temp = Path(context.__enter__()).resolve()
         self.addCleanup(context.__exit__, None, None, None)
         self.home, self.tools = temp / "home", temp / "tools"
-        (self.home / ".oh-my-zsh").mkdir(parents=True)
-        (self.home / ".zshrc").touch()
+        for name in ("zsh-syntax-highlighting", "zsh-autosuggestions"):
+            (self.home / ".oh-my-zsh/custom/plugins" / name).mkdir(parents=True)
         (self.home / ".local").mkdir()
         (self.home / ".local/lib").symlink_to(ROOT / "dot_local/private_lib")
         self.tools.mkdir()
@@ -64,6 +64,17 @@ class HealthCheckTest(unittest.TestCase):
                 self.assertIn(expected, self.health("\n".join(f".agents/skills/{name}" for name in names)).stdout)
         self.tool("chezmoi", "exit 1")
         self.assertIn("[WARN] Cannot list the agent skills", self.health().stdout)
+
+    def test_changed_files_warn_and_missing_parts_fail(self) -> None:
+        self.assertIn("[PASS] Managed files match the source", self.health().stdout)
+        self.tool("chezmoi", 'case "$*" in *status*) echo " M .zshrc" ;; esac')
+        self.assertIn("[WARN] Managed files differ from the source; run chezmoi diff\n M .zshrc\n", self.health().stdout)
+        self.tool("chezmoi", "exit 1")
+        self.assertIn("[WARN] chezmoi status failed", self.health().stdout)
+        shutil.rmtree(self.home / ".oh-my-zsh")
+        result = self.health()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(".oh-my-zsh is missing", result.stdout)
 
     def test_private_name_checks_have_a_health_result(self) -> None:
         names = self.home / ".config/dotfiles/private-names.txt"
