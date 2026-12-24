@@ -171,12 +171,12 @@ _dotfiles_load_pnpm_completion() {
 }
 if (( $+commands[pnpm] )); then pnpm() { _dotfiles_load_pnpm_completion "$@"; }; fi
 
-{{- if ne .chezmoi.os "darwin" }}
+{{- if and (ne .chezmoi.os "darwin") (ne (includeTemplate "resolved-profile" .) "omarchy") }}
 
 # Auto-start Herdr after all shell setup is complete.
 # Skipped for: SSH sessions, VSCode terminals, Herdr panes, Rex terminals, or NOTMUX=1.
 # Rex terminals (remote clients included) set REX_SESSION; Herdr inside Rex breaks the clipboard.
-# Not rendered on macOS: there the terminal multiplexer is Rex, not Herdr.
+# Not rendered on macOS (Rex is the multiplexer) or Omarchy (start Herdr by hand there).
 if [[ -z "${HERDR_ENV:-}" ]] && [[ -z "${REX_SESSION:-}" ]] && [[ -z "${SSH_TTY:-}" ]] && [[ "${TERM_PROGRAM:-}" != "vscode" ]] && [[ -z "${NOTMUX:-}" ]]; then
     if (( $+commands[herdr] )); then
         exec herdr

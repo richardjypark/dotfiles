@@ -115,7 +115,7 @@ logs/*
 .config/mise/conf.d/omarchy.toml
 {{ end }}
 {{ if eq $profile "omarchy" }}
-# Keep Omarchy's terminal defaults, but manage .zshrc so Ghostty starts Herdr.
+# Keep Omarchy's terminal defaults, but manage .zshrc for the shell setup.
 # Manage .zshenv with it: .zshrc activates mise only when .zshenv sets
 # DOTFILES_MISE_BIN.
 .config/ghostty/config
