@@ -341,6 +341,12 @@ class AgentSkillsAuditTest(unittest.TestCase):
         shutil.rmtree(self.skills)
         self.assertIn(".agents/skills does not exist", self.audit(0))
 
+    def test_hidden_source_folder_is_not_a_repo_skill(self) -> None:
+        (self.source / "private_dot_agents/private_skills/.claude/.cc-writes").mkdir(parents=True)
+        self.assertNotIn(".claude", self.audit(0))
+        self.write(self.skills / ".claude/SKILL.md", "x")
+        self.assertIn("[FAIL] .claude: skill has no approved source", self.audit(1))
+
     def test_skill_file_in_trash_fails(self) -> None:
         self.write(self.skills / ".trash/SKILL.md", "x")
         self.assertIn(".trash/SKILL.md: Claude Code loads this file as a skill", self.audit(1))
