@@ -171,3 +171,4 @@ dotfiles-docs/tooling-and-skills.md
 .config/systemd/user/dotfiles-storage-cleanup.timer
 .config/systemd/user/timers.target.wants/dotfiles-storage-cleanup.timer
 Library/LaunchAgents/com.dotfiles.czclean.plist
+.local/bin/chezmoi-rerun-script

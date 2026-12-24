@@ -17,7 +17,7 @@ Read `references/script-patterns.md` first.
 - Keep non-interactive defaults; use interactive sudo only behind `CHEZMOI_BOOTSTRAP_ALLOW_INTERACTIVE_SUDO`.
 - Put shared logic in `dot_local/private_lib/chezmoi/`; a tool-specific module can use a subdirectory.
 - A `run_onchange_*` script that uses the helpers includes `{{ includeTemplate "setup/helper-hashes.tmpl" . }}`, so helper edits re-trigger it. Add each new shared module to `.chezmoitemplates/setup/helper-hashes.tmpl`. `run_after_*` scripts need no hash.
-- To rerun one remembered `run_onchange_*` script, use `chezmoi-rerun-script <source-script-path>`; do not clear the whole state directory.
+- To rerun one remembered `run_onchange_*` script, use `chezmoi state delete --bucket=entryState --key="$(chezmoi target-path <source-script-path>)"`; do not clear the whole state directory.
 - Update `README.md` when setup, role, or command behavior changes.
 
 ## Stop and ask
