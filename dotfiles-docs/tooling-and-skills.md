@@ -44,25 +44,8 @@ Claude Code sends the name and description of each skill it can start on every r
 
 For a one-off exception to the tracked client config, use a per-run override, such as `codex -c 'projects."/path/to/repo".trust_level="untrusted"'` or `claude --settings /path/to/settings.json --setting-sources user,project,local`.
 
-### Agent Skills Audit
+### New Agent Skills
 
-A skill gives instructions to an agent that runs with your permissions, so treat it as code. `agent-skills-audit` checks each skill in `~/.agents/skills`, and in Pi's own `~/.pi/agent/skills`, by its source. It runs no skill code and makes no network call. It does not follow links inside a skill, so a link cannot lead it to a private file such as an SSH key. `chezmoi-health-check` runs it too.
+A skill gives instructions to an agent that runs with your permissions, so treat it as code. `chezmoi-health-check` runs `chezmoi unmanaged ~/.agents/skills` and warns about each new name. It accepts links into the Omarchy package, `rex`, and the folders that Codex (`.system`) and Claude (`synced`) manage. It does not look inside these, and it does not check the content of a skill.
 
-| Source | Failure | Notice |
-| --- | --- | --- |
-| This repo | Any difference from `private_dot_agents/private_skills/`, which includes a source edit that is not applied yet, and a file that the source no longer has (chezmoi does not remove it) | Skill not installed |
-| Omarchy package | Link to another place, or files that your account can write | Broken link |
-| Codex (`.system/`), Claude (`synced/`) | A skill whose name is not in the approved list | A file that is not part of a skill |
-| Claude work folder (`synced/<account>/.staging/`) | A link, or a skill outside `<number>/.replaced-*/` | Old copies in `<number>/.replaced-*/`, and other files |
-| Rex (`rex/`, from `rex skill setup`) | Any difference from the approved copy | |
-| Private repos | Link outside a configured checkout, or a checkout with local changes | Missing checkout |
-| Anything else | A `SKILL.md`, a loose `.md` file, a link to a folder, or a folder that cannot be read | Other files, and folders without a `SKILL.md`. An empty folder is not reported |
-
-- Exit codes: 0 for no failure, 1 for a failure, and 2 for an incomplete check, such as a file that cannot be read. An error in one skill does not stop the other checks, and a failure wins over an incomplete check.
-- To approve a new vendor name, add it to `private_dot_config/private_dotfiles/approved-agent-skills.json` in a pull request. Put the name of a private claude.ai skill in the unmanaged `~/.config/dotfiles/approved-agent-skills.local.json`, which has the same format.
-- When a Rex update changes its skill, read the new `SKILL.md`, then update its SHA-256 in `KNOWN_TOOL_SKILLS` in `dot_local/bin/executable_agent-skills-audit` and `REX_SKILL` in the test.
-- The audit does not read the files of an approved vendor skill, and it does not compare the commits of a private repo. Vendors change their skills often, so a report of each change would hide the important findings.
-- The marks `script`, `executable`, `binary`, `node_modules`, `unreadable`, and `link leaves the skill` show what to read first. They do not prove that a file is malware.
-- `.trash/` holds skills that were removed from the tree. Claude Code 2.1.354, Codex 0.177.4, and Pi 1.10.0 did not load skills from its subfolders in a test, so these are notices. Claude Code did load `.trash/SKILL.md`, so that file is a failure. Antigravity CLI was not tested. To clear a notice, delete the folder.
-
-Limits: the audit finds a bad skill only after the install, so the skill can already have run. A program with your permissions can change an approved skill, the local list, or the command. The audit does not cover plugins, Pi packages, skills in `~/.gemini`, or the skill folders of other projects. The sandbox and the credential deny rules stay the main protection.
+After you read a new skill and approve it, add its name on its own line to `~/.config/dotfiles/known-agent-skills.txt`. This file stays on the computer, because a name can be private.
