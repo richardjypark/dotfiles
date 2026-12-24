@@ -180,7 +180,7 @@ class Audit:
             return
         if not self.source.is_dir():
             raise Incomplete(f"cannot find the repo skills in {self.source}")
-        repo_names = {path.name for path in entries(self.source) if path.is_dir()}
+        repo_names = {path.name for path in entries(self.source) if path.is_dir() and not path.name.startswith(".")}
         for path in entries(self.skills):
             with self.step(path.name):
                 if path.name == ".system":
