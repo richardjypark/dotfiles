@@ -114,9 +114,8 @@ available if `chezmoi-health-check` reports policy drift.
 | Command | What it does | When to use |
 | --- | --- | --- |
 | `czu` | Gets the latest dotfiles, moves local work onto them, and applies them. It stops before the apply when local work has a conflict. Other arguments go to `chezmoi apply`. | Each time you want the latest dotfiles. If an installer asks for trust, use `czl` or `czm`, or set `TRUST_ON_FIRST_USE_INSTALLERS=1`. |
-| `czl`, `czm`, `czu --all` | Three names for one full update: `czu` with trusted installers, fresh externals and `--force`, then `mise install`, the system update (Omarchy, pacman or Homebrew), `czclean --yes`, and the weekly check of GitHub text. It does not change pins. | Routine update of a computer. `--force` overwrites local edits of managed files. |
+| `czl`, `czm`, `czu --all` | Three names for one full update: `czu` with trusted installers, fresh externals and `--force`, then `mise install`, the system update (Omarchy, pacman or Homebrew) and the weekly check of GitHub text. It does not change pins. | Routine update of a computer. `--force` overwrites local edits of managed files. |
 | `quickshell-log-prune` | Deletes the `$XDG_RUNTIME_DIR/quickshell/by-id/` folders and logs of Quickshell instances that `qs list --all` does not report as live and that are older than 10 minutes. Deletes nothing when `qs list` fails. | Runs hourly from `quickshell-log-prune.timer` on Linux Omarchy workstations, so old shell logs cannot fill the small runtime tmpfs. |
-| `czclean` | Managed wrapper command in `~/.local/bin/czclean`: storage cleanup helper. Defaults to dry-run; `czclean --yes` runs safe 14-day Homebrew and `chezmoi-downloads` pruning, symlink-checked `mise prune`, `mise cache clear`, `go clean -cache`, and package-manager cache cleanup (also run by `czm`, `czl`, and a weekly workstation LaunchAgent/systemd timer). Opt-in flags: `--cache-age-days`, `--xcode`, `--app-caches`, `--claude`, `--claude-history`, `--docker`, `--docker-volumes`, `--chezmoi-cache`, `--aggressive`. | Reclaim package-manager, temporary, and opt-in tool cache bloat safely. |
 | `chezmoi-health-check` | Managed helper in `~/.local/bin/chezmoi-health-check`: reports managed files that differ, missing mise tools, new agent skills, bootstrap security flags, private file permissions, publication guards, and the Brave policy. It exits 1 when a check fails. | Run after bootstrap/apply or when debugging local drift. |
 | `dotfiles-secret-scan` | Managed helper in `~/.local/bin/dotfiles-secret-scan`: runs redacted gitleaks scans over full Git history, the current worktree, or staged Git changes. It installs the pinned gitleaks version into the user cache when needed and Go is available. | Check for leaked secrets, personal access tokens, private keys, and credential-like values before publishing dotfiles changes. |
 | `dotfiles-push --bookmark NAME [--remote NAME] [--dry-run] [--no-name-list]` | Checks private source paths, private names and references, outgoing commit emails, and secrets before pushing one exact JJ bookmark. | Publish this repository. `chezmoi apply` sets up the Git hooks and `jj push`, and a raw push fails. See [secrets management](dotfiles-docs/secrets-management.md). |
@@ -127,6 +126,9 @@ available if `chezmoi-health-check` reports policy drift.
 `cz*` commands are installed in `~/.local/bin` and do not rely on shell aliases.
 Aliases in `~/.config/shell/alias.sh` are convenience shortcuts only.
 Repo-managed `jj fetch` is intentionally quiet (`jj git fetch --quiet`); run raw `jj git fetch` when you want rebase/abandon diagnostics.
+
+If a disk becomes full, `npm cache clean --force` and `uv cache clean` free the
+largest caches. They fill again when you use these tools.
 
 Maintenance mode contract:
 - Only the daily GitHub workflow changes pins. It moves each mise tool to the newest release in the same major version that is at least seven days old. When `DOTFILES_MAINTENANCE_PUBLISH=true`, it opens one pull request through a scoped App and the protected PR path. See [maintenance automation](dotfiles-docs/maintenance-automation.md) for setup, tests and activation gates.

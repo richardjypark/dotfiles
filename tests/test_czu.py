@@ -37,7 +37,7 @@ class CzuTest(unittest.TestCase):
                     "TEST_LOG": str(self.log), "TEST_SOURCE": str(self.source),
                     **{f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER")
                        for key, value in (("NAME", "Test"), ("EMAIL", "test@example.invalid"))}}
-        for name in ("chezmoi", "mise", "omarchy", "brew", "sudo", "czclean", "python3"):
+        for name in ("chezmoi", "mise", "omarchy", "brew", "sudo", "python3"):
             self.stub(name)
         for name in ("czu", "czl", "czm"):
             (self.bin / name).symlink_to(CZU)
@@ -152,7 +152,7 @@ class CzuTest(unittest.TestCase):
             with self.subTest(name=name):
                 result = self.czu(*arguments, name=name, ostype=ostype)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                rest = ["mise install", *system, "czclean --yes",
+                rest = ["mise install", *system,
                         f"python3 {self.source}/scripts/scan-github-text.py --private-names --weekly"]
                 self.assertEqual(self.calls(), [apply + flag, *(f"{step} trust=0 force=0 mac={flag}" for step in rest)])
 
@@ -161,11 +161,9 @@ class CzuTest(unittest.TestCase):
             with self.subTest(tool=tool):
                 self.assertNotEqual(self.czu(name="czl", TEST_FAIL=tool).returncode, 0)
                 self.assertEqual(len(self.calls()), count)
-        for tool in ("czclean", "python3"):
-            with self.subTest(tool=tool):
-                result = self.czu(name="czl", TEST_FAIL=tool)
-                self.assertEqual((result.returncode, len(self.calls())), (0, 5))
-                self.assertIn("warning", result.stderr)
+        result = self.czu(name="czl", TEST_FAIL="python3")
+        self.assertEqual((result.returncode, len(self.calls())), (0, 4))
+        self.assertIn("warning", result.stderr)
 
 
 if __name__ == "__main__":

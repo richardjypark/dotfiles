@@ -16,8 +16,6 @@ SHELL_TESTS = (
     "tests/all",
     "tests/syntax",
     "tests/lint-shell",
-    "tests/test-czclean.sh",
-    "tests/test-storage-cleanup-setup.sh",
     "tests/test-mise-roles.sh",
     "tests/test-syntax-startup.sh",
 )
@@ -48,7 +46,7 @@ class TempSafetyTest(unittest.TestCase):
 
     def test_unusable_tmpdir_stops_before_any_work(self):
         with tempfile.TemporaryDirectory() as directory:
-            for script in ("tests/syntax", "tests/test-czclean.sh"):
+            for script in ("tests/syntax", "tests/test-mise-roles.sh"):
                 with self.subTest(script=script):
                     result = run_in(directory, ["bash", str(ROOT / script)],
                                     TMPDIR=str(Path(directory) / "missing"))
