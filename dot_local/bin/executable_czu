@@ -1,29 +1,95 @@
 #!/usr/bin/env bash
 set -euo pipefail
-. "$HOME/.local/lib/chezmoi-update-helpers.sh"
 
-reviewed=false
-apply_args=()
-for arg in "$@"; do
-    if [ "$arg" = --reviewed ]; then
-        if [ "$reviewed" = true ]; then
-            printf 'czu: --reviewed can be used only once\n' >&2
-            exit 2
-        fi
-        reviewed=true
-    else
-        apply_args+=("$arg")
+usage() {
+    cat <<'EOF'
+Usage: czu [chezmoi apply arguments]
+       czu --all    (also: czl, czm)
+
+Get the latest dotfiles and apply them. Local work moves onto the new version.
+
+  --all   Also refresh externals and private skills, install the mise tools,
+          update the system packages, and clean old caches. It trusts the
+          pinned installers and overwrites local edits of managed files.
+EOF
+}
+
+stop() {
+    printf 'czu: %s\n' "$*" >&2
+    exit 1
+}
+
+sync_source() {
+    if [ ! -d "$src/.jj" ]; then
+        git -C "$src" pull --ff-only
+        return
     fi
-done
-if [ "$reviewed" = true ] && [ "${#apply_args[@]}" -ne 0 ]; then
-    printf 'czu: --reviewed must be used without additional apply arguments\n' >&2
-    exit 2
-fi
+    jj --quiet -R "$src" util snapshot
+    jj --quiet --ignore-working-copy -R "$src" git fetch --remote origin
+    if [ -n "$(jj --ignore-working-copy -R "$src" log --no-graph -r 'trunk() & root()' -T commit_id)" ]; then
+        stop "jj cannot find the default branch of $src; run: jj trunk-sync"
+    fi
+    if [ -n "$(jj --ignore-working-copy -R "$src" log --no-graph -r 'heads(::@ & ::trunk()) & root()' -T commit_id)" ]; then
+        printf 'czu: warning: the history on GitHub was rewritten. Old local copies can remain; see dotfiles-docs/bootstrap-and-flags.md.\n' >&2
+    fi
+    jj --quiet --ignore-working-copy -R "$src" rebase -d 'trunk()'
+    jj --quiet -R "$src" workspace update-stale
+    if [ -n "$(jj -R "$src" log --no-graph -r 'conflicts() & @' -T commit_id)" ]; then
+        stop "your local work has a conflict in $src; resolve it, then run czu again"
+    fi
+}
 
-set_default_chezmoi_profile
-if [ "$reviewed" = true ]; then require_clean_chezmoi_reviewed_source; fi
-chezmoi_prepare_jj_update
-if [ "$reviewed" = true ]; then require_merged_chezmoi_source; fi
+update_system() {
+    if [[ "$OSTYPE" == darwin* ]]; then
+        brew update
+        brew upgrade --cask --greedy --yes
+        brew upgrade --formula --yes
+    elif command -v omarchy >/dev/null 2>&1; then
+        MISE_QUIET=1 omarchy update
+    elif command -v pacman >/dev/null 2>&1; then
+        sudo pacman -Syu --noconfirm
+    else
+        printf 'czu: update the system packages of this computer yourself\n' >&2
+    fi
+}
 
-run_with_optional_output_sanitizer run_chezmoi_with_source apply "${apply_args[@]+"${apply_args[@]}"}"
-if [ "$reviewed" = true ]; then record_reviewed_chezmoi_update; fi
+main() {
+    local all=false src
+    case "${0##*/}" in czl|czm) all=true ;; esac
+    case "${1:-}" in
+        --all) all=true; shift ;;
+        --help|-h) usage; exit 0 ;;
+    esac
+    if [ "$all" = true ] && [ "$#" -ne 0 ]; then
+        usage >&2
+        exit 2
+    fi
+
+    src="${CHEZMOI_SOURCE_DIR:-$(chezmoi source-path)}"
+    [ -f "$src/.chezmoidata.toml" ] || stop "this is not the dotfiles source: $src"
+    export CHEZMOI_SOURCE_DIR="$src"
+
+    if [ "$all" = false ]; then
+        sync_source
+        chezmoi --source "$src" apply "$@"
+        exit
+    fi
+
+    if [ -t 0 ]; then sudo -v; fi
+    printf '==> Dotfiles\n'
+    sync_source
+    if [[ "$OSTYPE" == darwin* ]]; then export CHEZMOI_MACOS_MAINTENANCE_MODE=1; fi
+    TRUST_ON_FIRST_USE_INSTALLERS=1 CHEZMOI_FORCE_UPDATE=1 \
+        chezmoi --source "$src" apply --refresh-externals --force
+    printf '==> mise tools\n'
+    (cd "$HOME" && mise install)
+    printf '==> System packages\n'
+    update_system
+    printf '==> Cleanup and weekly check\n'
+    czclean --yes || printf 'czu: warning: czclean failed; the updates are complete\n' >&2
+    python3 "$src/scripts/scan-github-text.py" --private-names --weekly \
+        || printf 'czu: warning: the weekly check of GitHub text did not pass; see the lines above\n' >&2
+    printf '==> Update complete\n'
+}
+
+main "$@"; exit

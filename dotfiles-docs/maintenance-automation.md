@@ -5,13 +5,9 @@ through chezmoi. Native package updates remain a separate host operation.
 
 ## Host updates
 
-The user starts installation with `dotfiles-update` in a terminal. The command
-requires `OMARCHY_PATH` and clean source matching the cached trunk, describes a blank current JJ
-change without replacing an existing message, saves an external
-history bundle, runs `omarchy update`, then runs trusted `czu --reviewed`.
-Defer an Omarchy reboot until the command finishes. If Omarchy's first prompt
-is canceled, it can still return success and allow the dotfiles step to run.
-An update error stops the command.
+The user runs `czl` or `czm` in a terminal. The command applies the merged
+dotfiles, then updates the tools and the system packages. Defer an Omarchy reboot
+until the command finishes. An update error stops the command.
 
 ## Current delivery
 
@@ -197,20 +193,9 @@ and integrity checks for urgent fixes.
 
 ## Local use and recovery
 
-After deployment of the managed command, use:
+Run `czu` for the dotfiles only, or `czl` or `czm` for a full update.
 
-```sh
-TRUST_ON_FIRST_USE_INSTALLERS=1 czu --reviewed
-```
-
-`--reviewed` accepts no additional apply arguments. It requires a clean current
-change, syncs the selected source, rejects conflicts and unmerged source changes,
-then runs an incremental apply and the health check. It saves a private success
-receipt at `${XDG_STATE_HOME:-$HOME/.local/state}/chezmoi-maintenance/last-reviewed-update.json`
-only after both succeed. Failure preserves the previous receipt. Plain `czu`
-keeps its existing development behavior.
-
-Installer trust remains explicit for each run. Several native installations use
+`czl` and `czm` trust the pinned installers; `czu` does not. Several native installations use
 pins as minimum versions; Homebrew and Arch can install newer versions. The
 seven-day rule applies to the mise tools, not every native package. `czm` and
 `czl` install the merged mise pins with `mise install`, never change pins, and

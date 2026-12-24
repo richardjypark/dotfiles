@@ -40,8 +40,7 @@ for the complete naming and execution rules.
 | `private_dot_config/rex/init.lua` | `~/.config/rex/init.lua` | Rex tab, session, and pane shortcuts; macOS workstation only |
 | `private_dot_config/shell/alias.sh` | `~/.config/shell/alias.sh` | Managed private shell config |
 | `private_dot_config/mise/modify_config.toml` | `~/.config/mise/config.toml` | Merges managed global runtime defaults; keeps other tools |
-| `dot_local/bin/executable_czu` | `~/.local/bin/czu` | Managed executable |
-| `dot_local/bin/executable_dotfiles-update` | `~/.local/bin/dotfiles-update` | Interactive Omarchy and reviewed dotfiles update |
+| `dot_local/bin/executable_czu`, `symlink_czl`, `symlink_czm` | `~/.local/bin/czu`, `czl`, `czm` | One update command and its two short names |
 | `dot_local/bin/executable_brew-cask-audit` | `~/.local/bin/brew-cask-audit` | macOS workstation update-triggered Homebrew cask signature, plist, and socket audit |
 | `dot_local/bin/executable_gh` | `~/.local/bin/gh` | Checks text for this repo, then starts the real `gh`; workstations only |
 | `dot_zlogin` | `~/.zlogin` | Puts the managed tools first in `PATH` for login commands without a prompt |

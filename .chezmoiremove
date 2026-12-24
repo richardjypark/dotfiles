@@ -161,3 +161,7 @@ dotfiles-docs/file-layout.md
 dotfiles-docs/maintenance-automation.md
 dotfiles-docs/secrets-management.md
 dotfiles-docs/tooling-and-skills.md
+.local/bin/czuf
+.local/bin/czvc
+.local/bin/dotfiles-update
+.local/lib/chezmoi-update-helpers.sh
