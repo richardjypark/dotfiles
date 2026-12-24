@@ -89,8 +89,9 @@ class ZshStartupTest(unittest.TestCase):
             for name in ("zshenv", "zlogin"):
                 (home / f".{name}").write_bytes((ROOT / f"dot_{name}").read_bytes())
             (home / ".zprofile").write_text(f'export PATH="{homebrew}:$PATH"\n')
-            env = {"HOME": str(home), "PATH": "/usr/bin:/bin"}
-            result = subprocess.run(["zsh", "-lc", 'print -r -- "$PATH"'], env=env, capture_output=True, text=True, check=True)
+            env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "OMARCHY_PATH": str(home / "omarchy")}
+            result = subprocess.run(["zsh", "-o", "no_global_rcs", "-lc", 'print -r -- "$PATH"'],
+                                    env=env, capture_output=True, text=True, check=True)
             entries = [entry for entry in result.stdout.strip().split(":") if entry.startswith(str(home))]
             self.assertEqual(entries, [str(shims), str(home / ".local/bin"), str(homebrew), str(home / ".bun/bin")])
             result = subprocess.run(["zsh", "-fic", f'source "{ROOT / "dot_zlogin"}"; print -r -- "$PATH"'],
