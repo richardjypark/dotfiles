@@ -45,8 +45,6 @@ for the complete naming and execution rules.
 | `dot_local/bin/executable_brew-cask-audit` | `~/.local/bin/brew-cask-audit` | macOS workstation update-triggered Homebrew cask signature, plist, and socket audit |
 | `dot_local/bin/executable_gh` | `~/.local/bin/gh` | Checks text for this repo, then starts the real `gh`; workstations only |
 | `dot_zlogin` | `~/.zlogin` | Puts the managed tools first in `PATH` for login commands without a prompt |
-| `dot_local/bin/executable_agent-skills-audit` | `~/.local/bin/agent-skills-audit` | Read-only report of agent skills without an approved source |
-| `private_dot_config/private_dotfiles/approved-agent-skills.json` | `~/.config/dotfiles/approved-agent-skills.json` | Approved Claude and Codex skill names; private names go in the unmanaged `approved-agent-skills.local.json` |
 | `dot_local/bin/executable_quickshell-log-prune` | `~/.local/bin/quickshell-log-prune` | Removes logs of stopped Quickshell instances from the runtime directory |
 | `private_dot_config/systemd/user/quickshell-log-prune.{service,timer}` | `~/.config/systemd/user/` | Linux Omarchy workstation hourly prune units |
 | `.chezmoiscripts/run_onchange_after_94-setup-quickshell-log-prune.sh.tmpl` | Executed during apply; no managed file target | Enables the workstation prune timer |

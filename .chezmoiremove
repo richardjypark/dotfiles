@@ -145,3 +145,5 @@ scripts/lib/tailnet-access.sh
 scripts/server-lockdown-tailscale.sh
 scripts/set-chezmoi-local-data.py
 scripts/setup-personal-cloud-tailscale.sh
+.local/bin/agent-skills-audit
+.config/dotfiles/approved-agent-skills.json
