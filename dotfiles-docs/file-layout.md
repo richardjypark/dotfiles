@@ -38,6 +38,7 @@ for the complete naming and execution rules.
 | `dotfiles-docs/file-layout.md` | `~/dotfiles-docs/file-layout.md` | Managed documentation |
 | `dot_zshrc.tmpl` | `~/.zshrc` | Managed rendered shell config |
 | `private_dot_config/rex/init.lua` | `~/.config/rex/init.lua` | Rex tab, session, and pane shortcuts; macOS workstation only |
+| `private_dot_config/htop/create_htoprc` | `~/.config/htop/htoprc` | Linux Omarchy workstation only; created when missing with CPU temperatures on, then htop owns it |
 | `private_dot_config/shell/alias.sh` | `~/.config/shell/alias.sh` | Managed private shell config |
 | `private_dot_config/mise/modify_config.toml` | `~/.config/mise/config.toml` | Merges managed global runtime defaults; keeps other tools |
 | `dot_local/bin/executable_czu`, `symlink_czl`, `symlink_czm` | `~/.local/bin/czu`, `czl`, `czm` | One update command and its two short names |
