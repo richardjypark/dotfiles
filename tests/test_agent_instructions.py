@@ -24,10 +24,10 @@ class AgentInstructionPolicyTest(unittest.TestCase):
         # A copy in ~ loads in every project under the home directory.
         targets = subprocess.check_output(
             ["chezmoi", "--source", str(REPO_ROOT), "managed", "--path-style=relative",
-             "--exclude=externals,scripts"], text=True, timeout=60,
+             "--exclude=externals,scripts,remove"], text=True, timeout=60,
         ).splitlines()
-        for target in ("AGENTS.md", "CLAUDE.md", ".codex/AGENTS.md"):
-            self.assertNotIn(target, targets)
+        self.assertNotIn(".codex/AGENTS.md", targets)
+        self.assertEqual([target for target in targets if not target.startswith((".", "Library"))], [])
 
     def test_cleanup_removes_only_dotfiles_guide_copies(self) -> None:
         script = REPO_ROOT / ".chezmoiscripts/run_onchange_after_95-remove-home-agent-guides.sh"

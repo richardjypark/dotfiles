@@ -21,6 +21,7 @@ CLAUDE.md
 # general names such as ~/scripts can mix with personal files.
 ARCHITECTURE.md
 bootstrap-vps.sh
+dotfiles-docs/
 plans/
 scripts/
 tests/
