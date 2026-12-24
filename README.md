@@ -113,15 +113,10 @@ available if `chezmoi-health-check` reports policy drift.
 
 | Command | What it does | When to use |
 | --- | --- | --- |
-| `chezmoi update` | Pulls latest dotfiles from upstream and applies them. | Standard sync from repo changes. |
-| `czu [--reviewed]` | Resolves one source workspace, syncs and rebases through `jj-sync-trunk`, then applies it. `--reviewed` requires a clean current change and a tree matching the merged remote default, rejects conflicts, and records success only after apply and health checks. Saved local profile data takes priority over Omarchy host detection. | Use `TRUST_ON_FIRST_USE_INSTALLERS=1 czu --reviewed` for merged updates after deployment of the command. Plain `czu` retains local development behavior. Set `CHEZMOI_SOURCE_DIR=/absolute/workspace` to select another source. |
-| `czuf` | Same selected-source/trunk flow as `czu`, plus `TRUST_ON_FIRST_USE_INSTALLERS=1 CHEZMOI_FORCE_UPDATE=1` and `chezmoi apply --refresh-externals --force`. It does not run broad package-manager upgrades or change pins. | Full refresh when pinned tools/externals changed or state needs rebuilding. On macOS, use `czm` for apps and tools in one command. |
-| `czl [--plan] [--verbose]` | Omarchy/Arch maintenance: `czuf`, `mise install`, `omarchy update` on Omarchy (native pacman on other Arch hosts), then warning-only `czclean --yes` cleanup and a weekly check of GitHub text for private names. It does not change pins. | Full maintenance. Use `--plan` for a preview. For routine merged updates on Omarchy, use `dotfiles-update`. |
-| `dotfiles-update` | Saves a private history bundle outside the source repo, runs interactive `omarchy update`, then runs `TRUST_ON_FIRST_USE_INSTALLERS=1 czu --reviewed`. Requires `OMARCHY_PATH` and clean source that matches the cached remote trunk before any installation; describes a blank current JJ change for the backup. | One command for Omarchy packages and merged dotfiles. Defer Omarchy's reboot prompt until the command finishes. |
+| `czu` | Gets the latest dotfiles, moves local work onto them, and applies them. It stops before the apply when local work has a conflict. Other arguments go to `chezmoi apply`. | Each time you want the latest dotfiles. If an installer asks for trust, use `czl` or `czm`, or set `TRUST_ON_FIRST_USE_INSTALLERS=1`. |
+| `czl`, `czm`, `czu --all` | Three names for one full update: `czu` with trusted installers, fresh externals and `--force`, then `mise install`, the system update (Omarchy, pacman or Homebrew), `czclean --yes`, and the weekly check of GitHub text. It does not change pins. | Routine update of a computer. `--force` overwrites local edits of managed files. |
 | `quickshell-log-prune` | Deletes the `$XDG_RUNTIME_DIR/quickshell/by-id/` folders and logs of Quickshell instances that `qs list --all` does not report as live and that are older than 10 minutes. Deletes nothing when `qs list` fails. | Runs hourly from `quickshell-log-prune.timer` on Linux Omarchy workstations, so old shell logs cannot fill the small runtime tmpfs. |
-| `czm [--plan] [--verbose]` | macOS maintenance: `czuf`, `mise install`, `brew update`, greedy cask and formula upgrades, then warning-only `czclean --yes` storage cleanup and a weekly check of GitHub text for private names. It does not change pins. | Daily macOS maintenance. Use `--plan` for a non-installing preview. |
 | `czclean` | Managed wrapper command in `~/.local/bin/czclean`: storage cleanup helper. Defaults to dry-run; `czclean --yes` runs safe 14-day Homebrew and `chezmoi-downloads` pruning, symlink-checked `mise prune`, `mise cache clear`, `go clean -cache`, and package-manager cache cleanup (also run by `czm`, `czl`, and a weekly workstation LaunchAgent/systemd timer). Opt-in flags: `--cache-age-days`, `--xcode`, `--app-caches`, `--claude`, `--claude-history`, `--docker`, `--docker-volumes`, `--chezmoi-cache`, `--aggressive`. | Reclaim package-manager, temporary, and opt-in tool cache bloat safely. |
-| `czvc` | Runs `mise outdated` from your home directory. The daily GitHub workflow, not this command, changes the pins. | See which mise tools have newer releases. |
 | `chezmoi-health-check` | Managed helper in `~/.local/bin/chezmoi-health-check`: reports managed files that differ, missing mise tools, new agent skills, bootstrap security flags, private file permissions, publication guards, and the Brave policy. It exits 1 when a check fails. | Run after bootstrap/apply or when debugging local drift. |
 | `dotfiles-secret-scan` | Managed helper in `~/.local/bin/dotfiles-secret-scan`: runs redacted gitleaks scans over full Git history, the current worktree, or staged Git changes. It installs the pinned gitleaks version into the user cache when needed and Go is available. | Check for leaked secrets, personal access tokens, private keys, and credential-like values before publishing dotfiles changes. |
 | `dotfiles-push --bookmark NAME [--remote NAME] [--dry-run] [--no-name-list]` | Checks private source paths, private names and references, outgoing commit emails, and secrets before pushing one exact JJ bookmark. | Publish this repository. `chezmoi apply` sets up the Git hooks and `jj push`, and a raw push fails. See [secrets management](dotfiles-docs/secrets-management.md). |
@@ -135,28 +130,15 @@ Repo-managed `jj fetch` is intentionally quiet (`jj git fetch --quiet`); run raw
 
 Maintenance mode contract:
 - Only the daily GitHub workflow changes pins. It moves each mise tool to the newest release in the same major version that is at least seven days old. When `DOTFILES_MAINTENANCE_PUBLISH=true`, it opens one pull request through a scoped App and the protected PR path. See [maintenance automation](dotfiles-docs/maintenance-automation.md) for setup, tests and activation gates.
-- `--plan` performs no fetch/rebase/config write, package installation, tracked-source mutation, or home-directory apply. It may perform network reads and cache writes while checking remote trunk and package updates.
-- `--verbose` exports `VERBOSE=true` and prints command/synchronization details. Unknown flags exit with status 2.
-- `CHEZMOI_SOURCE_DIR` (or the backward-compatible `CHEZMOI_DIR`) must name an absolute validated JJ workspace root. If unset, wrappers use `chezmoi source-path`; they no longer silently fall back to a conventional directory.
+- `CHEZMOI_SOURCE_DIR` selects another source folder. If it is not set, `czu` uses `chezmoi source-path`.
 
 ### Update an Omarchy computer
 
-To install Omarchy packages and the merged dotfiles, run:
-
-```bash
-dotfiles-update
-```
-
-Keep its password and migration prompts visible. If Omarchy offers a reboot,
-defer it until the command finishes. Omarchy can return success after you cancel
-its first prompt; the merged dotfiles step can still run in that case. A real
-update failure stops the command. Local or unmerged source work stops it before
-the system update. A shell without `OMARCHY_PATH` stops it before any change;
-`~/.zshenv` loads Omarchy's environment when a shell does not have it, for
-example in a Herdr server that started over SSH. Pin updates arrive as pull requests from the daily
-workflow; this command installs pins already merged into the default branch.
-Since 2026-12-13, GitHub merges the publication App's routine pull requests
-automatically after the required checks pass; see
+Run `czl`. Keep its password and migration prompts visible. If Omarchy offers a
+reboot, defer it until the command prints `Update complete`. A failed step stops
+the steps after it. Pin updates arrive as pull requests from the daily workflow;
+`czl` installs the pins that are merged. GitHub merges these routine pull
+requests after the required checks pass; see
 [maintenance automation](dotfiles-docs/maintenance-automation.md).
 
 ### Sync a jj Repo to Its Remote Default Branch
@@ -191,7 +173,7 @@ Shell tool behavior:
 
 | Optional tool | Server default | Opt-in marker | Runtime |
 | --- | --- | --- | --- |
-| Private skills | Same as workstation | `~/.config/dotfiles/private-skills.repos`: one `<git-url> [<checkout-dir>]` per line | Git; clones to `~/.local/share/private-skills/<repo>` by default, links each `skills/<name>/` into `~/.agents/skills/`, pulls only on a forced update (`czuf`) |
+| Private skills | Same as workstation | `~/.config/dotfiles/private-skills.repos`: one `<git-url> [<checkout-dir>]` per line | Git; clones to `~/.local/share/private-skills/<repo>` by default, links each `skills/<name>/` into `~/.agents/skills/`, pulls only on a forced update (`czl` or `czm`) |
 
 Examples:
 

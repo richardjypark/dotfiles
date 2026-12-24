@@ -18,7 +18,7 @@ if should_skip_state "<task>"; then
 fi
 ```
 
-The include line puts the helper hashes into the rendered script, so a helper edit makes chezmoi run the script again. `tests/test_helper_modules.py` fails when a `run_onchange_*` script that sources the helpers leaves it out. `should_skip_state` also honors a forced update (`czuf`); `state_exists` does not.
+The include line puts the helper hashes into the rendered script, so a helper edit makes chezmoi run the script again. `tests/test_helper_modules.py` fails when a `run_onchange_*` script that sources the helpers leaves it out. `should_skip_state` also honors a forced update (`czl` or `czm`); `state_exists` does not.
 
 The helpers provide `VERBOSE`, `STATE_DIR`, `vecho`, `eecho`, `state_exists`, `should_skip_state`, `mark_state`, `add_to_path`, and `run_quiet`.
 

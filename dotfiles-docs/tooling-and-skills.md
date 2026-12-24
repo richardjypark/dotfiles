@@ -6,8 +6,8 @@ Project runtimes, package sets, and the optional Colima path are described in
 `dotfiles-docs/developer-platforms.md`. mise selects Node and Elixir/Erlang per project;
 uv remains the Python owner.
 
-- `README.md` describes the update commands: `czu`, `czuf`, `czl`, `czm`, `dotfiles-update`, `czclean`, and `czvc`. `dotfiles-docs/bootstrap-and-flags.md` has the source selection, order, and options of the first four.
-- `chezmoi-health-check`: managed `~/.local/bin/chezmoi-health-check` command that reports managed files that differ, missing mise tools, new agent skills, bootstrap security flags, private file permissions, publication guards, and the Brave policy. It exits 1 when a check fails, so `czu --reviewed` then keeps the previous receipt. Warnings do not change the exit status.
+- `README.md` describes the update commands `czu`, `czl`, `czm` and `czclean`. `dotfiles-docs/bootstrap-and-flags.md` has the source selection and the sync steps.
+- `chezmoi-health-check`: managed `~/.local/bin/chezmoi-health-check` command that reports managed files that differ, missing mise tools, new agent skills, bootstrap security flags, private file permissions, publication guards, and the Brave policy. It exits 1 when a check fails. Warnings do not change the exit status.
 - `dotfiles-secret-scan`: managed `~/.local/bin/dotfiles-secret-scan` command that runs redacted gitleaks scans over full Git history, the current worktree, or staged Git changes for hook usage. It installs the pinned gitleaks version into the user cache when gitleaks is missing and Go is available.
 - `dotfiles-push`: managed publisher for one explicit JJ bookmark. It checks private source paths, private names and references, outgoing commit emails, and secrets before pushing. In this repo, `jj push` starts it, and a raw push fails; see `dotfiles-docs/secrets-management.md`.
 - `gh`: managed wrapper `~/.local/bin/gh` on workstations. It checks the text of a command for this repo before the real `gh` sends it, and starts the real `gh` at once for all other work. See `dotfiles-docs/secrets-management.md`.
