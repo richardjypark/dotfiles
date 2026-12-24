@@ -25,6 +25,7 @@ Environment:
 
 Base package set includes `bat`, `git-delta`, `eza`, and `gh` so preview/diff/list
 replacements and GitHub CLI workflows work immediately on Omarchy hosts.
+Workstations also get `jujutsu` and `htop`.
 
 ## Debian/Ubuntu VPS Bootstrap
 

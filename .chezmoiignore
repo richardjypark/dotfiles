@@ -99,6 +99,7 @@ logs/*
 # Enable with: CHEZMOI_PROFILE=omarchy chezmoi apply|update
 {{ $profile := includeTemplate "resolved-profile" . }}
 {{ if not (and (eq .chezmoi.os "linux") (eq $profile "omarchy") (eq $role "workstation")) }}
+.config/htop/
 .local/bin/quickshell-log-prune
 .config/systemd/user/quickshell-log-prune.service
 .config/systemd/user/quickshell-log-prune.timer

@@ -111,7 +111,7 @@ install_packages() {
   )
 
   local -a workstation_packages=(
-    jujutsu
+    jujutsu htop
   )
 
   local -a server_packages=(
