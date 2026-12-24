@@ -48,6 +48,8 @@ for the complete naming and execution rules.
 | `dot_local/bin/executable_quickshell-log-prune` | `~/.local/bin/quickshell-log-prune` | Removes logs of stopped Quickshell instances from the runtime directory |
 | `private_dot_config/systemd/user/quickshell-log-prune.{service,timer}` | `~/.config/systemd/user/` | Linux Omarchy workstation hourly prune units |
 | `.chezmoiscripts/run_onchange_after_94-setup-quickshell-log-prune.sh.tmpl` | Executed during apply; no managed file target | Enables the workstation prune timer |
+| `private_dot_config/systemd/user/rex.{service,socket}.d/` | `~/.config/systemd/user/` | Linux Omarchy workstation; adds the Tailscale listener and the wait for Tailscale to the Rex server |
+| `.chezmoiscripts/run_onchange_after_93-setup-rex-server.sh.tmpl` | Executed during apply; no managed file target | Enables the Rex server at boot when Rex is installed; never restarts it |
 | `dot_local/private_lib/chezmoi-helpers.sh` | `~/.local/lib/chezmoi-helpers.sh` | Managed shared script library |
 | `dot_local/private_lib/chezmoi/{core,artifacts}.sh` | `~/.local/lib/chezmoi/` | Managed helper modules |
 | `.chezmoitemplates/setup/helper-hashes.tmpl` | Source-only rendering input | Helper change detection for run-onchange scripts |

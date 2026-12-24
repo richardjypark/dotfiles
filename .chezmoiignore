@@ -103,6 +103,8 @@ logs/*
 .local/bin/quickshell-log-prune
 .config/systemd/user/quickshell-log-prune.service
 .config/systemd/user/quickshell-log-prune.timer
+.config/systemd/user/rex.service.d/
+.config/systemd/user/rex.socket.d/
 {{ end }}
 {{ if not (and (eq .chezmoi.os "darwin") (eq $role "workstation")) }}
 .local/bin/brew-cask-audit

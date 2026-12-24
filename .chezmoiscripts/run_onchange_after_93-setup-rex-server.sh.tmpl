@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+. "$HOME/.local/lib/chezmoi-helpers.sh"
+{{ includeTemplate "setup/helper-hashes.tmpl" . }}
+# Units: {{ include "private_dot_config/systemd/user/rex.service.d/override.conf" | sha256sum }} {{ include "private_dot_config/systemd/user/rex.service.d/wait-tailscale.conf" | sha256sum }} {{ include "private_dot_config/systemd/user/rex.socket.d/override.conf" | sha256sum }}
+# Rex installed: {{ if stat "/usr/lib/systemd/user/rex.service" }}yes{{ else }}no{{ end }}
+
+RESOLVED_ROLE="{{ includeTemplate "resolved-role" . }}"
+RESOLVED_PROFILE="{{ includeTemplate "resolved-profile" . }}"
+
+if [ "$(uname -s)" != Linux ] || [ "$RESOLVED_ROLE" != workstation ] || [ "$RESOLVED_PROFILE" != omarchy ]; then
+    exit 0
+fi
+if ! command -v rex >/dev/null 2>&1 || ! command -v systemctl >/dev/null 2>&1; then
+    vecho "Rex is not installed. Skipping its server setup."
+    exit 0
+fi
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+    eecho "User systemd is unavailable. After login, run: systemctl --user enable rex.socket rex.service"
+    exit 0
+fi
+
+systemctl --user daemon-reload
+systemctl --user enable rex.socket rex.service
+user="$(id -un)"
+if [ "$(loginctl show-user "$user" --property=Linger --value 2>/dev/null)" != yes ] && ! loginctl enable-linger "$user"; then
+    eecho "Rex starts at login, not at boot. To start it at boot, run: sudo loginctl enable-linger $user"
+fi
+vecho "Rex starts at boot. Changed settings apply after the next reboot or Rex restart."
