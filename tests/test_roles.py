@@ -26,7 +26,8 @@ class RoleAndOverrideTest(unittest.TestCase):
             source = root / "source"
             home = root / "home"
             home.mkdir()
-            for name in ("dot_zshrc.tmpl", ".chezmoitemplates/resolved-role"):
+            for name in ("dot_zshrc.tmpl", ".chezmoitemplates/resolved-role",
+                         ".chezmoitemplates/resolved-profile"):
                 target = source / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes((ROOT / name).read_bytes())
@@ -48,7 +49,7 @@ class RoleAndOverrideTest(unittest.TestCase):
         rendered = self.render_zshrc("linux")
         self.assertIn('[[ -z "${REX_SESSION:-}" ]]', rendered, "Herdr inside Rex breaks the clipboard")
 
-    def test_omarchy_uses_managed_zshrc_with_herdr(self):
+    def test_omarchy_uses_managed_zshrc_without_herdr(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source"
@@ -74,8 +75,7 @@ class RoleAndOverrideTest(unittest.TestCase):
             self.assertIn(".config/ghostty/config", ignored)
             rendered = subprocess.run(command + ["cat", str(home / ".zshrc")], env=env,
                                       check=True, capture_output=True, text=True).stdout
-            self.assertIn("exec herdr", rendered)
-            self.assertIn('[[ -z "${HERDR_ENV:-}" ]]', rendered)
+            self.assertNotIn("exec herdr", rendered, "Omarchy login shells must not start Herdr")
             self.assertIn('"$DOTFILES_MISE_BIN" activate zsh', rendered)
             zshenv = subprocess.run(command + ["cat", str(home / ".zshenv")], env=env,
                                     check=True, capture_output=True, text=True).stdout
