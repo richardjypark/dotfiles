@@ -71,7 +71,7 @@ main() {
 
     if [ "$all" = false ]; then
         sync_source
-        chezmoi --source "$src" apply "$@"
+        chezmoi --source "$src" apply --progress=false "$@"
         exit
     fi
 
@@ -80,7 +80,7 @@ main() {
     sync_source
     if [[ "$OSTYPE" == darwin* ]]; then export CHEZMOI_MACOS_MAINTENANCE_MODE=1; fi
     TRUST_ON_FIRST_USE_INSTALLERS=1 CHEZMOI_FORCE_UPDATE=1 \
-        chezmoi --source "$src" apply --refresh-externals --force
+        chezmoi --source "$src" apply --progress=false --refresh-externals --force
     printf '==> mise tools\n'
     (cd "$HOME" && mise install)
     printf '==> System packages\n'

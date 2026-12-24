@@ -77,7 +77,7 @@ class CzuTest(unittest.TestCase):
 
     def assert_only_applied(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.calls(), [f"chezmoi --source {self.source} apply trust=0 force=0 mac=0"])
+        self.assertEqual(self.calls(), [f"chezmoi --source {self.source} apply --progress=false trust=0 force=0 mac=0"])
 
     def test_clean_source_gets_the_new_version(self):
         self.publish("two\n")
@@ -133,7 +133,7 @@ class CzuTest(unittest.TestCase):
 
     def test_arguments(self):
         self.assertEqual(self.czu("--dry-run", "-v").returncode, 0)
-        self.assertIn("apply --dry-run -v ", self.calls()[0])
+        self.assertIn("apply --progress=false --dry-run -v ", self.calls()[0])
         for name, arguments in (("czl", ["--plan"]), ("czm", ["x"]), ("czu", ["--all", "x"])):
             self.assertEqual(self.czu(*arguments, name=name).returncode, 2)
             self.assertEqual(self.calls(), [])
@@ -142,7 +142,7 @@ class CzuTest(unittest.TestCase):
         self.assertEqual(self.calls(), [])
 
     def test_all_runs_each_step_in_order(self):
-        apply = f"chezmoi --source {self.source} apply --refresh-externals --force trust=1 force=1 mac="
+        apply = f"chezmoi --source {self.source} apply --progress=false --refresh-externals --force trust=1 force=1 mac="
         linux = ["omarchy update"]
         mac = ["brew update", "brew upgrade --cask --greedy --yes", "brew upgrade --formula --yes"]
         for name, arguments, ostype, system, flag in (
