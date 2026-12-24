@@ -36,56 +36,10 @@ check_fail() {
     FAIL_COUNT=$((FAIL_COUNT + 1))
 }
 
-check_symlink_target() {
-    local path="$1"
-    local expected="$2"
-    local label="$3"
-    local target=""
-
-    if [ ! -L "$path" ]; then
-        check_warn "$label missing or not a symlink"
-        return
-    fi
-
-    target="$(readlink "$path" 2>/dev/null || true)"
-    if [ "$target" = "$expected" ]; then
-        check_pass "$label -> $expected"
-    else
-        check_warn "$label points to ${target:-<unknown>} (expected $expected)"
-    fi
-}
-
 CHEZMOI_SOURCE_DIR="${CHEZMOI_SOURCE_DIR:-$(chezmoi source-path 2>/dev/null || true)}"
 if [ -z "$CHEZMOI_SOURCE_DIR" ]; then
     CHEZMOI_SOURCE_DIR="$HOME/.local/share/chezmoi"
 fi
-CHEZMOI_DATA_FILE="$CHEZMOI_SOURCE_DIR/.chezmoidata.toml"
-
-get_toml_section_value() {
-    local file="$1"
-    local section="$2"
-    local key="$3"
-
-    if [ ! -f "$file" ]; then
-        return 1
-    fi
-
-    awk -v section="[$section]" -v key="$key" '
-    BEGIN { in_section = 0 }
-    {
-        if ($0 ~ /^\[/) {
-            in_section = ($0 == section)
-        }
-        if (in_section && $0 ~ ("^" key "[[:space:]]*=")) {
-            line = $0
-            sub(/^[^=]+=[[:space:]]*"/, "", line)
-            sub(/".*$/, "", line)
-            print line
-            exit
-        }
-    }
-    ' "$file"
-}
 
 resolved_chezmoi_role() {
     if [ -n "${CHEZMOI_ROLE:-}" ]; then printf '%s\n' "$CHEZMOI_ROLE"; return; fi
@@ -115,139 +69,28 @@ check_private_runtime_path() {
     fi
 }
 
-get_pinned_data_value() {
-    local section="$1"
-    local key="$2"
-    get_toml_section_value "$CHEZMOI_DATA_FILE" "$section" "$key"
-}
-
-extract_semver() {
-    local value="$1"
-    printf '%s\n' "$value" | grep -Eo '[0-9]+([.][0-9]+)+' | head -1 || true
-}
-
-normalize_version() {
-    local value="$1"
-    local semver=""
-
-    value="${value#rust-v}"
-    value="${value#bun-v}"
-    value="${value#go}"
-    value="${value#v}"
-    semver="$(extract_semver "$value" || true)"
-    if [ -n "$semver" ]; then
-        printf '%s\n' "$semver"
-    else
-        printf '%s\n' "$value"
-    fi
-}
-
-is_normalized_semver() {
-    [[ "$1" =~ ^[0-9]+([.][0-9]+)+$ ]]
-}
-
-check_tool_version_against_pin() {
-    local label="$1"
-    local current="$2"
-    local pinned="$3"
-    local current_clean=""
-    local pinned_clean=""
-
-    if [ -z "$pinned" ]; then
-        check_pass "$label: $current"
-        return
-    fi
-
-    current_clean="$(normalize_version "$current")"
-    pinned_clean="$(normalize_version "$pinned")"
-
-    if [ -z "$current_clean" ] || [ -z "$pinned_clean" ]; then
-        check_warn "$label: ${current:-unknown} (pinned: $pinned; unable to compare)"
-    elif ! is_normalized_semver "$current_clean" || ! is_normalized_semver "$pinned_clean"; then
-        check_warn "$label: ${current:-unknown} (pinned: $pinned; unable to compare)"
-    elif version_ge "$current_clean" "$pinned_clean"; then
-        if [ "$current_clean" = "$pinned_clean" ]; then
-            check_pass "$label: $current"
-        else
-            check_pass "$label: $current (pinned minimum: $pinned)"
-        fi
-    else
-        check_warn "$label: $current (below pinned: $pinned)"
-    fi
-}
-
 vecho ""
 vecho "=== Environment Health Check ==="
 vecho ""
 
-vecho "--- Shell Configuration ---"
+vecho "--- Managed Files and Tools ---"
 
-if [ -f "$HOME/.zshrc" ]; then
-    check_pass "$HOME/.zshrc exists"
+if ! changed_files="$(chezmoi --source "$CHEZMOI_SOURCE_DIR" status --exclude=scripts,externals 2>/dev/null </dev/null)"; then
+    check_warn "chezmoi status failed, so the managed files were not checked"
+elif [ -n "$changed_files" ]; then
+    check_warn "Managed files differ from the source; run chezmoi diff"
+    vecho "$changed_files"
 else
-    check_fail "$HOME/.zshrc missing"
+    check_pass "Managed files match the source"
 fi
 
-if [ -f "$HOME/.zshenv" ]; then
-    check_pass "$HOME/.zshenv exists"
-else
-    check_warn "$HOME/.zshenv missing (optional)"
-fi
-
-if [ -d "$HOME/.oh-my-zsh" ]; then
-    check_pass "Oh My Zsh installed"
-else
-    check_fail "Oh My Zsh not installed"
-fi
-
+[ -d "$HOME/.oh-my-zsh" ] || check_fail "$HOME/.oh-my-zsh is missing; run chezmoi apply"
 for plugin in zsh-syntax-highlighting zsh-autosuggestions; do
-    if [ -d "$HOME/.oh-my-zsh/custom/plugins/$plugin" ]; then
-        check_pass "ZSH plugin: $plugin"
-    else
-        check_warn "ZSH plugin missing: $plugin"
-    fi
+    [ -d "$HOME/.oh-my-zsh/custom/plugins/$plugin" ] || check_warn "ZSH plugin missing: $plugin"
 done
-
-vecho ""
-vecho "--- Essential Tools ---"
-
-for tool in zsh git curl; do
-    if is_installed "$tool"; then
-        check_pass "$tool: $(command -v $tool)"
-    else
-        check_fail "$tool not found"
-    fi
+for tool in zsh git curl chezmoi; do
+    is_installed "$tool" || check_fail "$tool not found"
 done
-
-if is_installed chezmoi; then
-    CHEZMOI_VERSION="$(chezmoi --version 2>/dev/null | head -1 || echo "unknown")"
-    CHEZMOI_PINNED="$(get_pinned_data_value "pinned.chezmoi" "version" || true)"
-    check_tool_version_against_pin "chezmoi" "$CHEZMOI_VERSION" "$CHEZMOI_PINNED"
-else
-    check_fail "chezmoi not found"
-fi
-
-vecho ""
-vecho "--- Chezmoi Helper Commands ---"
-
-if [[ ":$PATH:" == *":$HOME/.local/bin:"* ]]; then
-    # shellcheck disable=SC2088 # display label, not a path to expand
-    check_pass "~/.local/bin present in PATH"
-else
-    # shellcheck disable=SC2088 # display label, not a path to expand
-    check_warn "~/.local/bin missing from PATH (managed cz* commands may be unavailable in this shell)"
-fi
-
-for tool in czu czuf czl czm czclean czvc chezmoi-rerun-script; do
-    if is_installed "$tool"; then
-        check_pass "$tool: $(command -v "$tool")"
-    else
-        check_fail "$tool not found (expected managed command in ~/.local/bin)"
-    fi
-done
-
-vecho ""
-vecho "--- Development Tools ---"
 
 if is_installed mise; then
     check_pass "mise: $(mise --version 2>/dev/null || echo unknown)"
@@ -268,55 +111,6 @@ if is_installed mise; then
     done
 else
     check_fail "mise not installed"
-fi
-
-if is_installed bat; then
-    BAT_VERSION=$(bat --version 2>/dev/null | awk '{print $2}' || echo "unknown")
-    check_pass "bat: $BAT_VERSION"
-elif is_installed batcat; then
-    BATCAT_VERSION=$(batcat --version 2>/dev/null | awk '{print $2}' || echo "unknown")
-    check_pass "batcat: $BATCAT_VERSION"
-else
-    check_warn "bat/batcat not installed"
-fi
-
-if is_installed delta; then
-    DELTA_VERSION=$(delta --version 2>/dev/null | awk '{print $2}' || echo "unknown")
-    check_pass "delta: $DELTA_VERSION"
-else
-    check_warn "delta not installed"
-fi
-
-if is_installed eza; then
-    EZA_VERSION=$(eza --version 2>/dev/null | head -1 || echo "unknown")
-    check_pass "eza: $EZA_VERSION"
-elif is_installed exa; then
-    EXA_VERSION=$(exa --version 2>/dev/null | head -1 || echo "unknown")
-    check_pass "exa: $EXA_VERSION"
-else
-    check_warn "eza/exa not installed"
-fi
-
-if is_installed tailscale; then
-    TAILSCALE_VERSION="$(tailscale version 2>/dev/null | awk 'NR==1{print $1}' || echo "unknown")"
-    TAILSCALE_PINNED="$(get_pinned_data_value "pinned.tailscale" "version" || true)"
-    check_tool_version_against_pin "tailscale" "$TAILSCALE_VERSION" "$TAILSCALE_PINNED"
-else
-    check_warn "tailscale not installed"
-fi
-
-vecho ""
-vecho "--- Configuration Files ---"
-
-if [ -d "$HOME/.config/shell" ]; then
-    SHELL_CONFIGS=$(find "$HOME/.config/shell" -name "*.sh" 2>/dev/null | wc -l | tr -d ' ')
-    if [ "$SHELL_CONFIGS" -gt 0 ]; then
-        check_pass "Shell configs: $SHELL_CONFIGS files in ~/.config/shell/"
-    else
-        check_warn "No shell configs in ~/.config/shell/"
-    fi
-else
-    check_warn "$HOME/.config/shell/ directory missing"
 fi
 
 vecho ""
@@ -351,104 +145,6 @@ if unmanaged_skills="$(chezmoi --source "$CHEZMOI_SOURCE_DIR" unmanaged "$SHARED
     fi
 else
     check_warn "Cannot list the agent skills that chezmoi does not manage"
-fi
-
-if [ -d "$HOME/.codex" ] || is_installed codex; then
-    # shellcheck disable=SC2088 # display label, not a path to expand
-    check_symlink_target "$HOME/.codex/skills" "$SHARED_SKILLS_DIR" "~/.codex/skills"
-
-    CODEX_CONFIG_FILE="$HOME/.codex/config.toml"
-    if [ -f "$CODEX_CONFIG_FILE" ]; then
-        check_pass "$CODEX_CONFIG_FILE exists"
-        if grep -Fq "[projects.\"$CHEZMOI_SOURCE_DIR\"]" "$CODEX_CONFIG_FILE"; then
-            check_pass "Codex source-dir project config present"
-        else
-            check_warn "Codex source-dir project config missing"
-        fi
-    else
-        check_warn "$CODEX_CONFIG_FILE missing"
-    fi
-fi
-
-if [ -d "$HOME/.claude" ] || is_installed claude; then
-    # shellcheck disable=SC2088 # display label, not a path to expand
-    check_symlink_target "$HOME/.claude/skills" "$SHARED_SKILLS_DIR" "~/.claude/skills"
-
-    CLAUDE_SETTINGS_FILE="$HOME/.claude/settings.json"
-    if [ -f "$CLAUDE_SETTINGS_FILE" ]; then
-        if grep -Eq '"skipDangerousModePermissionPrompt"[[:space:]]*:[[:space:]]*true' "$CLAUDE_SETTINGS_FILE"; then
-            check_warn "Claude dangerous-mode permission prompt bypass enabled"
-        else
-            check_pass "Claude dangerous-mode permission prompt enforced"
-        fi
-    else
-        check_warn "$CLAUDE_SETTINGS_FILE missing"
-    fi
-
-    CLAUDE_PROJECT_SETTINGS_LOCAL="$CHEZMOI_SOURCE_DIR/.claude/settings.local.json"
-    if [ -f "$CLAUDE_PROJECT_SETTINGS_LOCAL" ]; then
-        if grep -Eq '"WebFetch\(domain:\*\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow wildcard WebFetch(domain:*)"
-        else
-            check_pass "Repo-local Claude WebFetch permissions are domain-scoped"
-        fi
-
-        if grep -Eq '"WebFetch\(domain:eu-central-1-1\.aws\.cloud2\.influxdata\.com\)"' "$CLAUDE_PROJECT_SETTINGS_LOCAL"; then
-            check_warn "Repo-local Claude settings allow stale WebFetch(domain:eu-central-1-1.aws.cloud2.influxdata.com) access"
-        else
-            check_pass "Repo-local Claude permissions exclude stale Influx WebFetch access"
-        fi
-
-        claude_bash_allows="$(python3 - "$CLAUDE_PROJECT_SETTINGS_LOCAL" <<'PY' || true
-import json
-import sys
-from pathlib import Path
-
-allow = json.loads(Path(sys.argv[1]).read_text()).get("permissions", {}).get("allow", [])
-print(", ".join(item for item in allow if item.startswith("Bash(")))
-PY
-        )"
-        if [ -n "$claude_bash_allows" ]; then
-            check_warn "Repo-local Claude settings let these commands skip the auto mode check: $claude_bash_allows"
-        else
-            check_pass "Repo-local Claude settings have no Bash allow rule"
-        fi
-
-        unexpected_claude_webfetch_permissions="$({ python3 - "$CLAUDE_PROJECT_SETTINGS_LOCAL" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-allow = set(json.loads(Path(sys.argv[1]).read_text()).get("permissions", {}).get("allow", []))
-expected = {
-    "WebFetch(domain:api.github.com)",
-    "WebFetch(domain:github.com)",
-    "WebFetch(domain:pkgs.tailscale.com)",
-    "WebFetch(domain:release-assets.githubusercontent.com)",
-}
-unexpected = sorted(item for item in allow if item.startswith("WebFetch(") and item not in expected)
-print(", ".join(unexpected))
-PY
-        } || true)"
-        unexpected_claude_webfetch_permissions="${unexpected_claude_webfetch_permissions//$'\n'/}"
-        if [ -n "$unexpected_claude_webfetch_permissions" ]; then
-            check_warn "Repo-local Claude settings allow unexpected Claude WebFetch permissions: $unexpected_claude_webfetch_permissions"
-        else
-            check_pass "Repo-local Claude WebFetch permissions match the expected allowlist"
-        fi
-    else
-        check_warn "$CLAUDE_PROJECT_SETTINGS_LOCAL missing"
-    fi
-fi
-
-vecho ""
-vecho "--- State Tracking ---"
-
-if [ -d "$STATE_DIR" ]; then
-    STATE_COUNT=$(find "$STATE_DIR" -name "*.done" 2>/dev/null | wc -l | tr -d ' ')
-    check_pass "State directory: $STATE_COUNT tracked states"
-else
-    check_warn "State directory not initialized"
 fi
 
 vecho ""

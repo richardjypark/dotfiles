@@ -24,10 +24,10 @@ class AgentInstructionPolicyTest(unittest.TestCase):
         # A copy in ~ loads in every project under the home directory.
         targets = subprocess.check_output(
             ["chezmoi", "--source", str(REPO_ROOT), "managed", "--path-style=relative",
-             "--exclude=externals,scripts"], text=True, timeout=60,
+             "--exclude=externals,scripts,remove"], text=True, timeout=60,
         ).splitlines()
-        for target in ("AGENTS.md", "CLAUDE.md", ".codex/AGENTS.md"):
-            self.assertNotIn(target, targets)
+        self.assertNotIn(".codex/AGENTS.md", targets)
+        self.assertEqual([target for target in targets if not target.startswith((".", "Library"))], [])
 
     def test_cleanup_removes_only_dotfiles_guide_copies(self) -> None:
         script = REPO_ROOT / ".chezmoiscripts/run_onchange_after_95-remove-home-agent-guides.sh"
@@ -106,6 +106,11 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
                              "An ask rule overrides auto mode and also prompts in a scratch copy")
         self.assertFalse([rule for rule in permissions["allow"] if rule.startswith("Bash(")],
                          "A Bash allow rule skips the auto mode check, so git -C <dir> push would run unseen")
+
+    def test_web_fetch_is_allowed_only_for_known_domains(self) -> None:
+        allowed = {rule for rule in self.settings()["permissions"]["allow"] if rule.startswith("WebFetch")}
+        self.assertLessEqual(allowed, {f"WebFetch(domain:{name})" for name in (
+            "api.github.com", "github.com", "pkgs.tailscale.com", "release-assets.githubusercontent.com")})
 
     def test_private_names_have_a_rule_a_check_and_an_approval(self) -> None:
         agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
