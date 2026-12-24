@@ -198,23 +198,7 @@ Run `czu` for the dotfiles only, or `czl` or `czm` for a full update.
 `czl` and `czm` trust the pinned installers; `czu` does not. Several native installations use
 pins as minimum versions; Homebrew and Arch can install newer versions. The
 seven-day rule applies to the mise tools, not every native package. `czm` and
-`czl` install the merged mise pins with `mise install`, never change pins, and
-finish with warning-only `czclean --yes` storage cleanup.
-
-## Scheduled local storage cleanup
-
-Workstations run safe age-bounded storage cleanup (`czclean --yes`) weekly:
-
-- macOS workstations load `~/Library/LaunchAgents/com.dotfiles.czclean.plist` (Sunday 03:15 local time, logging to `~/.local/state/chezmoi-maintenance/czclean.log`).
-- Linux workstations enable `dotfiles-storage-cleanup.timer` (`OnCalendar=weekly`, `Persistent=true`).
-- `.chezmoiscripts/run_onchange_after_96-setup-storage-cleanup.sh.tmpl` enables the schedule for `workstation` hosts and disables it on `server` hosts.
-- Default `czclean --yes` prunes Homebrew caches and `~/.cache/chezmoi-downloads` files older than 14 days, prunes unused `mise` tool versions not referenced by `~/.local/bin/*` symlinks, clears the `mise` download cache, cleans `go`, `pip`, `pnpm`, and `yarn` caches, prunes `uv` cache, and verifies `npm` cache. Opt-in scopes (`--xcode`, `--app-caches`, `--claude`, `--docker`, `--aggressive`) stay manual.
-
-On a failed proposal, keep the PR and its checks for diagnosis. On a publisher
-failure, leave report mode available and stop routine publication. On a bad
-merged update, use a reviewed forward fix or revert PR. Source rollback does
-not undo native package upgrades or restore every host file. Preserve config
-backups and prior verified binaries where the installer supports them.
+`czl` install the merged mise pins with `mise install`, and never change pins.
 
 ## Verification limits
 

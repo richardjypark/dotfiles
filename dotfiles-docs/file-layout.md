@@ -47,9 +47,6 @@ for the complete naming and execution rules.
 | `dot_local/bin/executable_quickshell-log-prune` | `~/.local/bin/quickshell-log-prune` | Removes logs of stopped Quickshell instances from the runtime directory |
 | `private_dot_config/systemd/user/quickshell-log-prune.{service,timer}` | `~/.config/systemd/user/` | Linux Omarchy workstation hourly prune units |
 | `.chezmoiscripts/run_onchange_after_94-setup-quickshell-log-prune.sh.tmpl` | Executed during apply; no managed file target | Enables the workstation prune timer |
-| `private_Library/LaunchAgents/com.dotfiles.czclean.plist.tmpl` | `~/Library/LaunchAgents/com.dotfiles.czclean.plist` | macOS workstation weekly `czclean --yes` LaunchAgent |
-| `private_dot_config/systemd/user/dotfiles-storage-cleanup.{service,timer}` | `~/.config/systemd/user/` | Linux workstation weekly `czclean --yes` timer units |
-| `.chezmoiscripts/run_onchange_after_96-setup-storage-cleanup.sh.tmpl` | Executed during apply; no managed file target | Enables or disables the weekly storage cleanup agent/timer by OS and role |
 | `dot_local/private_lib/chezmoi-helpers.sh` | `~/.local/lib/chezmoi-helpers.sh` | Managed shared script library |
 | `dot_local/private_lib/chezmoi/{core,artifacts}.sh` | `~/.local/lib/chezmoi/` | Managed helper modules |
 | `.chezmoitemplates/setup/helper-hashes.tmpl` | Source-only rendering input | Helper change detection for run-onchange scripts |

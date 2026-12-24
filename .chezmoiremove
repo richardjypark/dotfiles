@@ -165,3 +165,9 @@ dotfiles-docs/tooling-and-skills.md
 .local/bin/czvc
 .local/bin/dotfiles-update
 .local/lib/chezmoi-update-helpers.sh
+.local/bin/czclean
+.local/state/chezmoi-maintenance/czclean.log
+.config/systemd/user/dotfiles-storage-cleanup.service
+.config/systemd/user/dotfiles-storage-cleanup.timer
+.config/systemd/user/timers.target.wants/dotfiles-storage-cleanup.timer
+Library/LaunchAgents/com.dotfiles.czclean.plist

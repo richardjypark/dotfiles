@@ -9,8 +9,8 @@ Usage: czu [chezmoi apply arguments]
 Get the latest dotfiles and apply them. Local work moves onto the new version.
 
   --all   Also refresh externals and private skills, install the mise tools,
-          update the system packages, and clean old caches. It trusts the
-          pinned installers and overwrites local edits of managed files.
+          and update the system packages. It trusts the pinned installers and
+          overwrites local edits of managed files.
 EOF
 }
 
@@ -85,8 +85,7 @@ main() {
     (cd "$HOME" && mise install)
     printf '==> System packages\n'
     update_system
-    printf '==> Cleanup and weekly check\n'
-    czclean --yes || printf 'czu: warning: czclean failed; the updates are complete\n' >&2
+    printf '==> Weekly check\n'
     python3 "$src/scripts/scan-github-text.py" --private-names --weekly \
         || printf 'czu: warning: the weekly check of GitHub text did not pass; see the lines above\n' >&2
     printf '==> Update complete\n'

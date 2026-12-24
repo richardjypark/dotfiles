@@ -27,7 +27,7 @@ class AgentInstructionPolicyTest(unittest.TestCase):
              "--exclude=externals,scripts,remove"], text=True, timeout=60,
         ).splitlines()
         self.assertNotIn(".codex/AGENTS.md", targets)
-        self.assertEqual([target for target in targets if not target.startswith((".", "Library"))], [])
+        self.assertEqual([target for target in targets if not target.startswith(".")], [])
 
     def test_cleanup_removes_only_dotfiles_guide_copies(self) -> None:
         script = REPO_ROOT / ".chezmoiscripts/run_onchange_after_95-remove-home-agent-guides.sh"
