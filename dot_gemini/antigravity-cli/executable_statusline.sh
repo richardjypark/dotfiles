@@ -192,28 +192,28 @@ add_reset_metric() {
 
 if [[ -n $h5 || -n $h5_amt ]]; then
   if [[ -n $h5 ]]; then
-    add_pct_metric "5-hour limit" 5h "$h5" 0
+    add_pct_metric 5h 5h "$h5" 0
   else
-    add_amt_metric "5-hour limit" 5h "$h5_amt" 0
+    add_amt_metric 5h 5h "$h5_amt" 0
   fi
   add_reset_metric "$h5_epoch" "$h5_secs" 0
   if [[ -n $d7 ]] && ((d7 <= low_pct)); then
-    add_pct_metric "7-day limit" 7d "$d7" 0
+    add_pct_metric 7d 7d "$d7" 0
     add_reset_metric "$d7_epoch" "$d7_secs" 2
   elif [[ -n $d7_spare ]]; then
-    add_underused_metric "7-day limit" 7d "$d7" 1
+    add_underused_metric 7d 7d "$d7" 1
     add_reset_metric "$d7_epoch" "$d7_secs" 1
   elif [[ -n $d7_amt ]] && ((d7_amt <= 0)); then
-    add_amt_metric "7-day limit" 7d "$d7_amt" 0
+    add_amt_metric 7d 7d "$d7_amt" 0
     add_reset_metric "$d7_epoch" "$d7_secs" 2
   fi
 elif [[ -n $d7 || -n $d7_amt ]]; then
   if [[ -n $d7_spare ]]; then
-    add_underused_metric "weekly limit" 7d "$d7" 0
+    add_underused_metric 7d 7d "$d7" 0
   elif [[ -n $d7 ]]; then
-    add_pct_metric "weekly limit" 7d "$d7" 0
+    add_pct_metric 7d 7d "$d7" 0
   else
-    add_amt_metric "weekly limit" 7d "$d7_amt" 0
+    add_amt_metric 7d 7d "$d7_amt" 0
   fi
   add_reset_metric "$d7_epoch" "$d7_secs" 0
 elif [[ -n $fb_pct || -n $fb_amt ]]; then
