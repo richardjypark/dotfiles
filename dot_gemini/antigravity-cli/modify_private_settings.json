@@ -1,16 +1,31 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /*
-  Create ~/.gemini/antigravity-cli/settings.json with the stacked statusLine
-  when it is missing. Antigravity CLI owns all other keys (model, effort,
-  theme, permissions) and extra statusLine fields such as padding or enabled,
-  so keep them untouched and return the file unchanged when statusLine already
-  points at ~/.gemini/antigravity-cli/statusline.sh with stack_with_default
-  enabled.
+  Create ~/.gemini/antigravity-cli/settings.json with the stacked statusLine,
+  terminal title command, and safe permission defaults when it is missing.
+  Antigravity CLI owns all other keys (model, effort, colorScheme,
+  lightColorScheme, darkColorScheme, usageIndicators) and extra statusLine or
+  title fields such as padding or enabled, so keep them untouched and return
+  the file unchanged when the managed fields already match.
+  Safety:
+  - toolPermission = "always-proceed" or "turbo" is removed so agy uses its
+    safe default. For a one-time exception, use `agy --dangerously-skip-permissions`.
+  - Blanket permissions.allow bypass rules ("command", "command(*)",
+    "unsandboxed", "unsandboxed(*)", "read_file(*)", "write_file(*)") are removed.
+  - permissions.deny always holds exact credential-file read_file rules
+    ($managedDeny); user-added deny rules stay.
   Invalid JSON or a non-object JSON document fails closed: apply stops, names
   the file, and does not change it. A file that apply changes is written again
   with sorted keys.
 */ -}}
 {{- $managedCommand := "~/.gemini/antigravity-cli/statusline.sh" -}}
+{{- $managedTitleCommand := "~/.gemini/antigravity-cli/title.sh" -}}
+{{- $blanketAllow := list "command" "command(*)" "unsandboxed" "unsandboxed(*)" "read_file(*)" "write_file(*)" -}}
+{{- $managedDeny := list
+      "read_file(~/.config/gh/hosts.yml)"
+      "read_file(~/.git-credentials)"
+      "read_file(~/.aws/credentials)"
+      "read_file(~/.codex/auth.json)"
+      "read_file(~/.claude/.credentials.json)" -}}
 {{- $fresh := not (.chezmoi.stdin | trim) -}}
 {{- $settings := fromJson (ternary "{}" .chezmoi.stdin $fresh) -}}
 {{- if not (kindIs "map" $settings) -}}
@@ -26,6 +41,43 @@
 {{- $_ := set $statusLine "command" $managedCommand -}}
 {{- $_ := set $statusLine "stack_with_default" true -}}
 {{- $_ := set $settings "statusLine" $statusLine -}}
+{{- $title := get $settings "title" -}}
+{{- if not (kindIs "map" $title) -}}
+{{-   $title = dict -}}
+{{-   $_ := set $settings "title" $title -}}
+{{- end -}}
+{{- $_ := set $title "type" "command" -}}
+{{- $_ := set $title "command" $managedTitleCommand -}}
+{{- $_ := set $settings "title" $title -}}
+{{- if has (toString (get $settings "toolPermission")) (list "always-proceed" "turbo") -}}
+{{-   $_ := unset $settings "toolPermission" -}}
+{{- end -}}
+{{- $permissions := get $settings "permissions" -}}
+{{- if not (kindIs "map" $permissions) -}}
+{{-   $permissions = dict -}}
+{{-   $_ := set $settings "permissions" $permissions -}}
+{{- end -}}
+{{- $allow := get $permissions "allow" -}}
+{{- if kindIs "slice" $allow -}}
+{{-   $kept := list -}}
+{{-   range $allow -}}
+{{-     if not (has (toString .) $blanketAllow) -}}
+{{-       $kept = append $kept . -}}
+{{-     end -}}
+{{-   end -}}
+{{-   $_ := set $permissions "allow" $kept -}}
+{{- end -}}
+{{- $deny := get $permissions "deny" -}}
+{{- if not (kindIs "slice" $deny) -}}
+{{-   $deny = list -}}
+{{- end -}}
+{{- range $managedDeny -}}
+{{-   if not (has . $deny) -}}
+{{-     $deny = append $deny . -}}
+{{-   end -}}
+{{- end -}}
+{{- $_ := set $permissions "deny" $deny -}}
+{{- $_ := set $settings "permissions" $permissions -}}
 {{- if and (not $fresh) (eq $before (toJson $settings)) -}}
 {{-   .chezmoi.stdin -}}
 {{- else -}}

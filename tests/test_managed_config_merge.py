@@ -358,11 +358,23 @@ jq = "1.7.1"
                                             capture_output=True, text=True).stdout, "")
             self.assertEqual(target.stat().st_mode & 0o777, 0o600)
 
-    def test_antigravity_merges_stacked_status_line_and_keeps_other_settings(self):
+    def test_antigravity_merges_status_title_and_safety_while_keeping_user_settings(self):
+        managed_deny = [
+            "read_file(~/.config/gh/hosts.yml)",
+            "read_file(~/.git-credentials)",
+            "read_file(~/.aws/credentials)",
+            "read_file(~/.codex/auth.json)",
+            "read_file(~/.claude/.credentials.json)",
+        ]
         live = json.dumps({
             "model": "gemini-4-neon",
+            "colorScheme": "tokyo night",
             "useG1Credits": True,
-            "permissions": {"allow": ["Read"]},
+            "toolPermission": "always-proceed",
+            "permissions": {
+                "allow": ["Read", "command(git)", "command(*)", "command", "unsandboxed(*)", "write_file(*)"],
+                "deny": ["command(sudo)"],
+            },
             "statusLine": {
                 "type": "command",
                 "command": "bash ~/.gemini/antigravity-cli/statusline.sh",
@@ -370,13 +382,21 @@ jq = "1.7.1"
                 "enabled": True,
                 "stack_with_default": False,
             },
+            "title": {
+                "type": "command",
+                "command": "~/.gemini/antigravity-cli/old-title.sh",
+                "enabled": False,
+            },
         })
         settings, status = self.apply_to(
             ANTIGRAVITY, ".gemini/antigravity-cli/settings.json", live, parse=json.loads
         )
         self.assertEqual(settings["model"], "gemini-4-neon")
+        self.assertEqual(settings["colorScheme"], "tokyo night")
         self.assertIs(settings["useG1Credits"], True)
-        self.assertEqual(settings["permissions"], {"allow": ["Read"]})
+        self.assertNotIn("toolPermission", settings)
+        self.assertEqual(settings["permissions"]["allow"], ["Read", "command(git)"])
+        self.assertEqual(settings["permissions"]["deny"], ["command(sudo)"] + managed_deny)
         self.assertEqual(
             settings["statusLine"],
             {
@@ -387,12 +407,37 @@ jq = "1.7.1"
                 "stack_with_default": True,
             },
         )
+        self.assertEqual(
+            settings["title"],
+            {
+                "type": "command",
+                "command": "~/.gemini/antigravity-cli/title.sh",
+                "enabled": False,
+            },
+        )
         self.assertEqual(status, "")
+
+        turbo, _ = self.apply_to(
+            ANTIGRAVITY,
+            ".gemini/antigravity-cli/settings.json",
+            json.dumps({"toolPermission": "turbo", "permissions": {"allow": ["read_file(*)", "unsandboxed"]}}),
+            parse=json.loads,
+        )
+        self.assertNotIn("toolPermission", turbo)
+        self.assertEqual(turbo["permissions"]["allow"], [])
+
+        safe_preset, _ = self.apply_to(
+            ANTIGRAVITY,
+            ".gemini/antigravity-cli/settings.json",
+            json.dumps({"toolPermission": "proceed-in-sandbox"}),
+            parse=json.loads,
+        )
+        self.assertEqual(safe_preset["toolPermission"], "proceed-in-sandbox")
 
         repaired, status = self.apply_to(
             ANTIGRAVITY,
             ".gemini/antigravity-cli/settings.json",
-            json.dumps({"model": "gemini-4-neon", "statusLine": True}),
+            json.dumps({"model": "gemini-4-neon", "statusLine": True, "title": "bad", "permissions": "bad"}),
             parse=json.loads,
         )
         self.assertEqual(repaired["model"], "gemini-4-neon")
@@ -404,14 +449,38 @@ jq = "1.7.1"
                 "stack_with_default": True,
             },
         )
+        self.assertEqual(
+            repaired["title"],
+            {
+                "type": "command",
+                "command": "~/.gemini/antigravity-cli/title.sh",
+            },
+        )
+        self.assertEqual(repaired["permissions"], {"deny": managed_deny})
         self.assertEqual(status, "")
 
     def test_antigravity_keeps_matching_settings_byte_for_byte_and_creates_private_file(self):
+        managed_deny = [
+            "read_file(~/.config/gh/hosts.yml)",
+            "read_file(~/.git-credentials)",
+            "read_file(~/.aws/credentials)",
+            "read_file(~/.codex/auth.json)",
+            "read_file(~/.claude/.credentials.json)",
+        ]
         live = (
-            '{\n "theme": "dark",\n "statusLine": {\n'
+            '{\n "colorScheme": "dark",\n'
+            ' "permissions": {\n  "deny": [\n'
+            + ',\n'.join(f'   "{rule}"' for rule in managed_deny)
+            + '\n  ]\n },\n'
+            ' "statusLine": {\n'
             '  "stack_with_default": true,\n'
             '  "type": "command",\n'
             '  "command": "~/.gemini/antigravity-cli/statusline.sh",\n'
+            '  "enabled": false\n'
+            ' },\n'
+            ' "title": {\n'
+            '  "type": "command",\n'
+            '  "command": "~/.gemini/antigravity-cli/title.sh",\n'
             '  "enabled": false\n'
             ' }\n}\n'
         )
@@ -440,11 +509,16 @@ jq = "1.7.1"
             self.assertEqual(
                 created,
                 {
+                    "permissions": {"deny": managed_deny},
                     "statusLine": {
                         "type": "command",
                         "command": "~/.gemini/antigravity-cli/statusline.sh",
                         "stack_with_default": True,
-                    }
+                    },
+                    "title": {
+                        "type": "command",
+                        "command": "~/.gemini/antigravity-cli/title.sh",
+                    },
                 },
             )
             self.assertEqual(subprocess.run(command + ["status"], env=env, check=True,
