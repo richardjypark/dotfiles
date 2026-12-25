@@ -163,6 +163,7 @@ run_suite "Quickshell log prune" bash "$REPO_ROOT/tests/test-quickshell-log-prun
 run_suite "Rex server" bash "$REPO_ROOT/tests/test-rex-server.sh"
 run_suite "private skills hook" bash "$REPO_ROOT/tests/test-private-skills.sh"
 run_suite "health check" python3 "$REPO_ROOT/tests/test_health_check.py"
+run_suite "multi-agent run contract" python3 "$REPO_ROOT/tests/test_agent_run.py"
 run_suite "agent instruction policy" python3 "$REPO_ROOT/tests/test_agent_instructions.py"
 run_host_neutral_suite run_suite "comment ratchet" python3 "$REPO_ROOT/tests/test_comment_ratchet.py"
 run_suite "managed package layout" python3 "$REPO_ROOT/tests/test_managed_package_layout.py"

@@ -16,6 +16,10 @@ plans/[0-9]*.md
 # Local autoresearch session artifacts
 /autoresearch*
 
+# Local state of multi-agent runs, and worktrees that Claude Code makes for subagents
+/.agent-runs/
+/.claude/worktrees/
+
 # Machine-local secrets and credentials should stay out of the public dotfiles repo.
 *.env
 .env
@@ -84,7 +88,8 @@ private_hosts.yml
 /.vscode
 /.zprofile
 /.zshrc
-/.claude/agents
+/.claude/agents/*
+!/.claude/agents/repo-verifier.md
 /.claude/commands
 /.claude/hooks/*
 !/.claude/hooks/backup-before-risky.py
