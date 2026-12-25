@@ -194,6 +194,7 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
                      "sudo ./scripts/bootstrap-omarchy.sh", "FOO=1 chezmoi update",
                      "UV_CACHE_DIR=x uv run --quiet --no-project --with PyYAML ./tests/all",
                      "timeout 600 ./tests/all > log 2>&1",
+                     "python3 scripts/agent-run.py run 2026-01-01-demo -- ./tests/all",
                      "echo a\n./tests/all", "git status\nchezmoi apply", "echo a # don't stop\n./tests/all",
                      "cat > n.md <<'EOF'\nthe client's file\nEOF\n./tests/all", "echo 'open\n./tests/all",
                      "bash <<EOF\n./tests/all\nEOF", "FOO=1 \\\n  chezmoi apply", "timeout 600 chezmoi apply",
@@ -269,6 +270,42 @@ class ClientNeutralSkillTextTest(unittest.TestCase):
             for match in [self.CLIENT_ONLY.search(line)] if match
         ]
         self.assertEqual(hits, [], "Use client-neutral wording, such as: load the `jj` skill.")
+
+
+class MultiAgentWorkflowTest(unittest.TestCase):
+    """The workflow text, the verifier agent and the script must agree."""
+
+    SKILL = "private_dot_agents/private_skills/dotfiles-multi-agent"
+
+    def test_verifier_agent_has_no_edit_tools_and_uses_the_shared_brief(self) -> None:
+        text = (REPO_ROOT / ".claude/agents/repo-verifier.md").read_text(encoding="utf-8")
+        tools = re.search(r"(?m)^tools: (.+)$", text).group(1).split(", ")
+        self.assertLessEqual(set(tools), {"Read", "Grep", "Glob", "Bash"})
+        self.assertNotIn("permissionMode", text)
+        self.assertIn(f"{self.SKILL}/references/verifier.md", text)
+        self.assertTrue((REPO_ROOT / self.SKILL / "references/verifier.md").is_file())
+
+    def test_tracked_agents_are_not_ignored_and_run_state_is(self) -> None:
+        def ignored(path: str) -> bool:
+            return subprocess.run(["git", "-C", str(REPO_ROOT), "check-ignore", "-q", "--no-index", path]).returncode == 0
+        self.assertFalse(ignored(".claude/agents/repo-verifier.md"))
+        self.assertTrue(ignored(".agent-runs/demo/spec.json"))
+        self.assertTrue(ignored(".claude/worktrees/demo/file"))
+
+    def test_skill_names_only_real_script_actions(self) -> None:
+        text = (REPO_ROOT / self.SKILL / "SKILL.md").read_text(encoding="utf-8")
+        used = set(re.findall(r"scripts/agent-run\.py ([a-z]+)", text))
+        self.assertEqual(used, {"new", "run", "status", "verify", "verdict", "packet"})
+
+    def test_guide_and_skill_give_the_same_packet_command(self) -> None:
+        publishing = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8").split("## Publishing", 1)[1].split("\n## ", 1)[0]
+        skill = (REPO_ROOT / self.SKILL / "SKILL.md").read_text(encoding="utf-8")
+        for text in (publishing, skill):
+            self.assertIn('--title "<title>" --body-file <file>', text)
+
+    def test_guide_sends_planned_changes_to_the_skill(self) -> None:
+        planning = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8").split("## Planning", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("`dotfiles-multi-agent`", planning)
 
 
 class SkillCatalogTest(unittest.TestCase):
