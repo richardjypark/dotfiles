@@ -193,17 +193,28 @@ class ClaudeHarnessRulesTest(unittest.TestCase):
             risky = ["./tests/all", "cd x && bash tests/all", "chezmoi -S . apply",
                      "sudo ./scripts/bootstrap-omarchy.sh", "FOO=1 chezmoi update",
                      "UV_CACHE_DIR=x uv run --quiet --no-project --with PyYAML ./tests/all",
-                     "timeout 600 ./tests/all > log 2>&1"]
+                     "timeout 600 ./tests/all > log 2>&1",
+                     "echo a\n./tests/all", "git status\nchezmoi apply", "echo a # don't stop\n./tests/all",
+                     "cat > n.md <<'EOF'\nthe client's file\nEOF\n./tests/all", "echo 'open\n./tests/all",
+                     "bash <<EOF\n./tests/all\nEOF", "FOO=1 \\\n  chezmoi apply", "timeout 600 chezmoi apply",
+                     "if true; then chezmoi apply; fi", "./tests/all>log",
+                     "chezmoi apply # not --dry-run", "echo a\nchezmoi apply  # without -n",
+                     "# Don't skip this\n./tests/all\n# It's done", "$SHELL <<EOF\n./tests/all\nEOF",
+                     "ssh host <<EOF\ndon't stop\n./tests/all\nit's done\nEOF", "bash -c 'chezmoi apply'",
+                     'out="$(./tests/all)"', "cat > run.sh <<'EOF'\n./tests/all\nEOF\nbash run.sh",
+                     "timeout 600 git bisect run ./tests/all", "if git bisect run ./tests/all; then echo a; fi",
+                     "timeout 600 bash scripts/bootstrap-omarchy.sh"]
             safe = ["git status", "chezmoi diff", "cat tests/all", "grep -r apply .chezmoiscripts/",
                     "chezmoi apply --dry-run --refresh-externals", "chezmoi -n apply",
-                    "sed -n '140,158p' tests/all", "git diff tests/all"]
+                    "sed -n '140,158p' tests/all", "git diff tests/all",
+                    "git status\ncat tests/all", "ls > tests.log\nchezmoi diff"]
             for command in risky + safe:
                 with self.subTest(command=command):
-                    before = len(list(backups.glob("*.bundle"))) if backups.exists() else 0
+                    before = set(backups.glob("*.bundle"))
                     result = self.run_backup(command, repo, backups)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    after = len(list(backups.glob("*.bundle"))) if backups.exists() else 0
-                    self.assertEqual(after - before, 1 if command in risky else 0)
+                    made = set(backups.glob("*.bundle")) - before
+                    self.assertEqual(len(made), 1 if command in risky else 0)
             restored = Path(directory) / "restored"
             newest = max(backups.glob("*.bundle"), key=lambda p: p.stat().st_mtime)
             subprocess.run(["git", "init", "-q", str(restored)], check=True)
