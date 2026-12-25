@@ -62,6 +62,13 @@ class AgentInstructionPolicyTest(unittest.TestCase):
         settings = json.loads(defaults)
         self.assertIs(settings.get("skipDangerousModePermissionPrompt"), False)
 
+    def test_tracked_antigravity_settings_strip_bypass_presets_and_blanket_allows(self) -> None:
+        template = (REPO_ROOT / "dot_gemini/antigravity-cli/modify_private_settings.json").read_text(
+            encoding="utf-8"
+        )
+        for token in ('"always-proceed"', '"turbo"', '"command(*)"', '"unsandboxed(*)"', '"read_file(~/.git-credentials)"'):
+            self.assertIn(token, template)
+
     def test_repo_local_claude_allowlist_keeps_sandbox_prompts(self) -> None:
         settings = json.loads(
             (REPO_ROOT / ".claude/settings.local.json").read_text(encoding="utf-8")

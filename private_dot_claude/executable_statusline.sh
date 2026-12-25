@@ -48,6 +48,10 @@ blue=$'\033[34m' magenta=$'\033[35m' cyan=$'\033[36m'
 branch_glyph=$'\xee\x82\xa0'
 bar=$'\xe2\x94\x82'
 low_pct=20
+week_secs=604800
+day_secs=86400
+underused_gap=15
+now=$(date +%s)
 
 pct_color() {
   if (($1 <= low_pct)); then
@@ -61,10 +65,22 @@ pct_color() {
 
 reset_clock() {
   local epoch="$1" fmt="%H:%M"
-  [[ -n $epoch ]] || return 0
-  (($(date +%s) + 86400 <= epoch)) && fmt="%a %H:%M"
+  [[ -n $epoch ]] && ((epoch > now)) || return 0
+  ((now + day_secs <= epoch)) && fmt="%a %H:%M"
   date -d "@$epoch" "+$fmt" 2>/dev/null || date -r "$epoch" "+$fmt" 2>/dev/null
 }
+
+d7_spare=""
+if [[ -n $d7 && -n $d7_reset ]] && ((d7 > low_pct && d7_reset > now)); then
+  d7_secs=$((d7_reset - now))
+  if ((d7_secs <= week_secs - day_secs)); then
+    time_left_pct=$(((d7_secs * 100) / week_secs))
+    spare=$((d7 - time_left_pct))
+    if ((spare >= underused_gap)); then
+      d7_spare="$spare"
+    fi
+  fi
+fi
 
 id_col=() id_txt=() id_join=() id_rank=()
 add_id() {
@@ -121,45 +137,62 @@ if [[ -n $model ]]; then
   [[ -n $effort ]] && add_id "${dim}·${rst}${effort}" ".${effort}" "" 5
 fi
 
-met_full_col=() met_full_txt=() met_short_col=() met_short_txt=() met_join=()
+met_full_col=() met_full_txt=() met_short_col=() met_short_txt=() met_join=() met_opt=()
 add_metric() {
   met_full_col+=("$1")
   met_full_txt+=("$2")
   met_short_col+=("$3")
   met_short_txt+=("$4")
   met_join+=("$5")
+  met_opt+=("$6")
 }
 
 add_pct_metric() {
-  local long="$1" short="$2" pct="$3" color
+  local long="$1" short="$2" pct="$3" opt="$4" color
   color=$(pct_color "$pct")
   add_metric "${dim}${long}${rst} ${color}${pct}% left${rst}" "${long} ${pct}% left" \
-    "${dim}${short}${rst} ${color}${pct}%${rst}" "${short} ${pct}%" bar
+    "${dim}${short}${rst} ${color}${pct}%${rst}" "${short} ${pct}%" bar "$opt"
+}
+
+add_underused_metric() {
+  local long="$1" short="$2" pct="$3" opt="$4"
+  add_metric "${dim}${long}${rst} ${cyan}${pct}%${rst}" \
+    "${long} ${pct}%" \
+    "${dim}${short}${rst} ${cyan}${pct}%${rst}" \
+    "${short} ${pct}%" bar "$opt"
 }
 
 add_reset_metric() {
-  local clock
-  clock=$(reset_clock "$1")
+  local epoch="$1" opt="$2" clock
+  clock=$(reset_clock "$epoch")
   [[ -n $clock ]] || return 0
-  add_metric "${dim}resets ${clock}${rst}" "resets ${clock}" "${dim}@${clock}${rst}" "@${clock}" space
+  add_metric "${dim}${clock}${rst}" "${clock}" "${dim}@${clock}${rst}" "@${clock}" space "$opt"
 }
 
-[[ -n $ctx ]] && add_pct_metric context ctx "$ctx"
+[[ -n $ctx ]] && add_pct_metric context ctx "$ctx" 0
 
-cold_index=""
 if [[ -n $cold ]]; then
-  cold_index=${#met_full_col[@]}
   add_metric "${yellow}cache cold ${cold}k${rst}" "cache cold ${cold}k" \
-    "${yellow}cold ${cold}k${rst}" "cold ${cold}k" bar
+    "${yellow}cold ${cold}k${rst}" "cold ${cold}k" bar 1
 fi
 
 if [[ -n $h5 ]]; then
-  add_pct_metric "5-hour limit" 5h "$h5"
-  ((h5 <= low_pct)) && add_reset_metric "$h5_reset"
-  [[ -n $d7 ]] && ((d7 <= low_pct)) && add_pct_metric "7-day limit" 7d "$d7"
+  add_pct_metric "5-hour limit" 5h "$h5" 0
+  add_reset_metric "$h5_reset" 0
+  if [[ -n $d7 ]] && ((d7 <= low_pct)); then
+    add_pct_metric "7-day limit" 7d "$d7" 0
+    add_reset_metric "$d7_reset" 2
+  elif [[ -n $d7_spare ]]; then
+    add_underused_metric "7-day limit" 7d "$d7" 1
+    add_reset_metric "$d7_reset" 1
+  fi
 elif [[ -n $d7 ]]; then
-  add_pct_metric "7-day limit" 7d "$d7"
-  ((d7 <= low_pct)) && add_reset_metric "$d7_reset"
+  if [[ -n $d7_spare ]]; then
+    add_underused_metric "7-day limit" 7d "$d7" 0
+  else
+    add_pct_metric "7-day limit" 7d "$d7" 0
+  fi
+  add_reset_metric "$d7_reset" 0
 fi
 
 identity_line() {
@@ -180,7 +213,8 @@ metrics_line() {
   local mode="$1" i
   metric_col="" metric_txt=""
   for ((i = 0; i < ${#met_full_col[@]}; i++)); do
-    [[ $mode == minimal && $i == "$cold_index" ]] && continue
+    [[ $mode == compact && ${met_opt[i]} -ge 2 ]] && continue
+    [[ $mode == minimal && ${met_opt[i]} -ge 1 ]] && continue
     if [[ -n $metric_txt ]]; then
       if [[ ${met_join[i]} == bar ]]; then
         metric_col+=" ${dim}${bar}${rst} "
@@ -238,6 +272,7 @@ top="$line_col"
 
 metrics_line full
 fits "$metric_txt" || metrics_line short
+fits "$metric_txt" || metrics_line compact
 fits "$metric_txt" || metrics_line minimal
 
 if [[ -n $line_txt && -n $metric_txt ]]; then

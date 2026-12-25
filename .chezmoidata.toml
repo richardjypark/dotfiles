@@ -13,10 +13,10 @@ email = "72877138+richardjypark@users.noreply.github.com"
 defaultBranch = "master"
 
 [pinned.antigravity_cli]
-version = "1.5.24"
-build = "5270640559783936"
-linux_x86_64_sha256 = "65bbc9ed7e880eece4a7ff8a81c16fd7f469010384080708a531cf3f1fe1520e"
-linux_arm64_sha256 = "f52384af98841b81c8ed47748301688a3df011e47da67c5f0592c525a64f2a36"
+version = "1.6.4"
+build = "4620199824064512"
+linux_x86_64_sha256 = "67034c90fbd89a50bf474a1031c2aef8a4af9233ee9bab085a103636cd417ff0"
+linux_arm64_sha256 = "eeade1b2b4f13bb950c1eceea202ba3ed3476ddc09a356ee442c711293361564"
 
 [pinned.tailscale]
 version = "1.106.4"
