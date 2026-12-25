@@ -177,20 +177,20 @@ if [[ -n $cold ]]; then
 fi
 
 if [[ -n $h5 ]]; then
-  add_pct_metric "5-hour limit" 5h "$h5" 0
+  add_pct_metric 5h 5h "$h5" 0
   add_reset_metric "$h5_reset" 0
   if [[ -n $d7 ]] && ((d7 <= low_pct)); then
-    add_pct_metric "7-day limit" 7d "$d7" 0
+    add_pct_metric 7d 7d "$d7" 0
     add_reset_metric "$d7_reset" 2
   elif [[ -n $d7_spare ]]; then
-    add_underused_metric "7-day limit" 7d "$d7" 1
+    add_underused_metric 7d 7d "$d7" 1
     add_reset_metric "$d7_reset" 1
   fi
 elif [[ -n $d7 ]]; then
   if [[ -n $d7_spare ]]; then
-    add_underused_metric "7-day limit" 7d "$d7" 0
+    add_underused_metric 7d 7d "$d7" 0
   else
-    add_pct_metric "7-day limit" 7d "$d7" 0
+    add_pct_metric 7d 7d "$d7" 0
   fi
   add_reset_metric "$d7_reset" 0
 fi

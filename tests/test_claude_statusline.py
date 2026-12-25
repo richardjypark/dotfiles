@@ -89,7 +89,7 @@ class ClaudeStatuslineTest(unittest.TestCase):
                     result = self.run_statusline(base_payload(), columns=columns, shell=shell)
                     self.assertRegex(
                         strip_ansi(result.stdout),
-                        r"^testhost chezmoi/tests Opus 5\.5·xhigh │ context 36% left │ 5-hour limit 80% left \d\d:\d\d$",
+                        r"^testhost chezmoi/tests Opus 5\.5·xhigh │ context 36% left │ 5h 80% left \d\d:\d\d$",
                     )
                     self.assertIn("\033[33m36% left", result.stdout)
                     self.assertIn("\033[32m80% left", result.stdout)
@@ -97,9 +97,9 @@ class ClaudeStatuslineTest(unittest.TestCase):
     def test_narrowing_drops_low_priority_segments_then_compacts_then_splits(self) -> None:
         payload = base_payload()
         expected = {
-            110: r"^testhost chezmoi/tests Opus 5\.5·xhigh │ context 36% left │ 5-hour limit 80% left \d\d:\d\d$",
-            84: r"^chezmoi/tests Opus 5\.5·xhigh │ context 36% left │ 5-hour limit 80% left \d\d:\d\d$",
-            76: r"^chezmoi Opus 5\.5·xhigh │ context 36% left │ 5-hour limit 80% left \d\d:\d\d$",
+            100: r"^testhost chezmoi/tests Opus 5\.5·xhigh │ context 36% left │ 5h 80% left \d\d:\d\d$",
+            72: r"^chezmoi/tests Opus 5\.5·xhigh │ context 36% left │ 5h 80% left \d\d:\d\d$",
+            66: r"^chezmoi Opus 5\.5·xhigh │ context 36% left │ 5h 80% left \d\d:\d\d$",
             54: r"^chezmoi Opus 5\.5·xhigh │ ctx 36% │ 5h 80% @\d\d:\d\d$",
             46: r"^chezmoi Opus 5\.5 │ ctx 36% │ 5h 80% @\d\d:\d\d$",
             36: r"^chezmoi/tests Opus 5\.5·xhigh\nctx 36% │ 5h 80% @\d\d:\d\d$",
@@ -142,7 +142,7 @@ class ClaudeStatuslineTest(unittest.TestCase):
         wide = strip_ansi(self.run_statusline(payload).stdout)
         self.assertRegex(
             wide,
-            r"│ context 36% left │ 5-hour limit 15% left \d\d:\d\d │ 7-day limit 18% left \S+ \d\d:\d\d$",
+            r"│ context 36% left │ 5h 15% left \d\d:\d\d │ 7d 18% left \S+ \d\d:\d\d$",
         )
         medium = strip_ansi(self.run_statusline(payload, columns=50).stdout)
         self.assertRegex(medium, r"\nctx 36% │ 5h 15% @\d\d:\d\d │ 7d 18% @\S+ \d\d:\d\d$")
@@ -154,11 +154,11 @@ class ClaudeStatuslineTest(unittest.TestCase):
                 base_payload(seven_day={"used_percentage": 40, "resets_at": now + 560000}), columns=200
             ).stdout
         )
-        self.assertRegex(early, r"│ context 36% left │ 7-day limit 60% left \S+ \d\d:\d\d$")
+        self.assertRegex(early, r"│ context 36% left │ 7d 60% left \S+ \d\d:\d\d$")
         weekly_low = strip_ansi(
             self.run_statusline(base_payload(seven_day={"used_percentage": 90, "resets_at": now + 300000})).stdout
         )
-        self.assertRegex(weekly_low, r"│ 7-day limit 10% left \S+ \d\d:\d\d$")
+        self.assertRegex(weekly_low, r"│ 7d 10% left \S+ \d\d:\d\d$")
 
     def test_underused_weekly_shows_cyan_after_day_one_and_drops_when_narrow(self) -> None:
         now = int(time.time())
@@ -170,7 +170,7 @@ class ClaudeStatuslineTest(unittest.TestCase):
         plain = strip_ansi(result.stdout)
         self.assertRegex(
             plain,
-            r"│ 5-hour limit 80% left \d\d:\d\d │ 7-day limit 92% \S+ \d\d:\d\d$",
+            r"│ 5h 80% left \d\d:\d\d │ 7d 92% \S+ \d\d:\d\d$",
         )
         self.assertIn("\033[36m92%\033[0m", result.stdout)
 
@@ -186,7 +186,7 @@ class ClaudeStatuslineTest(unittest.TestCase):
                 )
             ).stdout
         )
-        self.assertNotIn("7-day", day_one)
+        self.assertNotIn("7d", day_one)
 
         on_pace = strip_ansi(
             self.run_statusline(
@@ -196,7 +196,7 @@ class ClaudeStatuslineTest(unittest.TestCase):
                 )
             ).stdout
         )
-        self.assertNotIn("7-day", on_pace)
+        self.assertNotIn("7d", on_pace)
 
     def test_cold_cache_shows_recache_tokens_only_when_cold(self) -> None:
         now = int(time.time())
@@ -213,7 +213,7 @@ class ClaudeStatuslineTest(unittest.TestCase):
             with self.subTest(change=change):
                 payload = {**base_payload(), "prompt_cache": {**cache, **change}}
                 plain = strip_ansi(self.run_statusline(payload).stdout)
-                self.assertEqual("│ context 36% left │ cache cold 85k │ 5-hour" in plain, shown, plain)
+                self.assertEqual("│ context 36% left │ cache cold 85k │ 5h" in plain, shown, plain)
                 self.assertEqual("cold" in plain, shown, plain)
 
     def test_cold_cache_is_dropped_before_limits_on_narrow_widths(self) -> None:
@@ -245,7 +245,7 @@ class ClaudeStatuslineTest(unittest.TestCase):
         wide = strip_ansi(self.run_statusline(payload).stdout)
         self.assertRegex(
             wide,
-            r"^testhost proj \ue0a0 trunk Opus 5\.5·xhigh │ context 36% left │ 5-hour limit 80% left \d\d:\d\d$",
+            r"^testhost proj \ue0a0 trunk Opus 5\.5·xhigh │ context 36% left │ 5h 80% left \d\d:\d\d$",
         )
         narrow = strip_ansi(self.run_statusline(payload, columns=20).stdout)
         self.assertRegex(narrow, r"^proj \ue0a0 trunk\nctx 36% │ 5h 80% @\d\d:\d\d$")
@@ -270,7 +270,7 @@ class ClaudeStatuslineTest(unittest.TestCase):
             with self.subTest(shell=shell):
                 result = self.run_statusline(payload, shell=shell)
                 self.assertNotIn("INJECTED", result.stdout + result.stderr)
-                self.assertEqual(strip_ansi(result.stdout), "testhost │ 5-hour limit 15% left")
+                self.assertEqual(strip_ansi(result.stdout), "testhost │ 5h 15% left")
 
 
 if __name__ == "__main__":

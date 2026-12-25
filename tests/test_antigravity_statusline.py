@@ -185,7 +185,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
                 result = self.run_statusline(payload, shell=shell)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 plain = strip_ansi(result.stdout)
-                self.assertRegex(plain, r"^context 36% left │ 5-hour limit 80% left \d\d:\d\d$")
+                self.assertRegex(plain, r"^context 36% left │ 5h 80% left \d\d:\d\d$")
                 self.assertIn("\033[33m36% left", result.stdout)
                 self.assertIn("\033[32m80% left", result.stdout)
 
@@ -203,7 +203,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
         plain = strip_ansi(result.stdout)
         self.assertRegex(
             plain,
-            r"^context 70% left │ 5-hour limit 85% left \d\d:\d\d │ 7-day limit 92% \S+ \d\d:\d\d$",
+            r"^context 70% left │ 5h 85% left \d\d:\d\d │ 7d 92% \S+ \d\d:\d\d$",
         )
         self.assertIn("\033[36m92%\033[0m", result.stdout)
 
@@ -215,7 +215,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
             },
         }
         early = strip_ansi(self.run_statusline(day_one).stdout)
-        self.assertNotIn("7-day", early)
+        self.assertNotIn("7d", early)
         self.assertNotIn("underused", early)
 
     def test_reset_time_iso_timestamp_is_preferred_and_epoch_zero_is_ignored(self) -> None:
@@ -233,7 +233,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
         }
         result = self.run_statusline(iso_payload)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(strip_ansi(result.stdout), f"5-hour limit 80% left {local_hhmm}")
+        self.assertEqual(strip_ansi(result.stdout), f"5h 80% left {local_hhmm}")
 
         unstarted = {
             "model": {"display_name": "Claude Opus 5.5"},
@@ -245,7 +245,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
                 },
             },
         }
-        self.assertEqual(strip_ansi(self.run_statusline(unstarted).stdout), "5-hour limit 100% left")
+        self.assertEqual(strip_ansi(self.run_statusline(unstarted).stdout), "5h 100% left")
 
     def test_right_aligns_and_compacts_across_terminal_widths(self) -> None:
         base = {
@@ -264,13 +264,13 @@ class AntigravityStatuslineTest(unittest.TestCase):
                 self.assertEqual(len(plain_wide), 128)
                 self.assertRegex(
                     plain_wide.lstrip(" "),
-                    r"^context 36% left │ 5-hour limit 80% left \d\d:\d\d │ 7-day limit 92% \S+ \d\d:\d\d$",
+                    r"^context 36% left │ 5h 80% left \d\d:\d\d │ 7d 92% \S+ \d\d:\d\d$",
                 )
 
-                medium = self.run_statusline({**base, "terminal_width": 65}, extra_env=env)
+                medium = self.run_statusline({**base, "terminal_width": 52}, extra_env=env)
                 self.assertEqual(medium.returncode, 0, medium.stderr)
                 plain_medium = strip_ansi(medium.stdout)
-                self.assertEqual(len(plain_medium), 63)
+                self.assertEqual(len(plain_medium), 50)
                 self.assertRegex(
                     plain_medium.lstrip(" "),
                     r"^ctx 36% │ 5h 80% @\d\d:\d\d │ 7d 92% @\S+ \d\d:\d\d$",
@@ -298,7 +298,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
             {"quota": {"gemini-5h": {"remaining_fraction": 0.809, "reset_in_seconds": 7200}}}
         )
         self.assertEqual(quota_only.returncode, 0, quota_only.stderr)
-        self.assertRegex(strip_ansi(quota_only.stdout), r"^5-hour limit 80% left \d\d:\d\d$")
+        self.assertRegex(strip_ansi(quota_only.stdout), r"^5h 80% left \d\d:\d\d$")
 
     def test_low_quotas_show_both_reset_times_and_drop_weekly_reset_when_ultra_narrow(self) -> None:
         payload = {
@@ -316,7 +316,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
         self.assertEqual(len(plain), 118)
         self.assertRegex(
             plain.lstrip(" "),
-            r"^context 14% left │ 5-hour limit 15% left \d\d:\d\d │ 7-day limit 18% left \S+ \d\d:\d\d$",
+            r"^context 14% left │ 5h 15% left \d\d:\d\d │ 7d 18% left \S+ \d\d:\d\d$",
         )
         self.assertIn("\033[31m14% left", result.stdout)
         self.assertIn("\033[31m15% left", result.stdout)
@@ -338,7 +338,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertRegex(
             strip_ansi(result.stdout),
-            r"^context 85% left │ weekly limit 93% left \S+ \d\d:\d\d$",
+            r"^context 85% left │ 7d 93% left \S+ \d\d:\d\d$",
         )
 
         near_reset = {
@@ -352,7 +352,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
         self.assertEqual(underused.returncode, 0, underused.stderr)
         self.assertRegex(
             strip_ansi(underused.stdout),
-            r"^context 85% left │ weekly limit 93% \d\d:\d\d$",
+            r"^context 85% left │ 7d 93% \d\d:\d\d$",
         )
         self.assertIn("\033[36m93%\033[0m", underused.stdout)
 
@@ -366,7 +366,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
         self.assertEqual(low_weekly.returncode, 0, low_weekly.stderr)
         self.assertRegex(
             strip_ansi(low_weekly.stdout),
-            r"^weekly limit 12% left \S+ \d\d:\d\d$",
+            r"^7d 12% left \S+ \d\d:\d\d$",
         )
 
     def test_model_family_matches_3p_and_gemini_short_names_and_orchestrator(self) -> None:
@@ -385,7 +385,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
         for model, expected in cases:
             with self.subTest(model=model):
                 plain = strip_ansi(self.run_statusline({"model": model, "quota": quotas}).stdout)
-                self.assertIn(f"5-hour limit {expected}", plain)
+                self.assertIn(f"5h {expected}", plain)
 
     def test_prefers_exact_family_and_skips_disabled_buckets(self) -> None:
         payload = {
@@ -397,13 +397,13 @@ class AntigravityStatuslineTest(unittest.TestCase):
         }
         result = self.run_statusline(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(strip_ansi(result.stdout), r"^5-hour limit 45% left \d\d:\d\d$")
+        self.assertRegex(strip_ansi(result.stdout), r"^5h 45% left \d\d:\d\d$")
 
         payload["quota"]["claude-5h"]["disabled"] = True
         payload["quota"]["claude-weekly"] = {"remaining_fraction": 0.70, "reset_in_seconds": 560000}
         result = self.run_statusline(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(strip_ansi(result.stdout), r"^weekly limit 70% left \S+ \d\d:\d\d$")
+        self.assertRegex(strip_ansi(result.stdout), r"^7d 70% left \S+ \d\d:\d\d$")
 
     def test_remaining_amount_bucket_formats_count(self) -> None:
         payload = {
@@ -414,7 +414,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
         }
         result = self.run_statusline(payload)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(strip_ansi(result.stdout), r"^5-hour limit 42 left \d\d:\d\d$")
+        self.assertRegex(strip_ansi(result.stdout), r"^5h 42 left \d\d:\d\d$")
         self.assertIn("\033[32m42 left", result.stdout)
 
         exhausted = self.run_statusline(
@@ -464,7 +464,7 @@ class AntigravityStatuslineTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("INJECTED", result.stdout)
                 self.assertNotIn("INJECTED", result.stderr)
-                self.assertEqual(strip_ansi(result.stdout), "5-hour limit 80% left")
+                self.assertEqual(strip_ansi(result.stdout), "5h 80% left")
 
     def test_title_formats_states_approvals_sanitizes_and_clips(self) -> None:
         cases = (
