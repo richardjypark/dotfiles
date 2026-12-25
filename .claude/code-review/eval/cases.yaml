@@ -1,0 +1,31 @@
+cases:
+  - name: pr-50
+    base: 8afbb0c8fbeee9b9822613287357a03f83eb236b
+    head: 6d841c68579d6675a50317c823ceef5a256add6e
+    expected_findings:
+      - file: scripts/close-outdated-prs.py
+        line: 59
+        severity: important
+        summary: "One PR head that shares no commit with its base stops the whole run, because git merge-tree refuses unrelated histories and the script exits."
+        failure_scenario: "The base history is rewritten, and PR 12 still has the old history. The daily job exits at PR 12 and does not check PR 13."
+    source: fixed in PR 52
+  - name: pr-147
+    base: 9d4fa8a2bb4d463b0e87747260ac6d5499fcbdd8
+    head: d7fcf024b3b9c5f928090539fda6eed8a068813e
+    expected_findings:
+      - file: scripts/check-mise-pins.py
+        line: 109
+        severity: important
+        summary: "The routine check compares only the download host, so a URL can move to a different repository on the same host and pass."
+        failure_scenario: "A routine PR changes a URL from github.com/good/tool to github.com/other/tool with a new checksum, and the check passes."
+    source: fixed in PR 155
+  - name: pr-99
+    base: 0ab785c7942408c573de3ac0c6f36b191a961f51
+    head: adfd123baef519fdd3b0f0bfd1a7297671094988
+    expected_findings: []
+    source: healthy pair for PR 50
+  - name: pr-95
+    base: da3676693dd48a1a562c5954081d48d2123ed2b8
+    head: 5683d150daca8362f51ea2bf9650d881869420b2
+    expected_findings: []
+    source: healthy pair for PR 147
