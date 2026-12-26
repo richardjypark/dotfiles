@@ -1,0 +1,31 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /*
+  Keep the "sandbox-first" hook in ~/.gemini/config/hooks.json, the global hook
+  file of Antigravity CLI. It runs basic read commands in the sandbox, so Auto
+  mode does not ask for them. Other hooks stay. "enabled": false on this hook
+  also stays, so /hooks can turn it off.
+  Invalid JSON or a non-object JSON document fails closed: apply stops, names
+  the file, and does not change it. A file that apply changes is written again
+  with sorted keys.
+*/ -}}
+{{- $command := "python3 -I ~/.gemini/antigravity-cli/hooks/sandbox-first.py" -}}
+{{- $fresh := not (.chezmoi.stdin | trim) -}}
+{{- $hooks := fromJson (ternary "{}" .chezmoi.stdin $fresh) -}}
+{{- if not (kindIs "map" $hooks) -}}
+{{-   fail "hooks.json must be a JSON object" -}}
+{{- end -}}
+{{- $before := toJson $hooks -}}
+{{- $handler := dict "type" "command" "command" $command "timeout" 10 -}}
+{{- $hook := dict "PreToolUse" (list (dict "matcher" "run_command" "hooks" (list $handler))) -}}
+{{- $current := get $hooks "sandbox-first" -}}
+{{- if kindIs "map" $current -}}
+{{-   if hasKey $current "enabled" -}}
+{{-     $_ := set $hook "enabled" (get $current "enabled") -}}
+{{-   end -}}
+{{- end -}}
+{{- $_ := set $hooks "sandbox-first" $hook -}}
+{{- if and (not $fresh) (eq $before (toJson $hooks)) -}}
+{{-   .chezmoi.stdin -}}
+{{- else -}}
+{{-   toPrettyJson $hooks -}}
+{{- end -}}
