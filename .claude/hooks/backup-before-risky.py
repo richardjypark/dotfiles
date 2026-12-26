@@ -5,6 +5,10 @@ AGENTS.md requires a backup before ./tests/all, a setup script, or chezmoi apply
 once deleted the working tree, so the harness makes the bundle instead of the model.
 Exit 2 blocks the command when the bundle cannot be made.
 
+It reads the command text in more than one simple way, and makes a bundle when any reading finds a
+risky command. Text that only names one, such as a heredoc, can thus make a bundle that nobody needs.
+A missed backup is worse. It cannot see a risky command inside another script or program.
+
 Hooks run outside the sandbox, so this hook runs only git: the sandbox cannot write
 .git/config, but it can write repo scripts, jj repo config, and .githooks/, which this
 clone's core.hooksPath names. Every git call turns hooks and fsmonitor off, because
@@ -31,27 +35,36 @@ GIT_TIMEOUT = 30
 SAFE_GIT = ("-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
 SNAPSHOT_REF = "refs/dotfiles-backup/working-tree"
 WRAPPERS = {"sudo", "env", "time", "nice", "nohup", "command", "exec", "bash", "sh", "zsh"}
+PREFIX = re.compile(r"timeout|\d+(\.\d+)?[smhd]?|[{}!]|if|then|else|elif|do|while|until")
 SETUP_SCRIPT = re.compile(r"^(bootstrap-[\w-]+|server-lockdown-[\w-]+|setup-[\w-]+)\.sh$")
 CHEZMOI_WRITES = {"apply", "update", "init", "purge", "destroy"}
 READERS = {"cat", "less", "more", "head", "tail", "grep", "rg", "sed", "awk", "wc", "ls", "stat", "file",
            "diff", "git", "shellcheck", "bat", "echo", "printf", "vi", "vim", "nvim"}
 
 
-def subcommands(command: str) -> list[list[str]]:
+def parsed(command: str) -> list[list[str]]:
     lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
-    words, current = [], []
+    result: list[list[str]] = [[]]
     try:
         for token in lexer:
             if token and set(token) <= set(";&|()"):
-                words.append(current)
-                current = []
+                result.append([])
             else:
-                current.append(token)
+                result[-1].append(token)
     except ValueError:
         return [command.split()]
-    words.append(current)
-    return [word for word in words if word]
+    return result
+
+
+def plain(command: str) -> list[list[str]]:
+    parts = [re.sub(r"(^|\s)#.*", "", part) for part in re.split(r"[;&|()\n`]", command)]
+    return [[word.strip("'\"") for word in part.split()] for part in parts]
+
+
+def readings(command: str) -> list[list[str]]:
+    found = parsed(command) + plain(command) + plain(command.replace("\\\n", " "))
+    return found + [[re.split(r"[<>]", word)[0] for word in words] for words in found]
 
 
 def program(words: list[str]) -> list[str]:
@@ -60,19 +73,26 @@ def program(words: list[str]) -> list[str]:
     return words
 
 
+def is_setup_script(words: list[str]) -> bool:
+    while words and PREFIX.fullmatch(words[0]):
+        words = program(words[1:])
+    path = Path(words[0]) if words else Path()
+    return bool(SETUP_SCRIPT.match(path.name)) or ".chezmoiscripts" in path.parts
+
+
+def writes_home(words: list[str]) -> bool:
+    names = [Path(word).name for word in words]
+    options = set(words[names.index("chezmoi") + 1:]) if "chezmoi" in names else set()
+    return bool(CHEZMOI_WRITES & options) and not {"--dry-run", "-n"} & options
+
+
 def risky(command: str) -> bool:
-    for words in subcommands(command):
+    for words in readings(command):
         words = program(words)
-        if not words:
+        if not words or Path(words[0]).name in READERS:
             continue
-        path = Path(words[0])
-        if path.name not in READERS and any(Path(word).name == "all" and Path(word).parent.name == "tests"
-                                            for word in words):
-            return True
-        if path.name == "chezmoi" and any(word in CHEZMOI_WRITES for word in words[1:]):
-            if not any(word in ("--dry-run", "-n") for word in words[1:]):
-                return True
-        if SETUP_SCRIPT.match(path.name) or ".chezmoiscripts" in path.parts:
+        runs_tests = any(Path(word).name == "all" and Path(word).parent.name == "tests" for word in words)
+        if runs_tests or writes_home(words) or is_setup_script(words):
             return True
     return False
 

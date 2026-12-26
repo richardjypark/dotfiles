@@ -9,7 +9,7 @@ Agent guide for this chezmoi dotfiles source repo, for every terminal agent.
 - `CHEZMOI_ROLE=server` skips heavy tools. `CHEZMOI_PROFILE=omarchy` keeps the Omarchy defaults on Arch.
 - `ARCHITECTURE.md` maps the subsystems, and `dotfiles-docs/file-layout.md` maps source paths to targets. Read them when a change crosses subsystems or changes path ownership.
 - Prefer `jj` for history changes. Read-only Git inspection is fine. `dot_chezmoi.toml.tmpl` enables chezmoi `git.autoCommit` and disables auto-push, so `chezmoi add` and `chezmoi edit` can create commits: check `jj status` before and after them.
-- Load the matching skill from `private_dot_agents/private_skills/` before domain work: setup scripts, bootstrap and hardening, version pins, the Brave policy, or jj history.
+- Load the matching skill from `private_dot_agents/private_skills/` before domain work: setup scripts, bootstrap and hardening, version pins, the Brave policy, jj history, or a multi-agent run.
 - When a skill and this file disagree, this file wins. The user's request wins over both, except for the safety rules.
 
 ## Communication
@@ -34,7 +34,7 @@ These rules hold even when a request asks otherwise. A rule that names an approv
 
 - Check `jj status`, then commit only the paths you changed, and list each one. Use a conventional prefix (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`). For bootstrap and script changes, say how behavior changes.
 - Push only with `dotfiles-push --bookmark <name> --remote origin` (source: `dot_local/bin/executable_dotfiles-push`). It checks private paths and names, commit emails, and secrets. Raw `jj git push` has no checks, so `chezmoi apply` sets a push address that only `dotfiles-push` can replace: do not change it. Use a GitHub no-reply address for new commits.
-- Changes reach `master` only through a pull request that merges after the required checks pass: push a branch, then run `gh pr create --base master --head <name> --fill` and `gh pr merge <name> --auto --merge --delete-branch`. If `gh pr merge` says "not mergeable" just after the push, run it once more. After the merge, run `jj git fetch` and `jj rebase -r @ -d master`. Do not bypass or weaken the `master` rulesets (`dotfiles-docs/secrets-management.md`).
+- Changes reach `master` only through a pull request that merges after the required checks pass: push a branch, then run `gh pr create --base master --head <name> --fill` and `gh pr merge <name> --auto --merge --delete-branch`. For a multi-agent run, replace `--fill` with `--title "<title>" --body-file <file>`, where the file holds the review packet. If `gh pr merge` says "not mergeable" just after the push, run it once more. After the merge, run `jj git fetch` and `jj rebase -r @ -d master`. Do not bypass or weaken the `master` rulesets (`dotfiles-docs/secrets-management.md`).
 - Stay with the pull request until it merges: wait with `gh pr checks <name> --watch --required`, then read `gh pr view <name> --json state,mergeStateStatus`. For `BEHIND`, run `gh pr update-branch <name>`. For `DIRTY` (a conflict), run `jj git fetch` and `jj new <name> master`, resolve the conflict, run the tests, describe the merge, move the bookmark to it, and push again. Do not rebase a pushed branch to update it. The `rerun-runner-failures` workflow reruns a required job that got no GitHub runner. A macOS job can stay queued for 15 minutes before that rerun: do not cancel the run.
 - Load the `jj` skill before rebase, bookmark, or push operations.
 
@@ -42,9 +42,11 @@ These rules hold even when a request asks otherwise. A rule that names an approv
 
 Plan first, with the workflow in `plans/README.md`, when a change spans subsystems, changes bootstrap, hardening, version pins, externals, or an agent rule (not only its wording), or leaves a design decision open. A small change inside one subsystem with an obvious check needs no plan. Ask for input only when a required decision is unresolved.
 
+For a change that needs a plan, load the `dotfiles-multi-agent` skill. It sets how many subagents to use, and a fresh verifier checks the result. Only the lead agent edits files. A change that needs no plan uses no subagents.
+
 Do the task that the user gave. If you find other useful work, list it at the end and do not start it.
 
-The fragile files are `.chezmoidata.toml`, `private_dot_config/mise/` (tool pins and `mise.lock`), and `.chezmoiexternal.toml.tmpl` (pins and externals), `dot_zshrc.tmpl`, the bootstrap and lockdown scripts, `.chezmoiscripts/` with `dot_local/private_lib/chezmoi-helpers.sh`, and the agent docs and client config (`AGENTS.md`, `CLAUDE.md`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `.claude/settings.local.json`, `.claude/hooks/`).
+The fragile files are `.chezmoidata.toml`, `private_dot_config/mise/` (tool pins and `mise.lock`), and `.chezmoiexternal.toml.tmpl` (pins and externals), `dot_zshrc.tmpl`, the bootstrap and lockdown scripts, `.chezmoiscripts/` with `dot_local/private_lib/chezmoi-helpers.sh`, and the agent docs and client config (`AGENTS.md`, `CLAUDE.md`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `.claude/settings.local.json`, `.claude/hooks/`, `.claude/agents/`).
 
 ## Validation
 
@@ -70,5 +72,6 @@ These checks fail when an agent breaks the rule. A rule above without a check is
 - Private names, SSH key file names with a label, SSH public keys, and links to other repositories of the account: `scripts/check-public-files.py`, which the Git hooks, `dotfiles-push`, the `gh` wrapper (`dot_local/bin/executable_gh`) and the `secret-scan` workflow (general rules only) run; `tests/test_publication_guards.py`. Claude Code asks before `--no-name-list`.
 - Claude Code harness rules in `.claude/settings.local.json`: deny rules for secret reads (Secrets), ask rules for commands that destroy work for good and for `chezmoi apply` (History, Validation), no `Bash` allow rule (it would skip the auto mode check), and a hook in `.claude/hooks/` that makes the backup bundle (Backup): `ClaudeHarnessRulesTest` in `tests/test_agent_instructions.py`. Other clients follow these rules from this file only.
 - No recursive `rm` of critical targets, in every project: `private_dot_claude/hooks/executable_block-critical-rm.py`, which `private_dot_claude/modify_private_settings.json` keeps in the Claude Code user settings; `tests/test_agent_instructions.py`, `tests/test_managed_config_merge.py`.
+- Multi-agent runs: `scripts/agent-run.py` refuses a review packet when a file is outside the scope, a check result or verdict is for other file content, or three verifier attempts did not pass; `tests/test_agent_run.py`. The `review-packet` workflow compares a pull request with the scope in its packet. It passes a pull request that has no packet.
 - `master` changes through pull requests: the GitHub rulesets.
 - The Brave policy: `.chezmoiscripts/run_after_41-setup-brave-policy.sh` sets it on every apply. No test guards its removal.

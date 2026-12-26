@@ -24,7 +24,7 @@ Command definitions live under:
 
 ## Agent Skills In This Repo
 
-The repo keeps five skills: `jj`, `chezmoi-script-maintainer`, `chezmoi-bootstrap-operator`, `dotfiles-version-refresh`, and `brave-tor-policy-hardening`. Each folder has a `SKILL.md` (frontmatter `name` and `description`, then the instructions) and an optional `references/` folder that the skill loads only when needed. Clients choose a skill from its `name` and `description`; there is no separate routing list. The repo vendors no third-party skills and installs no skill externals or Claude Code plugins.
+The repo keeps six skills: `jj`, `chezmoi-script-maintainer`, `chezmoi-bootstrap-operator`, `dotfiles-version-refresh`, `dotfiles-multi-agent`, and `brave-tor-policy-hardening`. Each folder has a `SKILL.md` (frontmatter `name` and `description`, then the instructions) and an optional `references/` folder that the skill loads only when needed. Clients choose a skill from its `name` and `description`; there is no separate routing list. The repo vendors no third-party skills and installs no skill externals or Claude Code plugins.
 
 ### Shared Skill Tree (`~/.agents/skills/`)
 
@@ -42,6 +42,24 @@ Hooks run outside the sandbox, so a hook may run only files that sandboxed comma
 Claude Code sends the name and description of each skill it can start on every request, so skills you never use still cost tokens. `private_dot_claude/modify_private_settings.json` adds a `skillOverrides` entry of `user-invocable-only` to `~/.claude/settings.json` for each skill in its `$managedSkillOverrides` list that the file does not name yet: the skills that sync from claude.ai (`anthropic-skills:*`, such as the widget builders and the morning brief) and bundled skills that this setup does not use. Claude no longer sees them, and `/name` still runs them. To give Claude one of them again, set its entry to `on`; apply keeps a state you set. `claude-api` stays visible because `/doctor prompt-audit` hands off to it. The Claude Code skills docs say that the `/skills` menu saves to `.claude/settings.local.json`, which this repo tracks, so set states in `~/.claude/settings.json` instead. `claude -p /context` lists the skills in the listing and their token cost without a model call.
 
 For a one-off exception to the tracked client config, use a per-run override, such as `codex -c 'projects."/path/to/repo".trust_level="untrusted"'` or `claude --settings /path/to/settings.json --setting-sources user,project,local`.
+
+### Multi-Agent Runs
+
+The `dotfiles-multi-agent` skill has the workflow: read-only explorers, one lead agent that plans and edits, and a fresh verifier. The agent client is the runtime, so the repo has no orchestrator of its own. The repo owns the parts that must not depend on a model:
+
+- **Contract and evidence.** `scripts/agent-run.py` keeps `spec.json`, `evidence.json`, the logs, the diff and the verdicts in `.agent-runs/<run>/`. It names the exact file content by its Git tree id, so an edit after a check or a verdict makes that result stale. A verdict is for one id of the files and `spec.json`, so a change of the contract makes the verdict stale too. The verifier records its own verdict, and nobody can replace it. It runs only the check forms in `CHECK_FORMS`, and it gives out at most three verifier prompts in one run. A prompt counts as an attempt even if nobody records its verdict. The backup hook sees `./tests/all` in an `agent-run.py run` command too.
+- **Verifier.** `.claude/agents/repo-verifier.md` gives Claude Code an agent type without edit tools. It still has Bash, so the tree id, not the tool list, shows an edit. It points to `references/verifier.md` in the skill, which other clients use directly.
+- **Review packet.** `agent-run.py packet` prints the pull request text: files, criteria with proof, checks, and what nobody verified. The `review-packet` workflow fails when the pull request changes a file outside the scope in its packet. It proves the scope only. The required checks prove the tests, and a person can edit the packet.
+
+Each tool has a risk tier, which existing rules enforce:
+
+| Tier | Actions | Enforced by |
+| --- | --- | --- |
+| Low | Read the repo, search, read CI logs | Read deny rules for credential files |
+| Medium | Edit files, run tests | Sandbox, auto mode, the backup hook, `CHECK_FORMS` |
+| High | Push, open or merge a pull request, `chezmoi apply` | A request from the user, `dotfiles-push`, the `gh` wrapper, ask rules, the `master` rulesets |
+
+No workflow calls a model: that needs an API key in a public repository. All agents use the model of the session. Select a smaller model for a step only after the results show that it is good enough.
 
 ### New Agent Skills
 

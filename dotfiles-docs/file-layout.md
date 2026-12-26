@@ -120,6 +120,9 @@ These paths remain in the source repository and do not render into `$HOME`:
 - `ARCHITECTURE.md`: subsystem and change-routing boundaries.
 - `plans/README.md`: planning workflow.
 - `private_dot_agents/private_skills/`: canonical shared skill source.
+- `scripts/agent-run.py`: contract, evidence and verdicts of a multi-agent run. Its state is in
+  `.agent-runs/`, which Git and chezmoi ignore.
+- `.claude/agents/`: Claude Code agent types for this repo only.
 - `private_dot_codex/` and `private_dot_claude/`: client-specific rendering and
   configuration.
 
