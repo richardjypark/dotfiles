@@ -9,5 +9,5 @@ locked_scopes = ["global"]
 fzf = "0.76.0"
 jj = "0.48.0"
 ripgrep = "16.0.0"
-starship = "1.28.0"
+starship = "1.28.1"
 uv = "0.14.0"
