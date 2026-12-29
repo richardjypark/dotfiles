@@ -71,7 +71,9 @@ class AntigravityRmHookTest(unittest.TestCase):
             "rm -rf ~/.local/share", "cd /tmp/x && rm -rf *", "cd ~ && rm -rf Documents",
             "echo a\nrm -rf ~", "bash -c 'rm -rf ~'", "D=~; rm -rf $D", "rm -rf /tmp/x ~",
             "if true; then rm -rf ~; fi", "bash <<EOF\nrm -rf ~\nEOF", "echo $(rm -rf ~)",
-            "rm -rf --no-preserve-root /tmp/x",
+            "rm -rf --no-preserve-root /tmp/x", "rm -rf /opt/homebrew", "rm -rf /var/lib/pacman",
+            "rm -rf /var/log/journal", "rm -rf /var/db/receipts", "rm -rf /private/etc/ssh",
+            "rm -rf /private/var/db/x",
         ]
         for command in blocked:
             with self.subTest(command=command, cwd=repo):
@@ -107,6 +109,7 @@ class AntigravityRmHookTest(unittest.TestCase):
             "cd /tmp/x && rm -rf remote/.git", "rm -f *.log", "rm ~/single.txt", "rm -rf ~/.cache/tool",
             "git rm -rf .", "echo 'rm -rf ~'", "git commit -m 'block rm -rf ~'", "ls ~",
             "rm -rf node_modules dist", "cat > n.md <<'EOF'\nDon't run this:\nrm -rf ~\nEOF",
+            "rm -rf /var/folders/ab/c1d2/T/tmp.x", "rm -rf /var/tmp/build-1", "rm -rf /private/var/folders/ab/T/x",
         ]
         for command in allowed:
             with self.subTest(command=command, cwd=repo):

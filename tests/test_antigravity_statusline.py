@@ -45,6 +45,9 @@ AGY_MANAGED_DENY = [
     "command(git clean)",
     "command(git push --force)",
     "command(git push -f)",
+    r"command(regex:git push (--force|-f|\+).*)",
+    r"command(regex:git push \S+ (--force|-f|\+).*)",
+    r"command(regex:git push \S+ \S+ (--force|-f|\+).*)",
 ]
 
 

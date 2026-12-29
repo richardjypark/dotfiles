@@ -383,6 +383,9 @@ jq = "1.7.1"
             "command(git clean)",
             "command(git push --force)",
             "command(git push -f)",
+            r"command(regex:git push (--force|-f|\+).*)",
+            r"command(regex:git push \S+ (--force|-f|\+).*)",
+            r"command(regex:git push \S+ \S+ (--force|-f|\+).*)",
         ]
         live = json.dumps({
             "model": "gemini-4-neon",
@@ -505,6 +508,9 @@ jq = "1.7.1"
             "command(git clean)",
             "command(git push --force)",
             "command(git push -f)",
+            r"command(regex:git push (--force|-f|\+).*)",
+            r"command(regex:git push \S+ (--force|-f|\+).*)",
+            r"command(regex:git push \S+ \S+ (--force|-f|\+).*)",
         ]
         live = (
             '{\n "colorScheme": "dark",\n'

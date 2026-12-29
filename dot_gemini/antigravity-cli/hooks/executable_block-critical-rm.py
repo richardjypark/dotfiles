@@ -24,8 +24,8 @@ SEPARATORS = ";&|()\n`"
 KEYWORDS = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until", "time"}
 TEXT_ONLY = {"echo", "printf", "grep", "rg", "git", "jj", "man", "which", "type"}
 SHELLS = {"bash", "sh", "zsh", "dash", "eval", "su"}
-SYSTEM = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr",
-          "/Library", "/System")
+SYSTEM = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/opt", "/proc", "/sbin", "/sys", "/usr",
+          "/var/db", "/var/lib", "/var/log", "/Library", "/System", "/private/etc", "/private/var/db")
 HEREDOC = re.compile(r"^(?P<head>[^\n]*<<-?\s*(['\"]?)(?P<tag>\w+)\2[^\n]*\n)(?P<body>.*?)^\t*(?P=tag)[ \t]*$",
                      re.MULTILINE | re.DOTALL)
 SHELL_WORD = re.compile(r"\b(bash|sh|zsh|dash)\b")

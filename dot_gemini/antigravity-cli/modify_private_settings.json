@@ -43,7 +43,10 @@
       "command(git reset --hard)"
       "command(git clean)"
       "command(git push --force)"
-      "command(git push -f)" -}}
+      "command(git push -f)"
+      "command(regex:git push (--force|-f|\\+).*)"
+      "command(regex:git push \\S+ (--force|-f|\\+).*)"
+      "command(regex:git push \\S+ \\S+ (--force|-f|\\+).*)" -}}
 {{- $fresh := not (.chezmoi.stdin | trim) -}}
 {{- $settings := fromJson (ternary "{}" .chezmoi.stdin $fresh) -}}
 {{- if not (kindIs "map" $settings) -}}

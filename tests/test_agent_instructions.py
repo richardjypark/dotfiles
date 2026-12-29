@@ -80,6 +80,9 @@ class AgentInstructionPolicyTest(unittest.TestCase):
             '"command(git clean)"',
             '"command(git push --force)"',
             '"command(git push -f)"',
+            r'"command(regex:git push (--force|-f|\\+).*)"',
+            r'"command(regex:git push \\S+ (--force|-f|\\+).*)"',
+            r'"command(regex:git push \\S+ \\S+ (--force|-f|\\+).*)"',
         ):
             self.assertIn(token, template)
         hooks = (REPO_ROOT / "dot_gemini/config/modify_hooks.json").read_text(encoding="utf-8")
