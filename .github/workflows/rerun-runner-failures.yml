@@ -7,6 +7,7 @@ on:
       - repository-validation
       - secret-scan
       - maintenance-policy
+      - macos-arm64
     types:
       - completed
   workflow_dispatch:

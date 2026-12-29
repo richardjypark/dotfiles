@@ -48,8 +48,11 @@ This repo checks both file names and secret values:
    manual dispatch, a second job, `github-text`, runs
    `scripts/scan-github-text.py`. It scans text that exists only on GitHub with
    the same rules: issue and pull request titles and bodies, issue, review and
-   commit comments, and the logs of the Actions runs of the last eight days. It
-   prints only the rule, the GitHub link and the line, and fails on a finding.
+   commit comments, and the logs of the Actions runs of the last eight days,
+   without the runs that GitHub skipped. It prints only the rule, the GitHub
+   link and the line. It fails on a finding, and also when GitHub refuses a
+   download after four attempts. It leaves out logs that GitHub no longer has
+   and log files larger than 64 MiB.
    The secret rules do not read pull request review summaries, the wiki or
    Actions artifacts. For new text by you and your bots, the job also applies
    the rules for [private references](#private-references). A finding in a log

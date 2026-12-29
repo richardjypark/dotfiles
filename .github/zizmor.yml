@@ -5,3 +5,7 @@ rules:
       # GitHub API metadata, and never execute pull request code.
       - maintenance-policy.yml
       - rerun-runner-failures.yml
+  self-repository:
+    ignore:
+      # The pinned actionlint accepts only the ./ form of a local workflow.
+      - macos-arm64.yml

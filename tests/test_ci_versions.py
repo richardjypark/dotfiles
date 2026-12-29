@@ -62,10 +62,15 @@ class CiVersionTest(unittest.TestCase):
         self.assertRegex((workflows / "secret-scan.yml").read_text(),
                          r"cache-dependency-path: \|\n\s+\.github/tools/go\.sum\n\s+\.github/workflows/secret-scan\.yml\n")
 
-    def test_pull_requests_use_intel_macos_and_pushes_use_apple_silicon(self):
+    def test_pull_requests_use_intel_macos_and_only_the_newest_commit_uses_apple_silicon(self):
         text = (ROOT / ".github/workflows/repository-validation.yml").read_text()
-        self.assertIn("os: [ubuntu-24.04, macos-26]\n", text)
-        self.assertIn("matrix.os == 'macos-26' && github.event_name != 'push' && 'macos-26-intel' || matrix.os", text)
+        self.assertIn("""os: ${{ fromJSON(inputs.apple-silicon && '["macos-26"]' || github.event_name == 'push' && """
+                      """'["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-26"]') }}\n""", text)
+        self.assertIn("matrix.os == 'macos-26' && !inputs.apple-silicon && 'macos-26-intel' || matrix.os", text)
+        text = (ROOT / ".github/workflows/macos-arm64.yml").read_text()
+        self.assertIn("concurrency:\n  group: macos-arm64\n  cancel-in-progress: true\n", text)
+        self.assertIn("uses: ./.github/workflows/repository-validation.yml\n    with:\n      apple-silicon: true\n", text)
+        self.assertNotIn("pull_request", text)
 
     def test_ci_binaries_manifest_and_offline_installer(self):
         manifest = ROOT / ".github/tools/ci-binaries.toml"

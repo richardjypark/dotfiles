@@ -7,6 +7,12 @@ on:
       - master
       - main
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      apple-silicon:
+        description: Run only the macOS job, on Apple silicon
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -20,12 +26,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26]
+        os: ${{ fromJSON(inputs.apple-silicon && '["macos-26"]' || github.event_name == 'push' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-26"]') }}
     # GitHub often has no free macOS arm64 runner, so the required macOS check
-    # uses the Intel image of the same macOS version. A push to the default
-    # branch tests Apple silicon after the merge, where a queue blocks nothing.
-    # Its Linux job saves the caches that pull requests restore.
-    runs-on: ${{ matrix.os == 'macos-26' && github.event_name != 'push' && 'macos-26-intel' || matrix.os }}
+    # uses the Intel image of the same macOS version. The macos-arm64 workflow
+    # calls this one to test Apple silicon after a merge, where a queue blocks
+    # nothing. A push to the default branch runs only the Linux job, which saves
+    # the caches that pull requests restore.
+    runs-on: ${{ matrix.os == 'macos-26' && !inputs.apple-silicon && 'macos-26-intel' || matrix.os }}
     timeout-minutes: 20
     permissions:
       contents: read

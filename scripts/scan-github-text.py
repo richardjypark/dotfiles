@@ -8,6 +8,7 @@ only, never the scanned text.
 """
 
 import argparse
+import concurrent.futures
 import datetime
 import importlib.util
 import io
@@ -18,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +32,9 @@ TIME = "%Y-%m-%dT%H:%M:%SZ"
 SCAN_DAYS, OLD_DAYS = 6, 8
 MISSING = (b"(HTTP 404)", b"(HTTP 410)")
 MAX_LOG_BYTES = 64 * 1024 * 1024
+DOWNLOADS = 6
+MAX_LISTED_RUNS = 1000
+RETRY_SECONDS = (5, 20, 60)
 
 
 def gh(*args):
@@ -50,6 +55,11 @@ def api_pages(path):
 
 
 def api_bytes(path):
+    for seconds in RETRY_SECONDS:
+        try:
+            return gh(path)
+        except SystemExit:
+            time.sleep(seconds)
     return gh(path)
 
 
@@ -71,15 +81,26 @@ def collect_text(pages, repository, out):
     return index
 
 
-def collect_logs(pages, fetch, repository, out, since, current_run):
-    index, runs = {}, 0
-    for run in pages(f"repos/{repository}/actions/runs?per_page=100&created=%3E%3D{since.isoformat()}"):
-        if str(run["id"]) == str(current_run) or run.get("status") != "completed":
-            continue
+def runs_since(pages, repository, since, today):
+    """List the runs of each day apart, because GitHub gives at most 1000 runs for one filter."""
+    runs = {}
+    for offset in range((today - since).days + 1):
+        day = since + datetime.timedelta(days=offset)
+        created = f"%3E%3D{day}" if day == today else str(day)
+        listed = pages(f"repos/{repository}/actions/runs?per_page=100&created={created}")
+        if len(listed) >= MAX_LISTED_RUNS:
+            raise SystemExit(f"GitHub lists too many runs for {day}; the scan would not be complete")
+        runs.update((run["id"], run) for run in listed)
+    return list(runs.values())
+
+
+def collect_logs(pages, fetch, repository, out, since, current_run, today):
+    """Save the logs of each completed run. A run with the conclusion "skipped" ran no job, so it has no text."""
+    def save(run):
         data = fetch(f"repos/{repository}/actions/runs/{int(run['id'])}/logs")
         if not data:
-            continue
-        runs += 1
+            return None
+        files = {}
         target = out / "logs" / str(int(run["id"]))
         target.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -89,8 +110,17 @@ def collect_logs(pages, fetch, repository, out, since, current_run):
                 name = re.sub(r"[^A-Za-z0-9_.-]", "_", member.filename)[-100:]
                 path = target / f"{number}-{name}"
                 path.write_bytes(archive.read(member))
-                index[path.relative_to(out).as_posix()] = run["html_url"]
-    return index, runs
+                files[path.relative_to(out).as_posix()] = run["html_url"]
+        return files
+
+    wanted = [run for run in runs_since(pages, repository, since, today)
+              if str(run["id"]) != str(current_run) and run.get("status") == "completed" and run.get("conclusion") != "skipped"]
+    pool = concurrent.futures.ThreadPoolExecutor(DOWNLOADS)
+    try:
+        saved = [files for files in pool.map(save, wanted) if files is not None]
+    finally:
+        pool.shutdown(cancel_futures=True)
+    return {name: url for files in saved for name, url in files.items()}, len(saved)
 
 
 def scan(gitleaks, config, out):
@@ -216,9 +246,10 @@ def run(repository, days, gitleaks, config, out, pages=api_pages, fetch=api_byte
     if out.exists() and any(out.iterdir()):
         raise SystemExit("the work directory must be new or empty")
     out.mkdir(parents=True, exist_ok=True)
-    since = (today or datetime.date.today()) - datetime.timedelta(days=days)
+    today = today or datetime.datetime.now(datetime.timezone.utc).date()
+    since = today - datetime.timedelta(days=days)
     index = collect_text(pages, repository, out)
-    logs, runs = collect_logs(pages, fetch, repository, out, since, current_run)
+    logs, runs = collect_logs(pages, fetch, repository, out, since, current_run, today)
     texts = len(index)
     index.update(logs)
     new, _ = changes(pages, repository, f"{since}T00:00:00Z", own_only=True)

@@ -11,6 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest import mock
 import zipfile
 
 from lib.temp import temporary_directory
@@ -85,7 +86,8 @@ class ScanGitHubTextTest(unittest.TestCase):
         logs = {f"repos/{REPO}/actions/runs/1/logs": zipped({"build/1_step.txt": "hello", "../../escape.txt": "x"})}
         github = FakeGitHub(runs, logs)
         self.out.mkdir()
-        index, count = scanner.collect_logs(github.pages, github.fetch, REPO, self.out, datetime.date(2026, 12, 5), "2")
+        index, count = scanner.collect_logs(github.pages, github.fetch, REPO, self.out, datetime.date(2026, 12, 5), "2",
+                                            datetime.date(2026, 12, 7))
         self.assertEqual(count, 1)
         self.assertEqual(set(index.values()), {"https://example.invalid/runs/1"})
         self.assertNotIn(f"repos/{REPO}/actions/runs/2/logs", github.paths)
@@ -93,7 +95,42 @@ class ScanGitHubTextTest(unittest.TestCase):
         for name in index:
             self.assertTrue((self.out / name).resolve().is_relative_to(self.out.resolve()), name)
         self.assertFalse((self.temp / "escape.txt").exists())
-        self.assertIn("created=%3E%3D2026-12-05", github.paths[0])
+        self.assertEqual([path.split("created=")[1] for path in github.paths[:3]], ["2026-12-05", "2026-12-06", "%3E%3D2026-12-07"])
+        self.assertEqual(github.paths.count(f"repos/{REPO}/actions/runs/1/logs"), 1)
+
+    def test_skipped_runs_are_not_downloaded_and_every_other_run_is(self):
+        runs = [{"id": number, "status": "completed", "conclusion": "skipped" if number % 3 == 0 else "failure",
+                 "html_url": f"https://example.invalid/runs/{number}"} for number in range(1, 41)]
+        logs = {f"repos/{REPO}/actions/runs/{run['id']}/logs": zipped({"a.txt": str(run["id"])}) for run in runs}
+        github = FakeGitHub(runs, logs)
+        self.out.mkdir()
+        index, count = scanner.collect_logs(github.pages, github.fetch, REPO, self.out, datetime.date(2026, 12, 5), "",
+                                            datetime.date(2026, 12, 5))
+        wanted = {run["html_url"] for run in runs if run["conclusion"] != "skipped"}
+        self.assertEqual((count, set(index.values()), len(github.paths)), (len(wanted), wanted, len(wanted) + 1))
+        for name, url in index.items():
+            self.assertEqual((self.out / name).read_text(), url.rsplit("/", 1)[1])
+
+    def test_a_day_with_too_many_runs_stops_the_scan(self):
+        github = FakeGitHub([{"id": number, "status": "completed", "conclusion": "skipped"} for number in range(1000)])
+        with self.assertRaisesRegex(SystemExit, "would not be complete"):
+            scanner.collect_logs(github.pages, github.fetch, REPO, self.out, datetime.date(2026, 12, 5), "", datetime.date(2026, 12, 5))
+
+    def test_a_refused_download_is_tried_again_and_then_stops_the_scan(self):
+        refused = subprocess.CompletedProcess([], 1, b"", b"gh: API rate limit exceeded (HTTP 403)")
+        passed = subprocess.CompletedProcess([], 0, zipped({"a.txt": "x"}), b"")
+        runs = [{"id": 1, "status": "completed", "conclusion": "success", "html_url": "https://example.invalid/runs/1"}]
+        for answers, complete in (([refused, passed], True), ([refused] * 4, False)):
+            out = self.temp / f"work-{complete}"
+            with mock.patch.object(scanner.subprocess, "run", side_effect=answers) as calls, \
+                    mock.patch.object(scanner.time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
+                collect = lambda: scanner.collect_logs(FakeGitHub(runs).pages, scanner.api_bytes, REPO, out,
+                                                       datetime.date(2026, 12, 5), "", datetime.date(2026, 12, 5))
+                if complete:
+                    self.assertEqual(collect()[1], 1)
+                else:
+                    self.assertRaisesRegex(SystemExit, "failed with status 1", collect)
+            self.assertEqual(calls.call_count, len(answers))
 
     def test_report_names_rules_and_locations_only(self):
         findings = [{"RuleID": "openrouter-api-key", "File": "./issues/7.txt", "StartLine": 1, "Secret": SECRET, "Match": SECRET},
