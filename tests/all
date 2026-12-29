@@ -28,6 +28,10 @@ TESTS_JOBS="${TESTS_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 case "$TESTS_JOBS" in
     '' | *[!0-9]* | 0) TESTS_JOBS=1 ;;
 esac
+TESTS_SUITE_SECONDS="${TESTS_SUITE_SECONDS:-480}"
+case "$TESTS_SUITE_SECONDS" in
+    '' | *[!0-9]* | 0) TESTS_SUITE_SECONDS=480 ;;
+esac
 
 SUITE_COUNT=0
 SUITE_NAMES=()
@@ -65,7 +69,7 @@ run_suite() {
     done
     (
         started="$(date +%s)"
-        "$@" > "$SUITE_LOG_DIR/$index.log" 2>&1 < /dev/null
+        python3 "$REPO_ROOT/tests/lib/suite-limit.py" "$TESTS_SUITE_SECONDS" 10 "$@" > "$SUITE_LOG_DIR/$index.log" 2>&1 < /dev/null
         status=$?
         printf '%s\n' "$(($(date +%s) - started))" > "$SUITE_LOG_DIR/$index.seconds"
         printf '%s\n' "$status" > "$SUITE_LOG_DIR/$index.status"
@@ -133,8 +137,12 @@ if ! python3 -c 'import yaml' >/dev/null 2>&1; then
     fi
 fi
 
+run_suite "multi-agent run contract" python3 "$REPO_ROOT/tests/test_agent_run.py"
+for group in PrivateReferences CommandText PrivateNames PublicationGuards CloneSetup; do
+    run_suite "publication guards: $group" python3 "$REPO_ROOT/tests/test_publication_guards.py" "$group"
+done
+run_suite "suite time limit" python3 "$REPO_ROOT/tests/test_suite_runner.py"
 run_suite "temporary directory safety" python3 "$REPO_ROOT/tests/test_temp_safety.py"
-run_suite "publication privacy guards" python3 "$REPO_ROOT/tests/test_publication_guards.py"
 run_suite "gitleaks custom rules" python3 "$REPO_ROOT/tests/test_gitleaks_rules.py"
 run_suite "GitHub text secret scan" python3 "$REPO_ROOT/tests/test_scan_github_text.py"
 run_suite "shell syntax" "$REPO_ROOT/tests/syntax"
@@ -164,7 +172,6 @@ run_suite "Quickshell log prune" bash "$REPO_ROOT/tests/test-quickshell-log-prun
 run_suite "Rex server" bash "$REPO_ROOT/tests/test-rex-server.sh"
 run_suite "private skills hook" bash "$REPO_ROOT/tests/test-private-skills.sh"
 run_suite "health check" python3 "$REPO_ROOT/tests/test_health_check.py"
-run_suite "multi-agent run contract" python3 "$REPO_ROOT/tests/test_agent_run.py"
 run_suite "agent instruction policy" python3 "$REPO_ROOT/tests/test_agent_instructions.py"
 run_host_neutral_suite run_suite "comment ratchet" python3 "$REPO_ROOT/tests/test_comment_ratchet.py"
 run_suite "managed package layout" python3 "$REPO_ROOT/tests/test_managed_package_layout.py"
