@@ -365,6 +365,24 @@ jq = "1.7.1"
             "read_file(~/.aws/credentials)",
             "read_file(~/.codex/auth.json)",
             "read_file(~/.claude/.credentials.json)",
+            "command(sudo)",
+            "command(su)",
+            "command(dd)",
+            "command(mkfs)",
+            r"command(regex:mkfs\..+)",
+            "command(wipefs)",
+            "command(shred)",
+            "command(fdisk)",
+            "command(sfdisk)",
+            "command(parted)",
+            "command(gdisk)",
+            "command(diskutil eraseDisk)",
+            "command(diskutil eraseVolume)",
+            "command(diskutil partitionDisk)",
+            "command(git reset --hard)",
+            "command(git clean)",
+            "command(git push --force)",
+            "command(git push -f)",
         ]
         live = json.dumps({
             "model": "gemini-4-neon",
@@ -373,7 +391,7 @@ jq = "1.7.1"
             "toolPermission": "always-proceed",
             "permissions": {
                 "allow": ["Read", "command(git)", "command(*)", "command", "unsandboxed(*)", "write_file(*)"],
-                "deny": ["command(sudo)"],
+                "deny": ["command(custom-tool)", "command(sudo)"],
             },
             "statusLine": {
                 "type": "command",
@@ -396,7 +414,10 @@ jq = "1.7.1"
         self.assertIs(settings["useG1Credits"], True)
         self.assertNotIn("toolPermission", settings)
         self.assertEqual(settings["permissions"]["allow"], ["Read", "command(git)"])
-        self.assertEqual(settings["permissions"]["deny"], ["command(sudo)"] + managed_deny)
+        self.assertEqual(
+            settings["permissions"]["deny"],
+            ["command(custom-tool)", "command(sudo)"] + [rule for rule in managed_deny if rule != "command(sudo)"],
+        )
         self.assertEqual(
             settings["statusLine"],
             {
@@ -466,11 +487,29 @@ jq = "1.7.1"
             "read_file(~/.aws/credentials)",
             "read_file(~/.codex/auth.json)",
             "read_file(~/.claude/.credentials.json)",
+            "command(sudo)",
+            "command(su)",
+            "command(dd)",
+            "command(mkfs)",
+            r"command(regex:mkfs\..+)",
+            "command(wipefs)",
+            "command(shred)",
+            "command(fdisk)",
+            "command(sfdisk)",
+            "command(parted)",
+            "command(gdisk)",
+            "command(diskutil eraseDisk)",
+            "command(diskutil eraseVolume)",
+            "command(diskutil partitionDisk)",
+            "command(git reset --hard)",
+            "command(git clean)",
+            "command(git push --force)",
+            "command(git push -f)",
         ]
         live = (
             '{\n "colorScheme": "dark",\n'
             ' "permissions": {\n  "deny": [\n'
-            + ',\n'.join(f'   "{rule}"' for rule in managed_deny)
+            + ',\n'.join(f'   {json.dumps(rule)}' for rule in managed_deny)
             + '\n  ]\n },\n'
             ' "statusLine": {\n'
             '  "stack_with_default": true,\n'

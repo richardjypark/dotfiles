@@ -66,8 +66,24 @@ class AgentInstructionPolicyTest(unittest.TestCase):
         template = (REPO_ROOT / "dot_gemini/antigravity-cli/modify_private_settings.json").read_text(
             encoding="utf-8"
         )
-        for token in ('"always-proceed"', '"turbo"', '"command(*)"', '"unsandboxed(*)"', '"read_file(~/.git-credentials)"'):
+        for token in (
+            '"always-proceed"',
+            '"turbo"',
+            '"command(*)"',
+            '"unsandboxed(*)"',
+            '"read_file(~/.git-credentials)"',
+            '"command(sudo)"',
+            '"command(dd)"',
+            '"command(mkfs)"',
+            '"command(regex:mkfs\\\\..+)"',
+            '"command(git reset --hard)"',
+            '"command(git clean)"',
+            '"command(git push --force)"',
+            '"command(git push -f)"',
+        ):
             self.assertIn(token, template)
+        hooks = (REPO_ROOT / "dot_gemini/config/modify_hooks.json").read_text(encoding="utf-8")
+        self.assertIn("block-critical-rm.py", hooks)
 
     def test_repo_local_claude_allowlist_keeps_sandbox_prompts(self) -> None:
         settings = json.loads(
