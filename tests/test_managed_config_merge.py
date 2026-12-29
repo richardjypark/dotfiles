@@ -348,7 +348,7 @@ jq = "1.7.1"
             subprocess.run(command + ["apply", "--no-tty"], env=env, check=True, capture_output=True)
             created = json.loads(target.read_text())
             self.assertEqual(created["model"], "claude-opus-5-6")
-            self.assertEqual(created["modelSettings"], {"claude-opus-5-6": {"effortLevel": "low"}})
+            self.assertEqual(created["modelSettings"], {"claude-opus-5-6": {"effortLevel": "medium"}})
             self.assertIs(created["skipDangerousModePermissionPrompt"], False)
             self.assertEqual(created["permissions"]["deny"], deny)
             self.assertEqual(created["autoMode"]["allow"], ["$defaults", tests_allow])
