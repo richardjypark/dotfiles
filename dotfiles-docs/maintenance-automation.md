@@ -11,9 +11,10 @@ until the command finishes. An update error stops the command.
 
 ## Current delivery
 
-The workflow `safe-daily-updates` runs every day at 08:23 UTC and on manual
-dispatch. Each run reports updates. When `DOTFILES_MAINTENANCE_PUBLISH=true`, a
-run with an eligible update creates or refreshes one pull request. A
+The workflow `safe-daily-updates` runs every day and on manual dispatch. Its
+schedule is 08:23 UTC, but GitHub can start a scheduled run many hours late: 6
+to 21 hours in December 2026. A late run does no harm. Each run reports updates.
+When `DOTFILES_MAINTENANCE_PUBLISH=true`, a run with an eligible update creates or refreshes one pull request. A
 `publish=true` dispatch does the same at once. The workflow does not apply home
 files. Automatic merge remains off unless its repository variable is explicitly
 set.
@@ -53,16 +54,20 @@ date with the default branch. Three conditions stop it:
   annotation can report macOS arm64 capacity constraints. Do not cancel a
   queued run: the annotation of a manual cancel does not show a runner fault,
   so the automatic rerun does not start. For this reason, the required
-  `validation (macos-26)` check runs on the `macos-26-intel` image, and only a
-  push to the default branch tests Apple silicon. An arm64 fault thus shows
-  after the merge: read the `repository-validation` run of the push. If a run was cancelled by hand, run
+  `validation (macos-26)` check runs on the `macos-26-intel` image, and only the
+  `macos-arm64` workflow tests Apple silicon. It runs after each push to the
+  default branch and once a day. A newer commit cancels the run of an older
+  one, so one failure can come from any merge after the last good run. From
+  22 to 27 December 2026, before this workflow, 28 of 54 pushes needed a
+  rerun, and 11 stayed red. If a run was cancelled by hand, run
   `gh run rerun <run-id> --failed`. The `rerun-runner-failures` workflow
-  starts when `repository-validation`, `secret-scan` or `maintenance-policy`
-  completes with a failure or a cancellation. It reruns only a job whose
+  starts when `repository-validation`, `secret-scan`, `maintenance-policy`
+  or `macos-arm64` completes with a failure or a cancellation. It reruns only a job whose
   annotation shows a hosted runner fault
   (`scripts/rerun-runner-failures.py`), at most two times
   for each run. It does not rerun a test failure, a run that a newer push
-  cancelled, or a run of a closed pull request or of an old head commit. A
+  cancelled, a run of a closed pull request or of an old head commit, or a
+  `macos-arm64` run of an old default-branch commit. A
   manual dispatch with `run_id` only reports.
 - **Behind the default branch.** The daily maintenance run updates its own
   pull request. For Dependabot, comment `@dependabot rebase`. For other

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Check which failed workflow jobs get an automatic rerun after a hosted runner fault."""
 
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("rerun", ROOT / "scripts/rerun-runner-failures.py")
@@ -93,6 +96,25 @@ class DecideTest(unittest.TestCase):
         result = rerun.decide(run(event="push"), None, [job(1, "x", "cancelled")], notes({1: [NOT_ACQUIRED]}))
         self.assertEqual(result["action"], "rerun-job")
 
+    def test_skips_an_older_commit_when_only_the_newest_one_is_tested(self):
+        jobs, found = [job(1, "x", "cancelled")], notes({1: [NOT_ACQUIRED]})
+        result = rerun.decide(run(event="push"), None, jobs, found, "b" * 40)
+        self.assertEqual((result["action"], "newer commit" in result["reason"]), ("skip", True))
+        self.assertEqual(rerun.decide(run(event="push"), None, jobs, found, HEAD)["action"], "rerun-job")
+
+    def test_reads_the_newest_commit_only_for_the_apple_silicon_workflow(self):
+        self.assertTrue((ROOT / rerun.NEWEST_COMMIT_ONLY).is_file())
+        for path, action in ((rerun.NEWEST_COMMIT_ONLY, "no rerun"), (".github/workflows/secret-scan.yml", "Would rerun x")):
+            answers = {"repos/o/r/actions/runs/7": run(event="push", path=path), "repos/o/r": {"default_branch": "master"},
+                       "repos/o/r/commits/master": {"sha": "b" * 40},
+                       "repos/o/r/actions/runs/7/attempts/1/jobs?per_page=100": {"jobs": [job(1, "x", "cancelled")]},
+                       "repos/o/r/check-runs/1/annotations?per_page=100": [{"message": NOT_ACQUIRED}]}
+            output = io.StringIO()
+            with mock.patch.object(rerun, "gh", answers.__getitem__), contextlib.redirect_stdout(output), \
+                    mock.patch("sys.argv", ["rerun", "--repository", "o/r", "--run-id", "7"]):
+                rerun.main()
+            self.assertIn(action, output.getvalue())
+
     def test_reads_annotations_only_for_failed_jobs(self):
         asked = []
 
@@ -114,8 +136,8 @@ class WorkflowTest(unittest.TestCase):
     def setUp(self):
         self.text = WORKFLOW.read_text()
 
-    def test_watches_every_workflow_that_reports_a_required_check(self):
-        for name in ("repository-validation", "secret-scan", "maintenance-policy"):
+    def test_watches_the_required_checks_and_the_apple_silicon_run(self):
+        for name in ("repository-validation", "secret-scan", "maintenance-policy", "macos-arm64"):
             self.assertIn(name, self.text)
             self.assertIn(f"name: {name}\n", (ROOT / f".github/workflows/{name}.yml").read_text())
 

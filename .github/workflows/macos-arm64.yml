@@ -1,0 +1,28 @@
+# Tests the newest commit of the default branch on Apple silicon. GitHub often
+# has no free runner, so a newer commit takes the place of an older one in the
+# queue, and the daily run tests the commit again after a runner fault. No
+# required check waits for this workflow.
+name: macos-arm64
+
+on:
+  push:
+    branches:
+      - master
+  schedule:
+    - cron: '43 11 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: macos-arm64
+  cancel-in-progress: true
+
+jobs:
+  apple-silicon:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/repository-validation.yml
+    with:
+      apple-silicon: true

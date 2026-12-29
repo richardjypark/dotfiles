@@ -13,6 +13,7 @@ RUNNER_FAULTS = (
 FAILED = {"failure", "cancelled"}
 PULL_REQUEST_EVENTS = {"pull_request", "pull_request_target"}
 MAX_ATTEMPT = 2
+NEWEST_COMMIT_ONLY = ".github/workflows/macos-arm64.yml"
 
 
 def gh(path, method="GET"):
@@ -27,7 +28,7 @@ def runner_fault(annotations):
     return any(fault in (note.get("message") or "") for note in annotations for fault in RUNNER_FAULTS)
 
 
-def blocked_reason(run, pull):
+def blocked_reason(run, pull, tip):
     if run["status"] != "completed":
         return "the run has not completed"
     if run["conclusion"] not in FAILED:
@@ -41,11 +42,13 @@ def blocked_reason(run, pull):
             return f"pull request #{pull['number']} is {pull['state']}"
         if pull["head"]["sha"] != run["head_sha"]:
             return f"pull request #{pull['number']} has a newer head"
+    if tip and tip != run["head_sha"]:
+        return "the default branch has a newer commit, and a rerun would cancel its run"
     return None
 
 
-def decide(run, pull, jobs, annotations_for):
-    reason = blocked_reason(run, pull)
+def decide(run, pull, jobs, annotations_for, tip=None):
+    reason = blocked_reason(run, pull, tip)
     if reason:
         return {"action": "skip", "reason": reason, "jobs": []}
     faulty = [job for job in jobs if job["conclusion"] in FAILED and runner_fault(annotations_for(job["id"]))]
@@ -75,8 +78,11 @@ def main():
     run = gh(f"{base}/actions/runs/{args.run_id}")
     numbers = [pull["number"] for pull in run.get("pull_requests") or []]
     pull = gh(f"{base}/pulls/{numbers[0]}") if run["event"] in PULL_REQUEST_EVENTS and len(numbers) == 1 else None
+    tip = None
+    if run["path"].split("@")[0] == NEWEST_COMMIT_ONLY:
+        tip = gh(f"{base}/commits/{gh(base)['default_branch']}")["sha"]
     jobs = gh(f"{base}/actions/runs/{args.run_id}/attempts/{run['run_attempt']}/jobs?per_page=100")["jobs"]
-    result = decide(run, pull, jobs, lambda job_id: gh(f"{base}/check-runs/{job_id}/annotations?per_page=100"))
+    result = decide(run, pull, jobs, lambda job_id: gh(f"{base}/check-runs/{job_id}/annotations?per_page=100"), tip)
     applied = args.apply and result["action"] != "skip"
     if applied:
         gh(f"{base}/{result['path']}", method="POST")
