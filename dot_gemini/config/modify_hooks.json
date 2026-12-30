@@ -1,29 +1,35 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /*
-  Keep the "sandbox-first" hook in ~/.gemini/config/hooks.json, the global hook
-  file of Antigravity CLI. It runs basic read commands in the sandbox, so Auto
-  mode does not ask for them. Other hooks stay. "enabled": false on this hook
-  also stays, so /hooks can turn it off.
+  Keep the "sandbox-first" and "block-critical-rm" hooks in
+  ~/.gemini/config/hooks.json, the global hook file of Antigravity CLI.
+  "sandbox-first" runs basic read commands in the sandbox, so Auto mode does
+  not review them or ask for them; its "enabled" value stays, so /hooks can
+  turn it off. "block-critical-rm" blocks a recursive rm of critical targets
+  and stays active on every apply. Other hooks stay.
   Invalid JSON or a non-object JSON document fails closed: apply stops, names
   the file, and does not change it. A file that apply changes is written again
   with sorted keys.
 */ -}}
-{{- $command := "python3 -I ~/.gemini/antigravity-cli/hooks/sandbox-first.py" -}}
+{{- $sandboxCommand := "python3 -I ~/.gemini/antigravity-cli/hooks/sandbox-first.py" -}}
+{{- $rmCommand := "python3 -I ~/.gemini/antigravity-cli/hooks/block-critical-rm.py" -}}
 {{- $fresh := not (.chezmoi.stdin | trim) -}}
 {{- $hooks := fromJson (ternary "{}" .chezmoi.stdin $fresh) -}}
 {{- if not (kindIs "map" $hooks) -}}
 {{-   fail "hooks.json must be a JSON object" -}}
 {{- end -}}
 {{- $before := toJson $hooks -}}
-{{- $handler := dict "type" "command" "command" $command "timeout" 10 -}}
-{{- $hook := dict "PreToolUse" (list (dict "matcher" "run_command" "hooks" (list $handler))) -}}
+{{- $sandboxHandler := dict "type" "command" "command" $sandboxCommand "timeout" 10 -}}
+{{- $sandboxHook := dict "PreToolUse" (list (dict "matcher" "run_command" "hooks" (list $sandboxHandler))) -}}
 {{- $current := get $hooks "sandbox-first" -}}
 {{- if kindIs "map" $current -}}
 {{-   if hasKey $current "enabled" -}}
-{{-     $_ := set $hook "enabled" (get $current "enabled") -}}
+{{-     $_ := set $sandboxHook "enabled" (get $current "enabled") -}}
 {{-   end -}}
 {{- end -}}
-{{- $_ := set $hooks "sandbox-first" $hook -}}
+{{- $_ := set $hooks "sandbox-first" $sandboxHook -}}
+{{- $rmHandler := dict "type" "command" "command" $rmCommand "timeout" 10 -}}
+{{- $rmHook := dict "PreToolUse" (list (dict "matcher" "run_command" "hooks" (list $rmHandler))) -}}
+{{- $_ := set $hooks "block-critical-rm" $rmHook -}}
 {{- if and (not $fresh) (eq $before (toJson $hooks)) -}}
 {{-   .chezmoi.stdin -}}
 {{- else -}}

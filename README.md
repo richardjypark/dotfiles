@@ -214,7 +214,7 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 | `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Tools that `conf.d` does not pin, such as `jq`; a pinned tool, such as Omarchy's `claude = "latest"`, is removed |
 | `~/.claude/settings.json` | `private_dot_claude/modify_private_settings.json` | All keys other than the managed safety rules and the retired `feedbackDrafts`; missing interface defaults are added |
 | `~/.gemini/antigravity-cli/settings.json` | `dot_gemini/antigravity-cli/modify_private_settings.json` | All keys (including `colorScheme` and `usageIndicators`) other than the managed `statusLine`, `title`, and safety rules |
-| `~/.gemini/config/hooks.json` | `dot_gemini/config/modify_hooks.json` | All hooks other than `sandbox-first`, and the `enabled` value of that hook |
+| `~/.gemini/config/hooks.json` | `dot_gemini/config/modify_hooks.json` | All hooks other than `sandbox-first` and `block-critical-rm`, plus the `enabled` value of `sandbox-first` |
 
 - A file that already has the tracked values is not written again, and
   `chezmoi status` stays clean. A new file gets the tracked text with its comments.
@@ -228,7 +228,8 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
   `toolPermission` set to `"always-proceed"` or `"turbo"`, and blanket
   `permissions.allow` rules (`command`, `command(*)`, `unsandboxed`,
   `unsandboxed(*)`, `read_file(*)`, `write_file(*)`) alongside managed
-  credential-file `read_file(...)` rules in `permissions.deny`. For a one-time
+  credential-file `read_file(...)` and destructive-command `command(...)` rules
+  in `permissions.deny`. For a one-time
   exception, use a per-run flag such as `codex --sandbox danger-full-access`,
   `claude --dangerously-skip-permissions`, or
   `agy --dangerously-skip-permissions`.
@@ -257,20 +258,26 @@ Workstations get Google's Antigravity CLI, `agy`, from
   pointing at `~/.gemini/antigravity-cli/statusline.sh` with
   `stack_with_default: true`, keeps `title` pointing at
   `~/.gemini/antigravity-cli/title.sh`, removes `toolPermission` bypasses and
-  blanket `permissions.allow` rules, and keeps credential-file deny rules while
-  preserving all other CLI settings (including themes). The status line prints
+  blanket `permissions.allow` rules, and keeps credential-file and
+  destructive-command deny rules (root privileges, disk/wipe tools, and
+  destructive Git commands) while preserving user-added deny rules and all
+  other CLI settings (including themes). The status line prints
   right-aligned context and quota remaining with always-on 5-hour reset times,
   7-day low warnings and underused-pace notices, and narrow-terminal compaction.
   The title script shows approval alerts, working state, workspace, and
   conversation title.
-- `dot_gemini/config/modify_hooks.json` keeps the `sandbox-first` hook. Auto mode
-  sends each command that asks to leave the sandbox to a Gemini safety review,
-  and asks you when that review fails, for example when the Gemini quota is used
-  up. The hook runs basic read commands (such as `sed -n`, `grep`, `ls`, and
-  `git status`) in the sandbox instead, so they need no review. The same command
-  sent again within two minutes, and all other commands, get the normal review.
-  To turn the hook off, set `"enabled": false` on it in
-  `~/.gemini/config/hooks.json`.
+- `dot_gemini/config/modify_hooks.json` keeps the `sandbox-first` and
+  `block-critical-rm` hooks. Auto mode sends each command that asks to leave
+  the sandbox to a Gemini safety review, and asks you when that review fails,
+  for example when the Gemini quota is used up. `sandbox-first` runs basic read
+  commands (such as `sed -n`, `grep`, `ls`, and `git status`) in the sandbox
+  instead, so they need no review. The same command sent again within two
+  minutes, and all other commands, get the normal review. To turn
+  `sandbox-first` off, set `"enabled": false` on it in
+  `~/.gemini/config/hooks.json`. `block-critical-rm` blocks recursive `rm` of
+  critical or overly broad targets (root, system directories, home, top-level
+  home entries, `~/.ssh`, `~/.gnupg`, active workspaces, the dotfiles repo, and
+  `.git`/`.jj`) in every project and stays active on every apply.
 - Sign in once: run `agy` in a terminal and choose Google sign-in (Google AI
   Pro and Ultra work). The CLI keeps the sign-in in the system keyring.
   Then `agy -p "<prompt>" --output-format text` runs one prompt without a TTY,

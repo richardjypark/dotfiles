@@ -17,6 +17,8 @@ SCRIPT_REL = "dot_gemini/antigravity-cli/hooks/executable_sandbox-first.py"
 HOOKS_REL = "dot_gemini/config/modify_hooks.json"
 MANAGED = {"PreToolUse": [{"matcher": "run_command", "hooks": [
     {"type": "command", "command": "python3 -I ~/.gemini/antigravity-cli/hooks/sandbox-first.py", "timeout": 10}]}]}
+RM_MANAGED = {"PreToolUse": [{"matcher": "run_command", "hooks": [
+    {"type": "command", "command": "python3 -I ~/.gemini/antigravity-cli/hooks/block-critical-rm.py", "timeout": 10}]}]}
 SANDBOXED = (
     "ls -la", "sed -n 115,150p src/app.py", "grep -rn 'a|b' src | head -20", "cat a.txt && wc -l b.txt",
     "cd src; ls 2>/dev/null", "rg todo 2>&1 | sort | uniq -c", "find . -name '*.py' -type f", "echo done",
@@ -112,11 +114,11 @@ class AntigravitySandboxHookTest(unittest.TestCase):
     def test_chezmoi_keeps_the_hook_and_the_user_hooks(self) -> None:
         user = {"PostToolUse": [{"matcher": "*", "hooks": [{"command": "./lint.sh"}]}]}
         for live, expected in (
-            (None, {"sandbox-first": MANAGED}),
-            ("", {"sandbox-first": MANAGED}),
-            (json.dumps({"lint": user}), {"lint": user, "sandbox-first": MANAGED}),
+            (None, {"block-critical-rm": RM_MANAGED, "sandbox-first": MANAGED}),
+            ("", {"block-critical-rm": RM_MANAGED, "sandbox-first": MANAGED}),
+            (json.dumps({"lint": user}), {"lint": user, "block-critical-rm": RM_MANAGED, "sandbox-first": MANAGED}),
             (json.dumps({"sandbox-first": {"enabled": False, "PreToolUse": []}}),
-             {"sandbox-first": {**MANAGED, "enabled": False}}),
+             {"block-critical-rm": RM_MANAGED, "sandbox-first": {**MANAGED, "enabled": False}}),
         ):
             with self.subTest(live=live):
                 result, target, command, env = self.apply(live)
@@ -128,7 +130,7 @@ class AntigravitySandboxHookTest(unittest.TestCase):
         self.assertEqual(script.stat().st_mode & 0o111, 0o111)
 
     def test_chezmoi_keeps_matching_or_invalid_files_unchanged(self) -> None:
-        matching = json.dumps({"sandbox-first": MANAGED}, indent=7)
+        matching = json.dumps({"block-critical-rm": RM_MANAGED, "sandbox-first": MANAGED}, indent=7)
         result, target, _, _ = self.apply(matching)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(target.read_text(), matching)

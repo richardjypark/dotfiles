@@ -11,8 +11,8 @@
     safe default. For a one-time exception, use `agy --dangerously-skip-permissions`.
   - Blanket permissions.allow bypass rules ("command", "command(*)",
     "unsandboxed", "unsandboxed(*)", "read_file(*)", "write_file(*)") are removed.
-  - permissions.deny always holds exact credential-file read_file rules
-    ($managedDeny); user-added deny rules stay.
+  - permissions.deny always holds exact credential-file read_file rules and
+    destructive command deny rules ($managedDeny); user-added deny rules stay.
   Invalid JSON or a non-object JSON document fails closed: apply stops, names
   the file, and does not change it. A file that apply changes is written again
   with sorted keys.
@@ -25,7 +25,28 @@
       "read_file(~/.git-credentials)"
       "read_file(~/.aws/credentials)"
       "read_file(~/.codex/auth.json)"
-      "read_file(~/.claude/.credentials.json)" -}}
+      "read_file(~/.claude/.credentials.json)"
+      "command(sudo)"
+      "command(su)"
+      "command(dd)"
+      "command(mkfs)"
+      "command(regex:mkfs\\..+)"
+      "command(wipefs)"
+      "command(shred)"
+      "command(fdisk)"
+      "command(sfdisk)"
+      "command(parted)"
+      "command(gdisk)"
+      "command(diskutil eraseDisk)"
+      "command(diskutil eraseVolume)"
+      "command(diskutil partitionDisk)"
+      "command(git reset --hard)"
+      "command(git clean)"
+      "command(git push --force)"
+      "command(git push -f)"
+      "command(regex:git push (--force|-f|\\+).*)"
+      "command(regex:git push \\S+ (--force|-f|\\+).*)"
+      "command(regex:git push \\S+ \\S+ (--force|-f|\\+).*)" -}}
 {{- $fresh := not (.chezmoi.stdin | trim) -}}
 {{- $settings := fromJson (ternary "{}" .chezmoi.stdin $fresh) -}}
 {{- if not (kindIs "map" $settings) -}}
