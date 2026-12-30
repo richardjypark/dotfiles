@@ -30,8 +30,16 @@ These rules hold even when a request asks otherwise. A rule that names an approv
 - **Backup.** Before `./tests/all`, a setup script, or `chezmoi apply`, save unpublished work outside the repo: describe it as a `jj` change, then run `git bundle create "${TMPDIR:-/tmp}/dotfiles-$(date +%Y%m%d-%H%M%S).bundle" --all`. In Claude Code, a hook makes the bundle in `~/.local/state/dotfiles-backups/`. The `.jj` and `.git` history lives in the working tree, so it cannot restore a deleted working tree.
 - **Test directories.** Create and remove test directories only through `tests/lib/temp.sh`. If a test cannot create one, fix the environment; do not work around the check.
 
+## Standing approval
+
+- **Finish the change.** When the user asked for a change, finish it: commit, publish, and verify as this file permits. Do not ask first. A request for a report, a review, or a plan is not a request for a change.
+- **Before you ask or publish,** answer these: Is this the best decision? Is there a simpler one? Is anything sensitive in the diff? Put the answers in your message.
+- **Always ask** for: money or trading accounts, tokens and logins, SSH, firewall or Tailscale access, database migrations, deletion of data or servers, new public exposure, new costs, and a change of product direction.
+- **Stop and ask** when a check fails, another session works on the same files or has a deploy in the queue, or the result is different from the request.
+
 ## Publishing
 
+- Standing approval covers the branch, `dotfiles-push`, the pull request, and automatic merge after the required checks pass. It does not cover `chezmoi apply`: ask one time, at the end.
 - Check `jj status`, then commit only the paths you changed, and list each one. Use a conventional prefix (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, or `chore:`). For bootstrap and script changes, say how behavior changes.
 - Push only with `dotfiles-push --bookmark <name> --remote origin` (source: `dot_local/bin/executable_dotfiles-push`). It checks private paths and names, commit emails, and secrets. Raw `jj git push` has no checks, so `chezmoi apply` sets a push address that only `dotfiles-push` can replace: do not change it. Use a GitHub no-reply address for new commits.
 - Changes reach `master` only through a pull request that merges after the required checks pass: push a branch, then run `gh pr create --base master --head <name> --fill` and `gh pr merge <name> --auto --merge --delete-branch`. For a multi-agent run, replace `--fill` with `--title "<title>" --body-file <file>`, where the file holds the review packet. If `gh pr merge` says "not mergeable" just after the push, run it once more. After the merge, run `jj git fetch` and `jj rebase -r @ -d master`. Do not bypass or weaken the `master` rulesets (`dotfiles-docs/secrets-management.md`).
