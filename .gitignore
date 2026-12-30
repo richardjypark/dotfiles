@@ -16,9 +16,8 @@ plans/[0-9]*.md
 # Local autoresearch session artifacts
 /autoresearch*
 
-# Local state of multi-agent runs, and worktrees that Claude Code makes for subagents
+# Local state of multi-agent runs
 /.agent-runs/
-/.claude/worktrees/
 
 # Machine-local secrets and credentials should stay out of the public dotfiles repo.
 *.env
@@ -71,36 +70,6 @@ private_hosts.yml
 .bash_history
 *dot_bash_history
 *.local.json
-# This is a reviewed project allowlist, with no private runtime values.
-!/.claude/settings.local.json
-
-# Claude Code sandbox write barriers: empty read-only placeholders that the
-# bubblewrap sandbox creates at protected paths. chezmoi source names use the
-# dot_ prefix, so no real source file has these names.
-/.bash_profile
-/.bashrc
-/.gitconfig
-/.gitmodules
-/.idea
-/.mcp.json
-/.profile
-/.ripgreprc
-/.vscode
-/.zprofile
-/.zshrc
-/.claude/agents/*
-!/.claude/agents/repo-verifier.md
-/.claude/commands
-/.claude/hooks/*
-!/.claude/hooks/backup-before-risky.py
-/.claude/launch.json
-/.claude/loop.md
-/.claude/output-styles
-/.claude/routines
-/.claude/scheduled_tasks.json
-/.claude/settings.json
-/.claude/skills
-/.claude/workflows
 
 # Generated files that clones can keep after the OpenRouter and Pi
 # maintenance agents were removed.

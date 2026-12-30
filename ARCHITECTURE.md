@@ -41,7 +41,7 @@ exclusions, and canonical ownership rules.
 
 ### Agent Operating System
 
-- Key files: `AGENTS.md`, `CLAUDE.md`, `plans/README.md`, `.claude/settings.local.json`, `.claude/hooks/`, `.claude/agents/`, `scripts/agent-run.py`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/`, `dot_gemini/`
+- Key files: `AGENTS.md`, `plans/README.md`, `scripts/agent-run.py`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `dot_gemini/`
 - Responsibility: tell agents how to plan, edit, validate, and publish in this repo, alone or in a multi-agent run
 - Constraints: `private_dot_agents/private_skills/` is the one skill source tree; the client folders hold client config only (`dotfiles-docs/tooling-and-skills.md`)
 
@@ -62,7 +62,7 @@ exclusions, and canonical ownership rules.
 | `.chezmoiscripts/*` behavior | adjacent scripts, helper library, `chezmoi-script-maintainer` | `bash -n` or `chezmoi execute-template ... | bash -n`, then `chezmoi diff` |
 | Version pins or externals | pin files, relevant setup scripts, `dotfiles-version-refresh` | template render checks, then `chezmoi apply --dry-run --refresh-externals` |
 | Shell behavior | `dot_zshrc.tmpl`, relevant `private_dot_config/*` files | `chezmoi diff`; after an approved apply, `zsh -n ~/.zshrc` |
-| Agent docs, skills, or Codex/Claude config | `AGENTS.md`, `CLAUDE.md`, `dotfiles-docs/tooling-and-skills.md`, `.claude/settings.local.json`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `private_dot_claude/` | link and reference review, `tests/test_agent_instructions.py`, then `chezmoi diff` |
+| Agent docs, skills, or Codex/Antigravity config | `AGENTS.md`, `dotfiles-docs/tooling-and-skills.md`, `private_dot_agents/private_skills/`, `private_dot_codex/`, `dot_gemini/` | link and reference review, `tests/test_agent_instructions.py`, then `chezmoi diff` |
 | Test or CI behavior | `tests/`, `.github/workflows/`, relevant production callers | focused test while editing, then `./tests/all`; CI requires every suite |
 
 `./tests/all` does not install packages in its default local mode, and it reports a suite as skipped when its tool is absent. A cold chezmoi cache downloads the externals, so a run without network access fails those suites. CI sets `REQUIRE_ALL_TESTS=1`, so a skipped suite fails the job.

@@ -13,26 +13,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CLAUDE = "private_dot_claude/modify_private_settings.json"
 ANTIGRAVITY = "dot_gemini/antigravity-cli/modify_private_settings.json"
-
-
-def claude_managed_rules():
-    """Return the credential deny rules and the autoMode entry that the Claude template keeps present."""
-    template = (ROOT / CLAUDE).read_text()
-    deny_block = template.split("$managedDeny := list", 1)[1].split("-}}", 1)[0]
-    tests_allow = template.split('$testsAllow := "', 1)[1].split('" -}}', 1)[0]
-    return re.findall(r'"([^"]+)"', deny_block), tests_allow
-
-
-def claude_managed_skill_overrides():
-    """Return the skillOverrides entries that the Claude template adds when they are missing."""
-    block = (ROOT / CLAUDE).read_text().split("$managedSkillOverrides := list", 1)[1].split("-}}", 1)[0]
-    return {name: "user-invocable-only" for name in re.findall(r'"([^"]+)"', block)}
-
-
-RM_HOOK = {"matcher": "Bash", "hooks": [
-    {"type": "command", "command": "python3 -I ~/.claude/hooks/block-critical-rm.py", "timeout": 10}]}
 
 
 class MergeCase(NamedTuple):
@@ -191,7 +172,7 @@ yes = true
 experimental = true
 [tools]
 node = "24.14.0"
-claude = "latest"
+codex = "latest"
 "aqua:neovim/neovim" = "0.1.0"
 jq = "1.7.1"
 """
@@ -224,139 +205,6 @@ jq = "1.7.1"
                 config, status = self.apply_to(source_name, target_name, live, template)
                 self.assertNotIn(path[1], config[path[0]])
                 self.assertEqual(status, "")
-
-    def test_claude_resets_unsafe_settings_and_keeps_the_rest(self):
-        live = json.dumps({
-            "model": "opus",
-            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "x >/dev/null 2>&1"}]}]},
-            "env": {"EXAMPLE": "keep"},
-            "skipDangerousModePermissionPrompt": True,
-            "enableAllProjectMcpServers": True,
-            "permissions": {"defaultMode": "bypassPermissions",
-                            "allow": ["Bash", "Bash(*)", "Bash(:*)", "Bash(git status)", "Read"]},
-        })
-        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", live, parse=json.loads)
-        self.assertIs(settings["skipDangerousModePermissionPrompt"], False)
-        self.assertNotIn("enableAllProjectMcpServers", settings)
-        deny, tests_allow = claude_managed_rules()
-        self.assertEqual(settings["permissions"], {"allow": ["Bash(git status)", "Read"], "deny": deny})
-        self.assertEqual(settings["autoMode"], {"allow": ["$defaults", tests_allow]})
-        self.assertEqual(settings["skillOverrides"], claude_managed_skill_overrides())
-        self.assertEqual(settings["hooks"]["SessionStart"][0]["hooks"][0]["command"], "x >/dev/null 2>&1")
-        self.assertEqual(settings["env"], {"EXAMPLE": "keep"})
-        self.assertEqual(settings["model"], "opus")
-        self.assertEqual(status, "")
-
-    def test_claude_migrates_only_the_old_default_status_line(self):
-        template = (ROOT / CLAUDE).read_text()
-        old = template.split('$oldStatusCommand := get (fromJson `', 1)[1].split("`", 1)[0]
-        old_command = json.loads(old)["command"]
-        tracked = {"type": "command", "command": "bash ~/.claude/statusline.sh", "refreshInterval": 30}
-        live = json.dumps({"model": "opus", "statusLine": {"type": "command", "command": old_command}})
-        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", live, parse=json.loads)
-        self.assertEqual(settings["statusLine"], tracked)
-        self.assertEqual(settings["model"], "opus")
-        self.assertEqual(status, "")
-        custom = {"type": "command", "command": "my-status-line"}
-        settings, status = self.apply_to(CLAUDE, ".claude/settings.json",
-                                         json.dumps({"statusLine": custom}), parse=json.loads)
-        self.assertEqual(settings["statusLine"], custom)
-        self.assertEqual(status, "")
-
-    def test_claude_adds_interface_defaults_and_keeps_user_choices(self):
-        command = "bash ~/.claude/statusline.sh"
-        live = {"feedbackDrafts": "off", "statusLine": {"type": "command", "command": command}}
-        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", json.dumps(live), parse=json.loads)
-        self.assertNotIn("feedbackDrafts", settings)
-        self.assertEqual(settings["statusLine"]["refreshInterval"], 30)
-        self.assertEqual(settings["vimInsertModeRemaps"], {"jk": "<Esc>"})
-        self.assertIs(settings["showThinkingSummaries"], True)
-        self.assertIs(settings["showClearContextOnPlanAccept"], True)
-        self.assertEqual(settings["maxProseWidth"], 100)
-        self.assertNotIn("model", settings)
-        self.assertEqual(status, "")
-        reading = {"showThinkingSummaries": False, "showClearContextOnPlanAccept": False, "maxProseWidth": 80}
-        chosen = {**reading, "vimInsertModeRemaps": {},
-                  "statusLine": {"type": "command", "command": command, "refreshInterval": 5}}
-        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", json.dumps(chosen), parse=json.loads)
-        self.assertEqual(settings["statusLine"], chosen["statusLine"])
-        self.assertEqual(settings["vimInsertModeRemaps"], {})
-        self.assertEqual({key: settings[key] for key in reading}, reading)
-        self.assertEqual(status, "")
-
-    def test_claude_keeps_user_rules_and_adds_managed_rules_once(self):
-        deny, tests_allow = claude_managed_rules()
-        live = json.dumps({"permissions": {"deny": ["Read(./private.txt)", deny[0]]},
-                           "autoMode": {"allow": ["My own trusted bucket"], "environment": ["$defaults"]}})
-        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", live, parse=json.loads)
-        self.assertEqual(settings["permissions"]["deny"], ["Read(./private.txt)"] + deny)
-        self.assertEqual(settings["autoMode"], {"allow": ["My own trusted bucket", tests_allow],
-                                                "environment": ["$defaults"]})
-        self.assertEqual(status, "")
-
-    def test_claude_adds_skill_overrides_and_keeps_user_states(self):
-        managed = claude_managed_skill_overrides()
-        self.assertIn("anthropic-skills:pdf", managed)
-        self.assertNotIn("claude-api", managed)
-        self.assertNotIn("dataviz", managed)
-        live = json.dumps({"skillOverrides": {"anthropic-skills:pdf": "on", "my-own-skill": "off"}})
-        settings, status = self.apply_to(CLAUDE, ".claude/settings.json", live, parse=json.loads)
-        self.assertEqual(settings["skillOverrides"],
-                         {**managed, "anthropic-skills:pdf": "on", "my-own-skill": "off"})
-        self.assertEqual(status, "")
-
-    def test_claude_adds_the_rm_hook_once_and_keeps_other_hooks(self):
-        mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "my-hook"}]}
-        for before, after in (({}, [RM_HOOK]), ({"hooks": {"PreToolUse": [mine]}}, [mine, RM_HOOK]),
-                              ({"hooks": {"PreToolUse": [RM_HOOK, mine]}}, [RM_HOOK, mine])):
-            with self.subTest(before=before):
-                settings, status = self.apply_to(CLAUDE, ".claude/settings.json", json.dumps(before),
-                                                 parse=json.loads)
-                self.assertEqual(settings["hooks"]["PreToolUse"], after)
-                self.assertEqual(status, "")
-
-    def test_claude_keeps_safe_settings_byte_for_byte(self):
-        deny, tests_allow = claude_managed_rules()
-        live = json.dumps({"model": "sonnet",
-                           "permissions": {"defaultMode": "acceptEdits", "allow": ["Read"], "deny": deny},
-                           "autoMode": {"allow": ["$defaults", tests_allow]},
-                           "skillOverrides": claude_managed_skill_overrides(),
-                           "vimInsertModeRemaps": {"jj": "<Esc>"},
-                           "hooks": {"PreToolUse": [RM_HOOK]},
-                           "showThinkingSummaries": True, "showClearContextOnPlanAccept": False,
-                           "maxProseWidth": 90,
-                           "skipDangerousModePermissionPrompt": False}, indent=1) + "\n"
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "source" / CLAUDE
-            source.parent.mkdir(parents=True)
-            source.write_bytes((ROOT / CLAUDE).read_bytes())
-            target = root / "home/.claude/settings.json"
-            target.parent.mkdir(parents=True)
-            target.write_text(live)
-            target.parent.chmod(0o700)
-            target.chmod(0o600)
-            (root / "config.toml").write_text("[data]\n")
-            command = ["chezmoi", "--source", str(root / "source"), "--destination", str(root / "home"),
-                       "--config", str(root / "config.toml"), "--persistent-state", str(root / "state")]
-            env = {**os.environ, "HOME": str(root / "home")}
-            self.assertEqual(subprocess.run(command + ["status"], env=env, check=True,
-                                            capture_output=True, text=True).stdout, "")
-            subprocess.run(command + ["apply", "--no-tty"], env=env, check=True, capture_output=True)
-            self.assertEqual(target.read_text(), live)
-            target.unlink()
-            subprocess.run(command + ["apply", "--no-tty"], env=env, check=True, capture_output=True)
-            created = json.loads(target.read_text())
-            self.assertEqual(created["model"], "claude-opus-5-6")
-            self.assertEqual(created["modelSettings"], {"claude-opus-5-6": {"effortLevel": "medium"}})
-            self.assertIs(created["skipDangerousModePermissionPrompt"], False)
-            self.assertEqual(created["permissions"]["deny"], deny)
-            self.assertEqual(created["autoMode"]["allow"], ["$defaults", tests_allow])
-            self.assertEqual(created["skillOverrides"], claude_managed_skill_overrides())
-            self.assertEqual(created["hooks"], {"PreToolUse": [RM_HOOK]})
-            self.assertEqual(subprocess.run(command + ["status"], env=env, check=True,
-                                            capture_output=True, text=True).stdout, "")
-            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
 
     def test_antigravity_merges_status_title_and_safety_while_keeping_user_settings(self):
         managed_deny = [
