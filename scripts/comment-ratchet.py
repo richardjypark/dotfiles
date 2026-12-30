@@ -31,8 +31,6 @@ INCLUDE = (
     "dot_gemini/antigravity-cli/hooks/*",
     "dot_local/bin/*",
     "dot_local/private_lib/*",
-    "private_dot_claude/executable_*",
-    "private_dot_claude/hooks/*",
     "scripts/*",
     "tests/*",
 )

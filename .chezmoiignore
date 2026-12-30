@@ -3,7 +3,6 @@ README*
 # The agent guide applies to this repo only. Clients read it from the repo
 # root; a copy in ~ would load in every project under the home directory.
 AGENTS.md
-CLAUDE.md
 
 # Machine-local environment files are never chezmoi targets, even if they exist in the source tree.
 .env
@@ -71,7 +70,6 @@ status.json
 
 # Ralph logs
 logs/ralph.log
-logs/claude_output_*.log
 
 # Ralph specs (agent-generated specifications)
 specs/*

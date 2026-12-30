@@ -101,7 +101,7 @@ if is_installed mise; then
     else
         check_pass "mise tools: every configured version is installed"
     fi
-    for tool in jj nvim rg starship uv fzf node codex claude bun; do
+    for tool in jj nvim rg starship uv fzf node codex bun; do
         (cd "$HOME" && mise which "$tool" >/dev/null 2>&1) || continue
         TOOL_PATH="$(command -v "$tool" 2>/dev/null || true)"
         case "$TOOL_PATH" in
@@ -128,7 +128,7 @@ if unmanaged_skills="$(chezmoi --source "$CHEZMOI_SOURCE_DIR" unmanaged "$SHARED
     while IFS= read -r skill_path; do
         skill_name="${skill_path#.agents/skills/}"
         case "$skill_name" in
-            ""|.DS_Store|.system|rex|synced) continue ;;
+            ""|.DS_Store|.system|rex) continue ;;
         esac
         if [[ "$(readlink "$HOME/$skill_path" || true)" == /usr/share/omarchy/default/agents/skills/* ]]; then
             continue

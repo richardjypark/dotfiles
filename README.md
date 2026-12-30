@@ -76,7 +76,7 @@ Nonempty `CHEZMOI_ROLE` and `CHEZMOI_PROFILE` values override them for one run;
 mise is the one installer for the cross-platform command-line tools. Every
 host gets jj, Neovim, ripgrep, Starship, uv, and fzf
 (`private_dot_config/mise/conf.d/dotfiles.toml`). Workstations also get Node,
-pnpm, yarn, Bun, Codex, and Claude Code (`conf.d/workstation.toml`).
+pnpm, yarn, Bun, and Codex (`conf.d/workstation.toml`).
 `private_dot_config/mise/mise.lock` holds a sha256 checksum for each tool on
 nine platforms, and mise refuses a download that does not match. Global tools
 run in locked mode (`locked = true`, `locked_scopes = ["global"]` in
@@ -205,14 +205,13 @@ $EDITOR ~/.config/dotfiles/bootstrap-private.env
 
 ### Partly managed agent configs
 
-Codex, mise, and Claude Code write their own state to their config files,
+Codex, mise, and Antigravity CLI write their own state to their config files,
 so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 
 | Target | Source | Kept |
 | --- | --- | --- |
 | `~/.codex/config.toml` | `private_dot_codex/modify_private_config.toml` | Hook trust records, TUI notices, other projects |
-| `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Tools that `conf.d` does not pin, such as `jq`; a pinned tool, such as Omarchy's `claude = "latest"`, is removed |
-| `~/.claude/settings.json` | `private_dot_claude/modify_private_settings.json` | All keys other than the managed safety rules and the retired `feedbackDrafts`; missing interface defaults are added |
+| `~/.config/mise/config.toml` | `private_dot_config/mise/modify_config.toml` | Tools that `conf.d` does not pin, such as `jq`; a pinned tool, such as `codex = "latest"`, is removed |
 | `~/.gemini/antigravity-cli/settings.json` | `dot_gemini/antigravity-cli/modify_private_settings.json` | All keys (including `colorScheme` and `usageIndicators`) other than the managed `statusLine`, `title`, and safety rules |
 | `~/.gemini/config/hooks.json` | `dot_gemini/config/modify_hooks.json` | All hooks other than `sandbox-first` and `block-critical-rm`, plus the `enabled` value of `sandbox-first` |
 
@@ -221,25 +220,19 @@ so `chezmoi apply` sets only the tracked keys and keeps all other keys:
 - Safety keys are removed at any depth: Codex `approval_policy = "never"`,
   `sandbox_mode = "danger-full-access"`, and `dangerously_*` or
   `bypass_hook_trust` set to `true`; mise `settings.trusted_config_paths` and
-  `settings.yes = true`; Claude `skipDangerousModePermissionPrompt = true`
-  (set back to `false`), `enableAllProjectMcpServers = true`,
-  `permissions.defaultMode = "bypassPermissions"`, and the blanket
-  `permissions.allow` rules `Bash`, `Bash(*)`, and `Bash(:*)`; Antigravity CLI
+  `settings.yes = true`; Antigravity CLI
   `toolPermission` set to `"always-proceed"` or `"turbo"`, and blanket
   `permissions.allow` rules (`command`, `command(*)`, `unsandboxed`,
   `unsandboxed(*)`, `read_file(*)`, `write_file(*)`) alongside managed
   credential-file `read_file(...)` and destructive-command `command(...)` rules
   in `permissions.deny`. For a one-time
-  exception, use a per-run flag such as `codex --sandbox danger-full-access`,
-  `claude --dangerously-skip-permissions`, or
+  exception, use a per-run flag such as `codex --sandbox danger-full-access` or
   `agy --dangerously-skip-permissions`.
 - To stop managing a Codex or mise key, move its dotted path to `$retired` in
   the template, so apply also deletes it from existing files.
 - An invalid TOML or JSON file stops `chezmoi apply` with an error that names
   the file and does not change it. Move the file away (for example to
   `config.toml.bad`) and apply again.
-- Omarchy's `~/.local/bin/claude` wrapper stays, but the mise shims come
-  before `~/.local/bin` on `PATH`, so `claude` runs the pinned release.
 
 ### Antigravity CLI (Google)
 

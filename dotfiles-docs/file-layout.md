@@ -33,7 +33,7 @@ for the complete naming and execution rules.
 
 | Source path | Target or role | Current classification |
 | --- | --- | --- |
-| `AGENTS.md`, `CLAUDE.md` | Source-only (ignored target) | Agent guide for this repo; clients read it from the repo root |
+| `AGENTS.md` | Source-only (ignored target) | Agent guide for this repo; clients read it from the repo root |
 | `dotfiles-docs/architecture-and-performance.md` | `~/dotfiles-docs/architecture-and-performance.md` | Managed documentation |
 | `dotfiles-docs/file-layout.md` | `~/dotfiles-docs/file-layout.md` | Managed documentation |
 | `dot_zshrc.tmpl` | `~/.zshrc` | Managed rendered shell config |
@@ -57,9 +57,6 @@ for the complete naming and execution rules.
 | `.chezmoiscripts/run_after_42-setup-private-skills.sh` | Executed during apply; links skills from the private repos in the unmanaged `~/.config/dotfiles/private-skills.repos` into `~/.agents/skills/` | Never replaces a real folder or a foreign link; no config file means no action |
 | `.chezmoiscripts/run_after_43-setup-publication-guard.sh` | Executed during apply; writes only the `.git/config` of the source clone | Sets the Git hooks folder, and a push address that only `dotfiles-push` can replace |
 | `private_dot_codex/modify_private_config.toml` | `~/.codex/config.toml` | Merges managed Codex keys; keeps Codex-written state |
-| `private_dot_claude/modify_private_settings.json` | `~/.claude/settings.json` | Created when missing; Claude owns later edits, except unsafe permission settings are reset, the managed credential-file deny rules and the `./tests/all` auto-mode entry are kept present, the managed `skillOverrides` entries are added when missing, the old default status line moves to `statusline.sh`, a missing status line `refreshInterval` (30) and a missing `vimInsertModeRemaps` (`jk` to Escape) are added, as are missing `showThinkingSummaries`, `showClearContextOnPlanAccept`, and `maxProseWidth` (100), a new file starts with Opus 5.6 at low effort, and the retired `feedbackDrafts` key is removed |
-| `private_dot_claude/hooks/executable_block-critical-rm.py` | `~/.claude/hooks/block-critical-rm.py` | Claude Code hook that blocks a recursive `rm` of critical targets in every project; `modify_private_settings.json` keeps its entry in the user settings |
-| `private_dot_claude/executable_statusline.sh` | `~/.claude/statusline.sh` | Claude Code status line: host, project, branch, model and effort, context and rate limits left with always-on 5-hour reset time, `cache cold 85k` (the tokens the next request caches again) only when the prompt cache is cold, and a 7-day notice when low (20% left or less, with reset time) or underused after day 1 (15+ points above remaining week time). It reads `COLUMNS`: when the line is too wide, it drops host, venv, and subdirectory, then shortens the labels (`ctx 36% │ 5h 80% @17:15`), then drops worktree and effort, and then splits into an identity line and a metrics line. Optional items (secondary 7-day reset, cold-cache, and underused 7-day) drop before core limits on narrow widths |
 | `dot_gemini/antigravity-cli/modify_private_settings.json` | `~/.gemini/antigravity-cli/settings.json` | Created when missing; Antigravity CLI owns other keys (including themes), while `statusLine` stays stacked below the built-in bar with `statusline.sh`, `title` points to `title.sh`, unsafe `toolPermission` and blanket allow rules are removed, and managed credential-file `read_file(...)` plus destructive-command `command(...)` deny rules are kept |
 | `dot_gemini/antigravity-cli/executable_statusline.sh` | `~/.gemini/antigravity-cli/statusline.sh` | Antigravity CLI stacked status line: right-aligned context and matching model-family quota left (`gemini-*`, `3p-*`, `remaining_amount`), always-on 5-hour reset time, 7-day low warning and underused-pace notice, and compact fallback for narrow panes |
 | `dot_gemini/antigravity-cli/executable_title.sh` | `~/.gemini/antigravity-cli/title.sh` | Antigravity CLI terminal title script: shows approval alert (`[!]`), active state (`[~]`), or idle (`agy`), workspace name, and clipped conversation title |
@@ -90,8 +87,6 @@ These paths remain in the source repository and do not render into `$HOME`:
 | `plans/` | Planning guide and local dated plans |
 | `tests/` | Repo-only test rule |
 | `examples/`, `packages/`, and `ansible/` | Repo-only examples and package/Ansible rules |
-| `.claude/settings.local.json` | Client-local repository configuration |
-| `.claude/hooks/` | Claude Code hooks registered in `.claude/settings.local.json` |
 | Generated `node_modules/`, build output, and Python bytecode | Generated-file rules |
 
 ## Top-Level Ownership
@@ -123,8 +118,7 @@ These paths remain in the source repository and do not render into `$HOME`:
 - `private_dot_agents/private_skills/`: canonical shared skill source.
 - `scripts/agent-run.py`: contract, evidence and verdicts of a multi-agent run. Its state is in
   `.agent-runs/`, which Git and chezmoi ignore.
-- `.claude/agents/`: Claude Code agent types for this repo only.
-- `private_dot_codex/` and `private_dot_claude/`: client-specific rendering and
+- `private_dot_codex/` and `dot_gemini/`: client-specific rendering and
   configuration.
 
 ## Canonical Change Rules

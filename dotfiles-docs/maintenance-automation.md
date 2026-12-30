@@ -79,9 +79,7 @@ date with the default branch. Three conditions stop it:
 - **A merge conflict.** A person or an agent must resolve it. Merge the
   default branch into the pull request branch (`jj new <branch> master`),
   resolve the conflict, run the tests, and push. Do not rebase a pushed
-  branch: a merge changes no pushed commit and needs no force-push. In Claude
-  Code, `/steward` watches the pull request of the current branch, and fixes
-  conflicts and check failures until the pull request merges.
+  branch: a merge changes no pushed commit and needs no force-push.
 
 `AGENTS.md` (Publishing) makes every agent that opens a pull request follow
 these steps until the pull request merges.

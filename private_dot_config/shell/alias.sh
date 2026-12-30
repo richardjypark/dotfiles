@@ -71,6 +71,3 @@ alias gaa="git add -A"
 alias gcam='git commit --amend --no-edit'
 
 alias fastfetch='fastfetch --logo none'
-
-# AI Tools
-alias c='claude'                              # Claude Code CLI

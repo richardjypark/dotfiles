@@ -57,7 +57,7 @@ class HealthCheckTest(unittest.TestCase):
         known.write_text("blue-heron\n", encoding="utf-8")
         for names, expected in (
             ((), "[PASS] No new agent skills"),
-            ((".system", "synced", "rex", "omarchy", "blue-heron"), "[PASS] No new agent skills"),
+            ((".system", "rex", "omarchy", "blue-heron"), "[PASS] No new agent skills"),
             (("rex", "blue", "omarchy-fake", "jj/rex"), "[WARN] New agent skills to review: blue omarchy-fake jj/rex\n"),
         ):
             with self.subTest(names=names):
