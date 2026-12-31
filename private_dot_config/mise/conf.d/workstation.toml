@@ -1,6 +1,6 @@
 [tools]
 bun = "1.5.0"
-claude = "2.1.357"
+claude = "2.1.358"
 codex = "0.180.0"
 node = "24.24.0"
 pnpm = "10.34.10"
